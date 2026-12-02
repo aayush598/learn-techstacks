@@ -30,6 +30,17 @@ Key fact: if `left_max < right_max`, the water at the left pointer is decided by
 - Otherwise do the same on the right side, then move `right`.
 - Stop when pointers meet.
 
+### Pseudo-code
+```text
+while left < right:
+    if h[left] < h[right]:
+        left_max = max(left_max, h[left])
+        water += left_max - h[left]; left += 1
+    else:
+        right_max = max(right_max, h[right])
+        water += right_max - h[right]; right -= 1
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 1 (short): left bar 0 is smaller than right bar 1, `left_max` becomes 0, move left. Bar 1 sets `left_max=1`. Bar 0 adds `1-0=1`. This continues and the total reaches 6.
 
@@ -98,6 +109,15 @@ Pattern: **Monotonic Deque** (a double-ended queue). We store indices. Values at
   - Add `i` to the back.
   - Remove from the front if its index is out of the window (`<= i - k`).
   - If `i >= k - 1`, the front index holds the window maximum; append it.
+
+### Pseudo-code
+```text
+For each index i:
+Remove from the back while the back value is <= nums[i] (new value dominates).
+Add i to the back.
+Remove from the front if its index is out of the window (<= i - k).
+If i >= k - 1, the front index holds the window maximum; append it.
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1:
@@ -176,6 +196,21 @@ Pattern: **Sliding Window with two pointers and a need counter**.
   - Update best if the window is smaller.
   - Remove `s[left]`; if its count drops below needed, decrease `formed`; move `left`.
 - Return the best substring.
+
+### Pseudo-code
+```text
+Count how many of each character t needs in a dictionary need.
+Move right forward, adding characters to a window count.
+Track formed: how many required character types already have enough count.
+When formed == len(need), the window is valid. Try to shrink from the left while it stays valid, recording the best l...
+Build need from t.
+Use left = 0, formed = 0, best = (inf, 0, 0).
+For each right, add s[right]; if its count in window equals need, increase formed.
+While formed == len(need):
+Update best if the window is smaller.
+Remove s[left]; if its count drops below needed, decrease formed; move left.
+Return the best substring.
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1: extend until `right` reaches C at index 5, valid window "ADOBEC". Shrink left. Later the window "BANC" at the end is the smallest, so output "BANC".
@@ -256,6 +291,21 @@ Pattern: **Sliding Window counting "at most K"**.
 - While the number of distinct values exceeds `limit`, remove `nums[left]` and move left.
 - For each right, all subarrays ending at right and starting anywhere from `left` to `right` are valid. That is `right - left + 1` subarrays. Add it.
 
+### Pseudo-code
+```text
+def atMost(limit):
+    left = 0; count = {}; total = 0
+    for right in range(n):
+        count[nums[right]] += 1
+        while len(count) > limit:
+            count[nums[left]] -= 1
+            if count[nums[left]] == 0: del count[nums[left]]
+            left += 1
+        total += right - left + 1
+    return total
+return atMost(k) - atMost(k - 1)
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 1 with k=2:
 - `atMost(2)` = 12, `atMost(1)` = 5, difference = 7. This matches the answer.
@@ -322,6 +372,14 @@ Pattern: **In-place hashing with cyclic placement**.
 - After placement, scan from index 0. The first index `i` where `nums[i] != i+1` means `i+1` is missing.
 - If all slots are correct, the answer is `n+1`.
 
+### Pseudo-code
+```text
+Loop i from 0 to n-1.
+While nums[i] is in range 1..n and the target slot nums[nums[i]-1] does not already hold it, swap.
+After placement, scan from index 0. The first index i where nums[i] != i+1 means i+1 is missing.
+If all slots are correct, the answer is n+1.
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 2 `[3,4,-1,1]`:
 - i=0 value 3 -> swap with index 2 -> `[-1,4,3,1]`; -1 not in range, stop.
@@ -385,6 +443,19 @@ Pattern: **Binary search on the partition point** of the smaller array.
 - If `nums1[i-1] > nums2[j]`, move `hi = i - 1`.
 - Else if `nums2[j-1] > nums1[i]`, move `lo = i + 1`.
 - Else split is valid. For odd total, median is `max(left1, left2)`. For even, average of max-left and min-right.
+
+### Pseudo-code
+```text
+nums1[i-1] <= nums2[j]
+nums2[j-1] <= nums1[i]
+Ensure nums1 is the smaller array (swap if needed).
+lo = 0, hi = n, half = (n + m + 1) // 2.
+i = (lo + hi) // 2, j = half - i.
+Use sentinels: -infinity for out-of-range left, +infinity for out-of-range right.
+If nums1[i-1] > nums2[j], move hi = i - 1.
+Else if nums2[j-1] > nums1[i], move lo = i + 1.
+Else split is valid. For odd total, median is max(left1, left2). For even, average of max-left and min-right.
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 2: n=2, m=2, half=2. i=1, j=1. left1=1, left2=3, right1=2, right2=4. Check: 1<=4 yes, 3<=2 no -> lo=2. i=2, j=0. left1=2, left2=-inf, right1=inf, right2=3. 2<=3 yes, -inf<=inf yes. Median = (max(2,-inf)+min(inf,3))/2 = (2+3)/2 = 2.5.
@@ -464,6 +535,16 @@ Pattern: **Fenwick tree (Binary Indexed Tree)** with **coordinate compression**.
 - Then insert the current value with an update at its rank.
 - `add(pos, delta)`: add to index `pos`, then move to `pos + (pos & -pos)`.
 - `query(pos)`: sum from index `pos` down using `pos -= pos & -pos`.
+
+### Pseudo-code
+```text
+Process numbers from right to left. When at index i, the tree already contains all numbers to the right.
+Coordinate compression maps values to ranks 1..m, so the tree only needs size m.
+Count of smaller values = prefix sum up to rank - 1.
+Then insert the current value with an update at its rank.
+add(pos, delta): add to index pos, then move to pos + (pos & -pos).
+query(pos): sum from index pos down using pos -= pos & -pos.
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1 `[5,2,6,1]`, sorted unique `[1,2,5,6]` with ranks `1..4`:
@@ -568,6 +649,19 @@ Pattern: **Merge sort with cross-pair counting**.
 - Since `left` is sorted ascending, the boundary `j` never moves backward. Add `j` to the answer.
 - Then merge normally.
 
+### Pseudo-code
+```text
+sort(arr):
+  split into L, R
+  count = sort(L) + sort(R)
+  j = 0
+  for x in L:
+      while j < len(R) and x > 2*R[j]: j += 1
+      count += j
+  merge L and R
+  return count
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 1 `[1,3,2,3,1]`:
 - Split `[1,3]` and `[2,3,1]`; recurse.
@@ -655,6 +749,20 @@ Pattern: **Monotonic increasing stack**.
   - Push `i`.
 - Return the best area.
 
+### Pseudo-code
+```text
+Add a sentinel 0 height at the end so all bars get popped.
+Maintain a stack of indices with increasing heights.
+For each index i:
+While the stack is non-empty and heights[stack[-1]] > heights[i]:
+Pop the top index; its height is h.
+The left boundary is the new top (or -1 if empty).
+Width = i - left_boundary - 1.
+Update the best area.
+Push i.
+Return the best area.
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 1 `[2,1,5,6,2,3]`:
 - Push 2. Bar 1 pops 2: area 2*1=2. Push 1,5,6.
@@ -724,6 +832,17 @@ Pattern: **Reduce each row to a histogram, then use the Largest Rectangle in His
 - Now `heights` describes the histogram of consecutive 1s ending at the current row.
 - Compute the largest rectangle in this histogram with a monotonic stack.
 - Keep the maximum over all rows.
+
+### Pseudo-code
+```text
+Keep an array heights of size cols.
+For each row, for each column:
+If the cell is '1', increase heights[c] by 1 (the bar grows downward).
+If the cell is '0', reset heights[c] = 0 (the bar is broken).
+Now heights describes the histogram of consecutive 1s ending at the current row.
+Compute the largest rectangle in this histogram with a monotonic stack.
+Keep the maximum over all rows.
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1:
@@ -819,6 +938,14 @@ Pattern: **key map + frequency-bucket lists**.
    - Insert the new key with count 1, set `minFreq = 1`, increase `size`.
 3. `increaseFreq(key)`: remove the key from its old bucket using its iterator. If that bucket becomes empty and it was `minFreq`, move `minFreq` up by 1. Put the key at the back of the bucket for `freq + 1` and store its iterator.
 4. Putting a key at the back of the new bucket automatically marks it as most recently used at that count.
+
+### Pseudo-code
+```text
+get(k):  absent -> -1; else value, bump count, return
+put(k,v): exists -> update value and bump count
+          else: if full: pop oldest key in minFreq bucket
+                insert k with count 1; minFreq = 1
+```
 
 ### Step-by-step data changes (example)
 Dry run for capacity 2, sample 1:
@@ -957,6 +1084,16 @@ Explanation: The single element 1 already has sum >= 1.
 - Then, while the back has `P[back] >= P[i]`, pop the back.
   A later index with a smaller prefix sum is always more useful.
 
+### Pseudo-code
+```text
+for i in range(n+1):
+    while deque and P[i] - P[deque[0]] >= k:
+        ans = min(ans, i - deque.popleft())
+    while deque and P[deque[-1]] >= P[i]:
+        deque.pop()
+    deque.append(i)
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 3, `nums = [2, -1, 2]`, `k = 3`:
 
@@ -1033,6 +1170,15 @@ Explanation: The rectangle [[0, 1], [-2, 3]] sums to 2, which is the best not ab
 - Use `lower_bound` to find the smallest `prev` that is `>= cur - k`.
 - If it exists, `cur - prev` is a valid candidate.
 - Insert `cur` into the sorted structure.
+
+### Pseudo-code
+```text
+for left in range(cols):
+    row_sum = [0]*rows
+    for right in range(left, cols):
+        for r in rows: row_sum[r] += matrix[r][right]
+        best = max(best, best_subarray_leq_k(row_sum, k))
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1, `k = 2`:
@@ -1120,6 +1266,17 @@ Explanation: The valid subarrays are [4,2], [4,2,2,6], [2,2,6], and [6].
 - Add that count to the answer.
 - Increase `freq[cur]` by one.
 
+### Pseudo-code
+```text
+freq = {0: 1}
+cur = 0
+ans = 0
+for x in arr:
+    cur ^= x
+    ans += freq.get(cur ^ k, 0)
+    freq[cur] = freq.get(cur, 0) + 1
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 1, `arr = [4, 2, 2, 6, 4]`, `k = 6`:
 
@@ -1189,6 +1346,22 @@ Explanation: "ece" has 2 distinct characters and length 3.
   - If its count becomes `0`, delete it from the map.
   - Move `left` one step right.
 - Now the window is valid, so update `best = max(best, right - left + 1)`.
+
+### Pseudo-code
+```text
+left = 0
+count = {}
+best = 0
+for right, ch in enumerate(s):
+    count[ch] = count.get(ch, 0) + 1
+    while len(count) > k:
+        lc = s[left]
+        count[lc] -= 1
+        if count[lc] == 0:
+            del count[lc]
+        left += 1
+    best = max(best, right - left + 1)
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1, `s = "eceba"`, `k = 2`:
@@ -1267,6 +1440,16 @@ Explanation: Split as [7,2,5] and [10,8]. The larger sum is 14 vs 18, so the ans
 - `high = sum(nums)`: putting everything in one part is always allowed.
 - If `can(L)` is true, try a smaller limit: `high = mid`.
 - Else try a bigger limit: `low = mid + 1`.
+
+### Pseudo-code
+```text
+lo, hi = max(nums), sum(nums)
+while lo < hi:
+    mid = (lo + hi) // 2
+    if can_split(mid): hi = mid
+    else: lo = mid + 1
+return lo
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1, `nums = [7,2,5,10,8]`, `m = 2`:
@@ -1352,6 +1535,20 @@ Explanation: Place cows at 1, 4, 8. The gaps are 3 and 4, so the minimum is 3.
 4. If the count is at least `c`, the guess works, so search higher (`low = mid + 1`).
    Otherwise search lower (`high = mid - 1`).
 5. The answer is the largest feasible `d`.
+
+### Pseudo-code
+```text
+sort(stalls)
+lo, hi, ans = 1, stalls[-1] - stalls[0], 0
+while lo <= hi:
+    mid = (lo + hi) // 2
+    if can_place(mid):
+        ans = mid
+        lo = mid + 1
+    else:
+        hi = mid - 1
+return ans
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1, `stalls = [1,2,4,8,9]`, `c = 3`:
@@ -1439,6 +1636,18 @@ Explanation: Painter 1 takes [10,20,30] = 60; painter 2 takes [40] = 40. Max is 
 - Add boards one by one.
 - If adding the next board would exceed `L`, give it to a new painter.
 - If the number of painters needed is `<= k`, the limit `L` is feasible.
+
+### Pseudo-code
+```text
+lo, hi = max(boards), sum(boards)
+while lo < hi:
+    mid = (lo + hi) // 2
+    if painters_needed(mid) <= k:
+        hi = mid
+    else:
+        lo = mid + 1
+return lo
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1, `boards = [10,20,30,40]`, `k = 2`:
@@ -1529,6 +1738,17 @@ Explanation: Sorted order is 1,5,9,10,11,12,13,13,15. The 8th is 13.
 - If `count(mid) >= k`, set `hi = mid`; else set `lo = mid + 1`.
 - Return `lo`.
 
+### Pseudo-code
+```text
+count = 0, r = n-1, c = 0
+while r >= 0 and c < n:
+    if matrix[r][c] <= mid:
+        count += r + 1
+        c += 1
+    else:
+        r -= 1
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 1, `k = 8`:
 
@@ -1617,6 +1837,17 @@ Explanation: Pair distances are 0, 2, 2. The 1st smallest is 0.
 - If `count(mid) >= k`, set `hi = mid`; else `lo = mid + 1`.
 - Return `lo`.
 
+### Pseudo-code
+```text
+sort(nums)
+lo, hi = 0, nums[-1] - nums[0]
+while lo < hi:
+    mid = (lo + hi) // 2
+    if count_pairs(mid) >= k: hi = mid
+    else: lo = mid + 1
+return lo
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 3, `nums = [1,1,6]`, `k = 3`:
 
@@ -1694,6 +1925,19 @@ Explanation: Sorted values are 1,2,3,3,5,6,6,9,9. The middle (5th) is 5.
 - In each sorted row, use `upper_bound(row.begin(), row.end(), mid)`, which gives the number of elements
   `<= mid` in that row.
 - Sum these counts over all rows.
+
+### Pseudo-code
+```text
+need = (R*C)//2 + 1
+lo = min(row[0] for row in matrix)
+hi = max(row[-1] for row in matrix)
+while lo < hi:
+    mid = (lo + hi)//2
+    count = sum(upper_bound(row, mid) for row in matrix)
+    if count >= need: hi = mid
+    else: lo = mid + 1
+return lo
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1:
@@ -1775,6 +2019,20 @@ Explanation: One new station can split one gap, but the other gaps stay 1, so th
   - If `needed(mid) <= k`, set `hi = mid`.
   - Else set `lo = mid`.
 - Return `hi`.
+
+### Pseudo-code
+```text
+sort(stations)
+lo, hi = 0.0, max gap
+for _ in range(100):
+    mid = (lo + hi) / 2
+    needed = 0
+    for each gap g:
+        needed += ceil(g / mid) - 1
+    if needed <= k: hi = mid
+    else: lo = mid
+return hi
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 2, `stations = [1,10]`, `k = 1`, gap `9`:
@@ -1862,6 +2120,14 @@ Pattern: build a 2D table where rows are prefixes of word1 and columns are prefi
   - `dp[i-1][j-1]` + replace `word1[i-1]` with `word2[j-1]`
 Important: the table is filled top to bottom, left to right, because each cell uses the cell above, the cell to the left, and the diagonal cell.
 
+### Pseudo-code
+```text
+for i in 1..m:
+  for j in 1..n:
+    if w1[i-1] == w2[j-1]: dp[i][j] = dp[i-1][j-1]
+    else: dp[i][j] = 1 + min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1])
+```
+
 ### Step-by-step data changes (example)
 Dry run on word1 = "horse", word2 = "ros" (only the needed part shown):
 
@@ -1941,6 +2207,20 @@ Pattern: 2D string DP, but the `*` token looks two cells back.
    - One or more copies: if `p[j-2] == '.'` or `p[j-2] == s[i-1]`, then `dp[i][j] = dp[i-1][j]`. We consume one text char but keep the same pattern token.
    - Combine them with OR.
 3. Else: `dp[i][j] = false`.
+
+### Pseudo-code
+```text
+dp[0][0] = true
+for j in 1..n:
+  if p[j-1] == '*' and dp[0][j-2]: dp[0][j] = true
+for i in 1..m:
+  for j in 1..n:
+    if p[j-1] == '.' or p[j-1] == s[i-1]: dp[i][j] = dp[i-1][j-1]
+    elif p[j-1] == '*':
+      zero = dp[i][j-2]
+      more = (p[j-2] == '.' or p[j-2] == s[i-1]) and dp[i-1][j]
+      dp[i][j] = zero or more
+```
 
 ### Step-by-step data changes (example)
 Dry run on s = "aa", p = "a*" (rows are s prefixes, columns p prefixes):
@@ -2027,6 +2307,17 @@ Pattern: 2D string DP. This looks like edit distance, but here we only ask yes/n
 3. Else:
    - `dp[i][j] = false`.
 
+### Pseudo-code
+```text
+dp[0][0] = true
+for j in 1..n:
+  if p[j-1] == '*': dp[0][j] = dp[0][j-1]
+for i in 1..m:
+  for j in 1..n:
+    if p[j-1] == '*': dp[i][j] = dp[i-1][j] or dp[i][j-1]
+    elif p[j-1] == '?' or p[j-1] == s[i-1]: dp[i][j] = dp[i-1][j-1]
+```
+
 ### Step-by-step data changes (example)
 Dry run on s = "adceb", p = "*a*b" (small table):
 
@@ -2104,6 +2395,18 @@ Pattern: interval DP. The state is a range `[i, j]` of the string.
 - If `s[i] == s[j]`, we can use both ends: `dp[i][j] = dp[i+1][j-1] + 2`.
 - If `s[i] != s[j]`, at least one end cannot be in the best palindrome: `dp[i][j] = max(dp[i+1][j], dp[i][j-1])`.
 
+### Pseudo-code
+```text
+for i in 0..n-1: dp[i][i] = 1
+for length in 2..n:
+  for i in 0..n-length:
+    j = i + length - 1
+    if s[i] == s[j]:
+      dp[i][j] = (dp[i+1][j-1] if length > 2 else 0) + 2
+    else:
+      dp[i][j] = max(dp[i+1][j], dp[i][j-1])
+```
+
 ### Step-by-step data changes (example)
 Dry run on s = "bbbab" (indices 0..4). Some cells:
 
@@ -2178,6 +2481,19 @@ Explanation: Cut once into "aa" and "b". Both are palindromes.
 - Otherwise try every last piece `s[j:i]`. If it is a palindrome, we pay one cut before it: `dp[j] + 1`.
 - Take the minimum over all valid j.
 - Also remember the fallback of cutting every character: at most `i - 1` cuts.
+
+### Pseudo-code
+```text
+compute isPal[i][j]
+dp[0] = 0
+for i in 1..n:
+  if isPal[0][i-1]: dp[i] = 0
+  else:
+    dp[i] = i - 1
+    for j in 1..i-1:
+      if isPal[j][i-1]:
+        dp[i] = min(dp[i], dp[j] + 1)
+```
 
 ### Step-by-step data changes (example)
 Dry run on s = "aab":
@@ -2260,6 +2576,18 @@ Pattern: interval DP with virtual boundary balloons.
 - Start with length 2 (no room for a k), which gives 0.
 - Then length 3, 4, up to the full array.
 
+### Pseudo-code
+```text
+a = [1] + nums + [1]
+for length in 2..len(a)-1:
+  for i in 0..len(a)-length-1:
+    j = i + length
+    for k in i+1..j-1:
+      dp[i][j] = max(dp[i][j],
+                     dp[i][k] + dp[k][j] + a[i]*a[k]*a[j])
+return dp[0][len(a)-1]
+```
+
 ### Step-by-step data changes (example)
 Dry run on nums = [3, 1, 5, 8], so a = [1, 3, 1, 5, 8, 1]. The best total is 167. One optimal choice of last balloons gives: burst 1 first in its zone, then 5, then 3, then 8, as in the sample.
 
@@ -2322,6 +2650,19 @@ Explanation: Matrices are 10x30, 30x5, 5x60.
 Pattern: interval DP over a chain of matrices.
 - `dp[i][i] = 0`. A single matrix needs no multiplication.
            dp[i][k] + dp[k+1][j] + p[i-1] * p[k] * p[j]
+
+### Pseudo-code
+```text
+for i in 1..n: dp[i][i] = 0
+for length in 2..n:
+  for i in 1..n-length+1:
+    j = i + length - 1
+    dp[i][j] = infinity
+    for k in i..j-1:
+      cost = dp[i][k] + dp[k+1][j] + p[i-1]*p[k]*p[j]
+      dp[i][j] = min(dp[i][j], cost)
+return dp[1][n]
+```
 
 ### Step-by-step data changes (example)
 Dry run on p = [1, 2, 3, 4]:
@@ -2399,6 +2740,18 @@ Pattern: DP with a minimax choice.
 - The worst case for this choice is `1 + max(breaks, survives)`.
 - Choose x that gives the minimum over all choices.
            max(dp[e-1][x-1], dp[e][f-x])
+
+### Pseudo-code
+```text
+for f in 1..floors: dp[1][f] = f
+for e in 2..eggs:
+  for f in 1..floors:
+    dp[e][f] = infinity
+    for x in 1..f:
+      worst = 1 + max(dp[e-1][x-1], dp[e][f-x])
+      dp[e][f] = min(dp[e][f], worst)
+return dp[eggs][floors]
+```
 
 ### Step-by-step data changes (example)
 Dry run for eggs = 2, floors = 6:
@@ -2479,6 +2832,18 @@ Pattern: 0/1 subset-sum knapsack. The "weight" of each item is its value, and th
    - Traversing downward is required so each number is used at most once.
 6. Return `dp[target]`.
 
+### Pseudo-code
+```text
+total = sum(nums)
+if total is odd: return false
+target = total / 2
+dp[0] = true
+for num in nums:
+  for s from target down to num:
+    dp[s] = dp[s] or dp[s - num]
+return dp[target]
+```
+
 ### Step-by-step data changes (example)
 Dry run on nums = [1, 5, 11, 5], target = 11:
 
@@ -2558,6 +2923,19 @@ Pattern: reduce to 0/1 subset-sum counting.
 - The backward scan keeps each number usable at most once (0/1 knapsack).
 - Answer is `dp[needed]`.
 
+### Pseudo-code
+```text
+total = sum(nums)
+if abs(target) > total: return 0
+if (total + target) % 2 != 0: return 0
+needed = (total + target) / 2
+dp[0] = 1
+for num in nums:
+  for s from needed down to num:
+    dp[s] += dp[s - num]
+return dp[needed]
+```
+
 ### Step-by-step data changes (example)
 Dry run on nums = [1, 1, 1, 1, 1], target = 3:
 
@@ -2622,6 +3000,18 @@ because the height must also increase.
 - Find the first position `pos` where `tails[pos] >= h` using `lower_bound`.
 - If no such position, append h. This means we found a longer subsequence.
 - Otherwise replace `tails[pos]` with h. This keeps the tail as small as possible for that length, which helps future extensions.
+
+### Pseudo-code
+```text
+sort envelopes by (width asc, height desc)
+heights = [height for each envelope]
+tails = []
+for h in heights:
+  pos = lower_bound(tails, h)
+  if pos == end: tails.push_back(h)
+  else: *pos = h
+return tails.size()
+```
 
 ### Step-by-step data changes (example)
 Dry run on heights [3, 4, 7, 4] from Example 1:
@@ -2701,6 +3091,18 @@ Pattern: weighted interval scheduling with DP and binary search.
   - Skip job i: `dp[i-1]`.
   - Take job i: `dp[k] + p`, because the best compatible schedule uses the first k jobs.
 - `dp[i] = max(dp[i-1], dp[k] + p)`.
+
+### Pseudo-code
+```text
+jobs = sorted(zip(endTime, startTime, profit))
+ends = [end for each job]
+dp[0] = 0
+for i in 1..n:
+  e, s, p = jobs[i-1]
+  k = upper_bound(ends[0:i-1], s)
+  dp[i] = max(dp[i-1], dp[k] + p)
+return dp[n]
+```
 
 ### Step-by-step data changes (example)
 Dry run on Example 1:
@@ -2782,6 +3184,12 @@ Pattern: **state machine DP**. For each transaction number `j` we keep two value
 - `buy[j] = max(buy[j], sell[j-1] - p)` - either skip, or buy now using money from `j-1` sells.
 - `sell[j] = max(sell[j], buy[j] + p)` - either skip, or sell now.
 
+### Pseudo-code
+```text
+buy[j] = max(buy[j], sell[j-1] - price)
+sell[j] = max(sell[j], buy[j] + price)
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 1, `k=2`, prices `[2,4,1]`:
 - price 2: buy1=-2, sell1=0; buy2=-2, sell2=0
@@ -2857,6 +3265,16 @@ Pattern: **2D counting DP**. Let `dp[i][j]` = number of ways to form the first `
   We may also **skip** it: `dp[i-1][j]`. So add both.
 - If they differ, we must skip it: `dp[i][j] = dp[i-1][j]`.
 
+### Pseudo-code
+```text
+dp[0] = 1
+for ch in s:
+    for j from len(t) down to 1:
+        if ch == t[j-1]:
+            dp[j] += dp[j-1]
+return dp[len(t)]
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 1, `s="rabbbit"`, `t="rabbit"`:
 - The only extra char in `s` is an extra `b` (there are three `b`s where `t` needs two).
@@ -2917,6 +3335,15 @@ Pattern: **2D grid DP**. Let `dp[i][j]` be true if the first `i` chars of `s1` a
 - Take from `s1` if `dp[i-1][j]` is true and `s1[i-1] == s3[i+j-1]`.
 - Take from `s2` if `dp[i][j-1]` is true and `s2[j-1] == s3[i+j-1]`.
 - `dp[i][j]` is true if either option works.
+
+### Pseudo-code
+```text
+dp[0][0] = true
+for i in 0..n:
+  for j in 0..m:
+    if i>0 and dp[i-1][j] and s1[i-1]==s3[i+j-1]: dp[i][j]=true
+    if j>0 and dp[i][j-1] and s2[j-1]==s3[i+j-1]: dp[i][j]=true
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1:
@@ -2988,6 +3415,18 @@ Key fact: `length(SCS) = len(s1) + len(s2) - len(LCS)`.
    - Else move in the direction of the larger LCS value, adding that side's char.
 3. Add any leftover characters from either string.
 4. Reverse the collected characters.
+
+### Pseudo-code
+```text
+build LCS dp
+i=n, j=m, out=[]
+while i>0 and j>0:
+    if s1[i-1]==s2[j-1]: out.append(s1[i-1]); i--; j--
+    elif dp[i-1][j] >= dp[i][j-1]: out.append(s1[i-1]); i--
+    else: out.append(s2[j-1]); j--
+append remaining chars
+return reverse(out)
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1, `s1="abac"`, `s2="cab"`:
@@ -3079,6 +3518,17 @@ It returns the best cherries from these two positions to the end.
 | `r2` | row of person 2 (column computed) |
 | value | best future cherries |
 
+### Pseudo-code
+```text
+dp(r1,c1,r2):
+    c2 = r1 + c1 - r2
+    if out of grid or thorn: return -inf
+    if both at end: return grid[end]
+    gain = grid[r1][c1]
+    if positions differ: gain += grid[r2][c2]
+    return gain + max(4 next moves)
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 1: two walkers start together, split to cover different cherries,
 and meet at the end. Because shared cells are counted once, the result is 5.
@@ -3148,6 +3598,15 @@ Explanation: With 7 health the knight survives the whole route.
 ### Procedure (what to do)
 Pattern: **reverse DP**. Instead of asking "how much health now", ask
 
+### Pseudo-code
+```text
+dp[m][n-1] = dp[m-1][n] = 1
+for i from m-1 down to 0:
+  for j from n-1 down to 0:
+    dp[i][j] = max(1, min(dp[i+1][j], dp[i][j+1]) - dungeon[i][j])
+return dp[0][0]
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 1, bottom-right `-5`:
 - End needs `max(1, 1 - (-5)) = 6`.
@@ -3214,6 +3673,19 @@ Pattern: **stack with a base index**. The stack stores indices of unmatched `(` 
      - If the stack becomes empty, this `)` cannot be matched. Push `i` as the new base.
      - Else the valid run is from `stack.top() + 1` to `i`, length `i - stack.top()`.
 3. Keep the maximum length seen.
+
+### Pseudo-code
+```text
+stack = [-1]
+best = 0
+for i, ch in enumerate(s):
+    if ch == '(': stack.push(i)
+    else:
+        stack.pop()
+        if stack.empty(): stack.push(i)
+        else: best = max(best, i - stack.top())
+return best
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 2, `s = ")()())"`:
@@ -3291,6 +3763,20 @@ Pattern: **DFS with memoization**. Let `dfs(i)` return all sentences that can be
    - If `part` is in the dictionary, get all sentences for `dfs(j)`.
    - For each `rest`, add `part` and `" " + rest` (if rest is non-empty).
 4. Store the list in the memo and return it.
+
+### Pseudo-code
+```text
+dfs(i):
+    if i == n: return [""]
+    if i in memo: return memo[i]
+    res = []
+    for j in i+1..n:
+        if s[i:j] in words:
+            for rest in dfs(j):
+                res.append(s[i:j] + (" " + rest if rest else ""))
+    memo[i] = res
+    return res
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1:
@@ -3391,6 +3877,15 @@ Pattern: **counting DP / state machine over positions**. Let `dp[i]` be the numb
 - `s[i-1]` is `1..9`: 1 choice -> add `dp[i-1]`.
 - `s[i-1] == '0'`: 0 choices -> add nothing.
 
+### Pseudo-code
+```text
+dp[0] = 1
+dp[1] = single(s[0])
+for i in 2..n:
+    dp[i] = single(s[i-1]) * dp[i-1] + pair(s[i-2], s[i-1]) * dp[i-2]
+return dp[n] % MOD
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 3, `s = "2*"`:
 - `dp[1]`: single digit `2` -> 1.
@@ -3476,6 +3971,19 @@ Pattern: **Digit DP**. We build the number left to right, one digit at a time. T
 2. For each allowed digit `d`:
    - Skip it if `tight` is True and `d > n[pos]`.
    - Add `dp(pos+1, tight and d == n[pos], True)`.
+
+### Pseudo-code
+```text
+dp(pos, tight, started):
+    if pos == len(N): return 1 if started else 0
+    total = 0
+    if not started:
+        total += dp(pos+1, tight and N[pos]=='0', False)
+    for d in digits:
+        if tight and d > N[pos]: break
+        total += dp(pos+1, tight and d == N[pos], True)
+    return total
+```
 
 ### Step-by-step data changes (example)
 Dry run on example 3, `digits=["7"]`, `n=8`:
@@ -3567,6 +4075,18 @@ Transition: from `(mask, i)`, go to an unvisited node `j`:
 ```
 dp[mask | (1 << j)][j] = min(
 
+### Pseudo-code
+```text
+Two ideas combine here:
+Idea 1 - bitmask: In a number, bit i is 1 if node i is visited. A mask of n
+bits represents the set of visited nodes. There are 2^n masks.
+Idea 2 - shortest distances: Revisiting is allowed, so the cost to go from node i
+to node j is the shortest path distance between them. Compute all-pairs distances with
+BFS from every node (all edges have weight 1).
+Then this becomes the Traveling Salesman Problem (TSP) on the distance matrix:
+dp[mask][i] = minimum steps to visit exactly the set mask and end at node i.
+```
+
 ### Step-by-step data changes (example)
 Dry run on example 1 (star with center 0 and leaves 1,2,3):
 - Distances: leaf to leaf is 2 (through 0), center to leaf is 1.
@@ -3657,6 +4177,18 @@ Explanation: Cut at 3 (cost 7), then 1 (cost 3) and 5 (cost 4), then 4 (cost 2) 
 ### Procedure (what to do)
 Pattern: **Interval DP**. First add the two stick ends `0` and `n` to the cut list and
 
+### Pseudo-code
+```text
+sort it. Now the stick is divided into boundaries.
+Let dp[i][j] = minimum cost to make all cuts strictly between boundary i and
+boundary j. The cost to cut this segment at any inner point is points[j] - points[i]
+(the current segment length).
+Recurrence: choose the last cut k between i and j:
+```
+dp[i][j] = (points[j] - points[i]) + min over k in (i, j) of (dp[i][k] + dp[k][j])
+```
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 1, `n=7`, `cuts=[1,3,4,5]`, points `[0,1,3,4,5,7]`:
 - Best last cut for `[0,7]` is at 3: pay 7, then solve `[0,3]` and `[3,7]`.
@@ -3730,6 +4262,13 @@ Explanation: Both chains change one letter per step and have the same minimum le
 
 ### Procedure (what to do)
 Pattern: **BFS to find shortest distance, then DFS only along edges that shorten distance.**
+
+### Pseudo-code
+```text
+BFS: queue=[begin], dist[begin]=0
+for each popped word: for each pattern: for each neighbor not visited: dist=nb=d+1
+DFS(word, path): if word==end: add copy; else for nb with dist[nb]==dist[word]+1: DFS(nb)
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1:
@@ -3881,6 +4420,15 @@ Explanation: w before r, t before f, r before e, e before t => w e r t f.
 ### Procedure (what to do)
 Pattern: **build a directed graph of "letter a comes before letter b", then topologically
 
+### Pseudo-code
+```text
+for words[i], words[i+1]:
+   find first j with different char
+   if none: if len(left) > len(right): return ""
+   else: add edge left[j] -> right[j]
+Kahn -> order; if len(order) < letters: return ""
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 1:
 - `wrt` vs `wrf`: first diff index 2 => `t -> f`.
@@ -3996,6 +4544,17 @@ Explanation: 0->1->3 costs 100+600=700 with 1 stop. The cheaper 0->1->2->3 needs
 ### Procedure (what to do)
 Pattern: **Bellman-Ford with a stop limit.** Each relaxation round allows one more flight.
 
+### Pseudo-code
+```text
+dist[src]=0
+repeat K+1 times:
+    nd = dist.copy()
+    for (u,v,w) in flights:
+        if dist[u] != inf: nd[v] = min(nd[v], dist[u]+w)
+    dist = nd
+return dist[dst] or -1
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 1 (`K=1`, so 2 rounds):
 - Start: `dist = [0, inf, inf, inf]`.
@@ -4069,6 +4628,17 @@ Explanation: Node 1 and 3 take 1, node 4 takes 2. The largest is 2.
 
 ### Procedure (what to do)
 Pattern: **Dijkstra's algorithm with a min-heap.** Weights are non-negative, so the closest
+
+### Pseudo-code
+```text
+dist[k]=0; heap=[(0,k)]
+while heap:
+    d,u = heappop
+    if d > dist[u]: continue
+    for v,w in graph[u]:
+        if d+w < dist[v]: dist[v]=d+w; heappush(v)
+return -1 if inf in dist[1:] else max(dist[1:])
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1 (`k=2`):
@@ -4160,6 +4730,15 @@ Explanation: Each step: (0,0)=1; (0,1) joins it=1; (1,2) new=2; (2,1) new=3.
 Pattern: **Union-Find (Disjoint Set Union).** Each land cell is a set; merging neighbors
 - create a new island (+1), then
 - merge with up to 4 land neighbors (-1 for each successful union).
+
+### Pseudo-code
+```text
+for (r,c) in positions:
+    if land[r][c]: ans.append(count); continue
+    land[r][c] = True; count += 1
+    for neighbor land: if union(id, nid): count -= 1
+    ans.append(count)
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1 (3x3):
@@ -4275,6 +4854,17 @@ Explanation: Flip either 0; it connects the two 1s into one island of size 3.
 
 ### Procedure (what to do)
 Pattern: **Union-Find to precompute island sizes, then a single scan over zeros.**
+
+### Pseudo-code
+```text
+union all adjacent 1s
+size = count per root
+best = max size (0 if none)
+for each 0:
+    roots = set(find(neighbor) for land neighbors)
+    best = max(best, 1 + sum(size[r] for r in roots))
+return best
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1 (`[[1,0],[0,1]]`):
@@ -4407,6 +4997,20 @@ Explanation: 0-1-2 form a cycle, so none of those edges is critical. Only 1-3 is
 ### Procedure (what to do)
 Pattern: **Tarjan's low-link DFS.** Track `disc[u]` (time first seen) and `low[u]` (smallest
 
+### Pseudo-code
+```text
+dfs(u, parent):
+    disc[u]=low[u]=timer++
+    for v in adj[u]:
+        if v == parent: continue
+        if not disc[v]:
+            dfs(v, u)
+            low[u]=min(low[u], low[v])
+            if low[v] > disc[u]: bridge(u,v)
+        else:
+            low[u]=min(low[u], disc[v])
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 1 (`0-1-2-0`, plus `1-3`):
 - DFS from 0: disc[0]=1, then 1: disc[1]=2, then 2: disc[2]=3.
@@ -4509,6 +5113,22 @@ Explanation: Removing 1 splits off 3-4; removing 3 splits off 4.
 
 ### Procedure (what to do)
 Pattern: **Tarjan's low-link DFS for cut vertices.** Same `disc` and `low` arrays as bridges,
+
+### Pseudo-code
+```text
+dfs(u,parent):
+    disc[u]=low[u]=timer++
+    children=0
+    for v in adj[u]:
+        if v==parent: continue
+        if not disc[v]:
+            children+=1; dfs(v,u)
+            low[u]=min(low[u],low[v])
+            if parent!=-1 and low[v]>=disc[u]: mark u
+        else:
+            low[u]=min(low[u],disc[v])
+    if parent==-1 and children>1: mark u
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1 (`0-1-2-0`, plus `1-3-4`):
@@ -4617,6 +5237,12 @@ Explanation: 0,1,2 reach each other. 3 reaches 4 but 4 cannot return, so they ar
 
 ### Procedure (what to do)
 Pattern: **Kosaraju's algorithm**, two DFS passes.
+
+### Pseudo-code
+```text
+pass1: for u unvisited: dfs(u) -> append u to order on exit
+pass2: for u in reversed(order): if unvisited: dfs_rev(u) -> collect component
+```
 
 ### Step-by-step data changes (example)
 Dry run on sample 1 (`0<->1<->2`, plus `0->3->4`):
@@ -4734,6 +5360,20 @@ Explanation: 0 first; then 1 and 2; finally 3. Both satisfy all prerequisites.
 ### Procedure (what to do)
 Pattern: **Kahn's algorithm.** Build a directed graph `b -> a` (prerequisite to dependent)
 
+### Pseudo-code
+```text
+graph, indeg from prerequisites
+queue = all nodes with indeg 0
+order = []
+while queue:
+    u = pop
+    order.append(u)
+    for v in graph[u]:
+        indeg[v] -= 1
+        if indeg[v] == 0: push v
+return order if len(order) == n else []
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 1:
 - Edges: 0->1, 0->2, 1->3, 2->3.
@@ -4839,6 +5479,16 @@ Explanation: Connect with costs 4+4+3+7+2 = 20 using the cheapest spanning edges
 ### Procedure (what to do)
 Pattern: **Prim's algorithm on a complete graph.** Because every pair is an edge, an O(n^2)
 
+### Pseudo-code
+```text
+best[0]=0
+repeat n times:
+    u = unused with min best
+    used[u]=True; total += best[u]
+    for v unused: best[v]=min(best[v], dist(u,v))
+return total
+```
+
 ### Step-by-step data changes (example)
 Dry run on sample 1 (`[[0,0],[2,2],[3,10],[5,2],[7,0]]`):
 - Start at p0=(0,0). `best` to others: p1=4, p2=13, p3=7, p4=7.
@@ -4928,6 +5578,14 @@ Output: 3
 - Keep a visited matrix.
 - While heap not empty: pop smallest time cell. If destination, return time.
 - For each unvisited neighbor, compute `nt = max(time, grid[nr][nc])`, mark visited, push.
+
+### Pseudo-code
+```text
+Push (grid[0][0], 0, 0) into a min-heap.
+Keep a visited matrix.
+While heap not empty: pop smallest time cell. If destination, return time.
+For each unvisited neighbor, compute nt = max(time, grid[nr][nc]), mark visited, push.
+```
 
 ### Step-by-step data changes (example)
 Dry run (Example 1):**
@@ -5021,6 +5679,14 @@ Output: 6
 - BFS queue stores `(r, c, rem, steps)`.
 - `visited[r][c] = best remaining eliminations seen`.
 - For neighbor: `new_rem = rem - grid[nr][nc]`; if valid and better than seen, push.
+
+### Pseudo-code
+```text
+If k >= m+n-3, answer is m+n-2 (can go direct Manhattan path).
+BFS queue stores (r, c, rem, steps).
+visited[r][c] = best remaining eliminations seen.
+For neighbor: new_rem = rem - grid[nr][nc]; if valid and better than seen, push.
+```
 
 ### Step-by-step data changes (example)
 Dry run (Example 1, key idea):**
@@ -5123,6 +5789,15 @@ Output: 3
 - For each city, count `dist[i][j] <= threshold`.
 - Return city with minimum count, breaking ties by larger city index.
 
+### Pseudo-code
+```text
+Build n x n distance matrix, INF for no edge, 0 on diagonal.
+Fill direct edges (undirected).
+Run Floyd-Warshall: for k,i,j, relax dist[i][j].
+For each city, count dist[i][j] <= threshold.
+Return city with minimum count, breaking ties by larger city index.
+```
+
 ### Step-by-step data changes (example)
 Dry run (Example 1, final counts):**
 | City | Reachable cities within 4 | Count |
@@ -5223,6 +5898,15 @@ Output: [["John","john00@mail.com","john_newyork@mail.com","johnsmith@mail.com"]
 - For each account, union first email with every other email in that account.
 - Group emails by DSU root.
 - Build result: `[name] + sorted(emails)`.
+
+### Pseudo-code
+```text
+Map each email to an id and to owner name.
+DSU over email ids.
+For each account, union first email with every other email in that account.
+Group emails by DSU root.
+Build result: [name] + sorted(emails).
+```
 
 ### Step-by-step data changes (example)
 Dry run (Example 1):**
@@ -5375,6 +6059,14 @@ Output: ["JFK","MUC","LHR","SFO","SJC"]
 - After exploring all edges from node, append node to result.
 - Reverse result.
 
+### Pseudo-code
+```text
+Build adjacency: from -> sorted list of to.
+DFS from JFK: while node has destinations, pop smallest and DFS.
+After exploring all edges from node, append node to result.
+Reverse result.
+```
+
 ### Step-by-step data changes (example)
 Dry run (Example 2):**
 | Current | Graph choices (sorted) | Action | Route build (reverse later) |
@@ -5486,6 +6178,17 @@ Output: 4
 - Else if `nd == dist[v]`: `ways[v]=(ways[v]+ways[u])%MOD`.
 - Return `ways[n-1]`.
 
+### Pseudo-code
+```text
+Build adjacency list u -> (v, time).
+dist[i]=inf, ways[i]=0; dist[0]=0, ways[0]=1.
+Min-heap (d, node).
+Pop node; if stale, continue. For each neighbor, nd=d+w.
+If nd < dist[v]: update dist, ways[v]=ways[u], push.
+Else if nd == dist[v]: ways[v]=(ways[v]+ways[u])%MOD.
+Return ways[n-1].
+```
+
 ### Step-by-step data changes (example)
 Dry run (Example 2):**
 | Node | dist | ways |
@@ -5593,6 +6296,15 @@ Output: [1]
 - While remaining nodes > 2: remove current leaf layer, reduce neighbors' degrees, add new leaves.
 - Remaining nodes are answer.
 
+### Pseudo-code
+```text
+Handle n <= 1.
+Build adjacency list and degree array.
+Push all nodes with degree 1 (leaves) into queue.
+While remaining nodes > 2: remove current leaf layer, reduce neighbors' degrees, add new leaves.
+Remaining nodes are answer.
+```
+
 ### Step-by-step data changes (example)
 Dry run (Example 2):**
 | Round | Current leaves | Remaining nodes |
@@ -5698,6 +6410,14 @@ Output: 6
 - `left = max(0, dfs(node.left))`, `right = max(0, dfs(node.right))`.
 - Update global `ans = max(ans, node.val + left + right)`.
 - Return `node.val + max(left, right)`.
+
+### Pseudo-code
+```text
+DFS returns max gain starting at node going down one side.
+left = max(0, dfs(node.left)), right = max(0, dfs(node.right)).
+Update global ans = max(ans, node.val + left + right).
+Return node.val + max(left, right).
+```
 
 ### Step-by-step data changes (example)
 Dry run (Example 2):**
@@ -5808,6 +6528,14 @@ Output: [1,2,3,null,null,4,5]
 - Deserialize: split tokens; if first is `#`, return None.
 - Create root, queue it. For each node, read two tokens for left/right.
 - Append created children to queue.
+
+### Pseudo-code
+```text
+Serialize: BFS, append value or # for null, join by commas.
+Deserialize: split tokens; if first is #, return None.
+Create root, queue it. For each node, read two tokens for left/right.
+Append created children to queue.
+```
 
 ### Step-by-step data changes (example)
 Dry run (Example 1):**
@@ -6003,6 +6731,15 @@ Output: 3
 - If BST: update answer with total size, return merged min/max.
 - If not: return `(False, 0, 0, 0)`.
 
+### Pseudo-code
+```text
+DFS returns (is_bst, size, min_val, max_val).
+Empty node: (True, 0, +inf, -inf).
+Get left/right info. Check BST condition.
+If BST: update answer with total size, return merged min/max.
+If not: return (False, 0, 0, 0).
+```
+
 ### Step-by-step data changes (example)
 Dry run (Example 1):**
 | Node | Left info | Right info | BST? | Size |
@@ -6139,6 +6876,17 @@ Pattern: **greedy post-order DFS with three states**.
 4. If `left == 2 or right == 2`: this node is covered, return `1`.
 5. Otherwise return `0` (needs cover from parent).
 
+### Pseudo-code
+```text
+dfs(node):
+  if node is None: return 1
+  l, r = dfs(node.left), dfs(node.right)
+  if l==0 or r==0: cameras++; return 2
+  if l==2 or r==2: return 1
+  return 0
+res = dfs(root); if res == 0: res++
+```
+
 ### Step-by-step data changes (example)
 Dry run on Example 1 `[0,0,null,0,0]`:
 - Left leaf and right leaf return `0`.
@@ -6249,6 +6997,19 @@ Pattern: **inorder traversal with violation detection**.
 4. After traversal, swap `first.val` and `second.val`.
 - Non-adjacent swapped nodes create two violations: first gives `first`, second gives `second`.
 - Adjacent swapped nodes create one violation: `first` and `second` are set in same step.
+
+### Pseudo-code
+```text
+prev=first=second=None
+inorder(node):
+  inorder(node.left)
+  if prev and prev.val > node.val:
+    if not first: first=prev
+    second=node
+  prev=node
+  inorder(node.right)
+swap(first.val, second.val)
+```
 
 ### Step-by-step data changes (example)
 Dry run on Example 2, inorder values seen: `3,1,2,4`.
@@ -6381,6 +7142,14 @@ Pattern: **coordinate collection + sorting/grouping**.
 2. Sort tuples by `col`, then `row`, then `val`.
 3. Group values by `col` into the answer list.
 
+### Pseudo-code
+```text
+nodes = []
+BFS(root): push (node,col,row), record (col,row,val)
+nodes.sort(key=(col,row,val))
+group consecutive same col into lists
+```
+
 ### Step-by-step data changes (example)
 Dry run on Example 2:
 - Collect: `(0,0,1), (-1,1,2), (1,1,3), (-2,2,4), (0,2,5), (0,2,6), (2,2,7)`.
@@ -6509,6 +7278,16 @@ Pattern: **build parent map + BFS from target**.
 3. For each level, expand to `left`, `right`, `parent`.
 4. For distance K: when level == k, collect current queue values.
 5. For burn time: count levels until queue becomes empty; answer is `levels - 1`.
+
+### Pseudo-code
+```text
+build parent map
+q = [target], visited = {target}, dist = 0
+while q:
+  if dist == k: return values in q
+  for node in q: push unvisited left,right,parent
+  dist++
+```
 
 ### Step-by-step data changes (example)
 Dry run on Example 2 (burn from 5):
@@ -6688,6 +7467,14 @@ Pattern: **recursion with inorder index map**.
 - Consume postorder from the end: set root, build right subtree first, then left subtree.
 - Use hashmap `value -> index` for $O(1)$ lookup.
 
+### Pseudo-code
+```text
+Postorder is left,right,root so last element is root.
+Inorder is left,root,right so root index splits subtrees.
+Consume postorder from the end: set root, build right subtree first, then left subtree.
+Use hashmap value -> index for $O(1)$ lookup.
+```
+
 ### Step-by-step data changes (example)
 Pattern: **recursion with inorder index map**.
 
@@ -6797,6 +7584,13 @@ Pattern: **height check / divide and conquer**.
 - If `lh == rh`, subtree is perfect: count = `2^lh - 1`.
 - Else `1 + count(left) + count(right)`.
 
+### Pseudo-code
+```text
+Compute lh by going leftmost, rh by going rightmost.
+If lh == rh, subtree is perfect: count = 2^lh - 1.
+Else 1 + count(left) + count(right).
+```
+
 ### Step-by-step data changes (example)
 - Compute `lh` by going leftmost, `rh` by going rightmost.
 - If `lh == rh`, subtree is perfect: count = `2^lh - 1`.
@@ -6893,6 +7687,13 @@ Pattern: **k-way merge using min-heap**.
 - Push `(val, index, node)` for each non-empty list head.
 - `index` is tie-breaker (avoids comparing nodes).
 - Pop smallest, append to result, push its `next`.
+
+### Pseudo-code
+```text
+Push (val, index, node) for each non-empty list head.
+index is tie-breaker (avoids comparing nodes).
+Pop smallest, append to result, push its next.
+```
 
 ### Step-by-step data changes (example)
 Pattern: **k-way merge using min-heap**.
@@ -7010,6 +7811,13 @@ Pattern: **two heaps**.
 - Add: push to `low`, move `low.top` to `high`, if `high.size > low.size` move back.
 - Median: if odd, `low.top`; if even, `(low.top + high.top)/2`.
 
+### Pseudo-code
+```text
+low (max-heap) stores smaller half; high (min-heap) stores larger half.
+Add: push to low, move low.top to high, if high.size > low.size move back.
+Median: if odd, low.top; if even, (low.top + high.top)/2.
+```
+
 ### Step-by-step data changes (example)
 Pattern: **two heaps**.
 
@@ -7078,6 +7886,12 @@ Output: 4
 Pattern: **greedy + min-capital sort + max-profit heap**.
 - Sort projects by required capital ascending.
 - For up to k rounds: unlock all projects with `cap <= w` into max-profit heap; if empty break; `w += popped max profit`.
+
+### Pseudo-code
+```text
+Sort projects by required capital ascending.
+For up to k rounds: unlock all projects with cap <= w into max-profit heap; if empty break; w += popped max profit.
+```
 
 ### Step-by-step data changes (example)
 - Sort projects by required capital ascending.
@@ -7154,6 +7968,17 @@ Pattern: **greedy with max-heap (priority queue)**.
    - If `max_reach < pos`, return `-1`.
    - Push `fuel` into heap.
 4. Return `stops`.
+
+### Pseudo-code
+```text
+Add a fake station [target, 0] as the final goal.
+Keep max_reach = startFuel, stops = 0, and a max-heap of fuels from passed stations.
+For each station (pos, fuel):
+While max_reach < pos and heap is not empty, pop largest fuel and add it to max_reach, stops += 1.
+If max_reach < pos, return -1.
+Push fuel into heap.
+Return stops.
+```
 
 ### Step-by-step data changes (example)
 Dry run on Example 1 (`target=100, startFuel=10`):
@@ -7239,6 +8064,20 @@ Pattern: **Sweep Line + Max Heap** (priority queue).
    - Push starts into heap.
    - Pop heap tops whose `end <= x` (they are no longer active).
    - Current height is `-heap[0].height`. If different from last output height, add `[x, current_height]`.
+
+### Pseudo-code
+```text
+The skyline height at any x is the tallest building still active.
+Process important x points (building starts and ends) from left to right.
+Use a max heap to quickly get current tallest height.
+Build events: for each building add (left, -height, right) as start, and (right, 0, 0) as end marker. Negative height...
+Sort events by x, then by start height desc (because -height), then ends.
+Use heap entries (-height, end). Push a ground entry (0, inf).
+For each event x:
+Push starts into heap.
+Pop heap tops whose end <= x (they are no longer active).
+Current height is -heap[0].height. If different from last output height, add [x, current_height].
+```
 
 ### Step-by-step data changes (example)
 Intuition:
@@ -7363,6 +8202,21 @@ Pattern: **Min Heap + Sliding Window over merged view**.
    - If list `i` has next element `j+1`, push it and update `current_max`.
    - If list `i` is exhausted, stop. We can no longer include all lists.
 
+### Pseudo-code
+```text
+The range must include at least one element from every list.
+Start by taking the first (smallest) element from each list.
+Current range is [min_among_picked, max_among_picked].
+To try a smaller range, we must increase the minimum. So move forward in the list that gave the minimum.
+Push (value, list_index, element_index) for first element of each list into a min heap.
+Track current_max as max of these first elements.
+While heap has k elements:
+Pop minimum (val, i, j). Current range is [val, current_max].
+Update answer if this range is better.
+If list i has next element j+1, push it and update current_max.
+If list i is exhausted, stop. We can no longer include all lists.
+```
+
 ### Step-by-step data changes (example)
 Intuition:
 - The range must include at least one element from every list.
@@ -7462,6 +8316,14 @@ Pattern: **Left-to-right and right-to-left greedy**.
 4. Sum candies.
 Pattern: **Count frequencies / frame formula**.
 
+### Pseudo-code
+```text
+Create candies = [1] * n.
+Left pass: if ratings[i] > ratings[i-1], set candies[i] = candies[i-1] + 1.
+Right pass: if ratings[i] > ratings[i+1], set candies[i] = max(candies[i], candies[i+1] + 1).
+Sum candies.
+```
+
 ### Step-by-step data changes (example)
 Let `max_freq` be highest count, and `max_count` be how many tasks have this count.
 Formula:
@@ -7558,6 +8420,15 @@ Pattern: **KMP (Knuth-Morris-Pratt) prefix function / LPS array**.
   - if match, `len_pref++`.
   - `lps[i]=len_pref`.
 
+### Pseudo-code
+```text
+lps[0]=0, len_pref=0.
+For each i from 1:
+while mismatch and len_pref>0, set len_pref = lps[len_pref-1].
+if match, len_pref++.
+lps[i]=len_pref.
+```
+
 ### Step-by-step data changes (example)
 The KMP prefix value at last index of `temp` tells how much of `s` prefix matches `rev` suffix. That equals the longest palindromic prefix length of `s`.
 
@@ -7635,6 +8506,18 @@ Explanation: "ana" appears at index 1 and index 3.
 
 ### Procedure (what to do)
 Pattern: **Binary Search on answer length + Rolling Hash**.
+
+### Pseudo-code
+```text
+### Why binary search?
+If a duplicate substring of length L exists, then duplicates of smaller lengths also exist.
+If length L does not exist, larger lengths also do not exist. This monotonic property means binary search.
+### Rolling hash (clear explanation)
+A rolling hash converts a string window into a number so we can compare windows quickly.
+Treat string as base-B number:
+H = (c1*B^(L-1) + c2*B^(L-2) + ... + cL) mod M
+When window slides right by 1 (remove left char out, add right char in):
+```
 
 ### Step-by-step data changes (example)
 Dry run `banana`, length 3:
@@ -7736,6 +8619,16 @@ Pattern: **Manacher's Algorithm**.
     while t[i+p[i]+1] == t[i-p[i]-1]: p[i] += 1
     if i+p[i] > right: center, right = i, i+p[i]
 
+### Pseudo-code
+```text
+p[i] = radius of palindrome centered at i in transformed string. Actual palindrome length in original string is p[i].
+center and right = center and right boundary of the rightmost known palindrome.
+mirror = 2*center - i.
+If i < right, we can initialize p[i] = min(right-i, p[mirror]) because mirror side inside current palindrome gives kn...
+Try to expand beyond that: while t[i+p[i]+1] == t[i-p[i]-1], p[i]++.
+If i + p[i] > right, update center=i, right=i+p[i].
+```
+
 ### Step-by-step data changes (example)
 Dry run `"babad"` -> transformed has max radius at center for "bab" or "aba", length 3.
 
@@ -7825,6 +8718,13 @@ Pattern: **Trie (prefix tree) + Backtracking DFS**.
 3. DFS: mark cell visited (e.g., set to `#`), move to Trie child, if node has `word` add to answer and clear it to avoid duplicates.
 4. Explore 4 directions if next char exists in Trie.
 5. Restore cell after DFS (backtrack).
+
+### Pseudo-code
+```text
+build trie
+for each cell: dfs(cell, trie_root)
+dfs: if node.word: add; mark visited; try 4 dirs; unmark
+```
 
 ### Step-by-step data changes (example)
 Dry run sample 1: starting at "o" leads to "oa...th" matching "oath"; starting at "e" can find "eat".
@@ -7960,6 +8860,15 @@ Pattern: **Bit Trie (Trie over bits)**.
 - For a number, check bits from most significant to least significant.
 - Store previous numbers in a Trie by bits. For each bit, try to go to opposite branch first.
 
+### Pseudo-code
+```text
+trie = empty
+ans = 0
+for num in nums:
+    ans = max(ans, query(trie,num))
+    insert(trie,num)
+```
+
 ### Step-by-step data changes (example)
 Dry run sample 2, numbers `[1,2,3,4]` (3-bit view):
 - 1=`001`,2=`010`,3=`011`,4=`100`.
@@ -8075,6 +8984,15 @@ Pattern: **Greedy packing + space distribution**.
    - `extra = total_spaces % gaps` (first `extra` gaps get +1)
 6. Build line and append. Set `i = j`.
 
+### Pseudo-code
+```text
+i=0
+while i<n:
+    take max words fitting
+    if last or one word: left justify
+    else: distribute spaces evenly
+```
+
 ### Step-by-step data changes (example)
 Dry run Example 1, line 1: words `This,is,an`, chars 8, width 16, spaces 8, gaps 2 -> 4 and 4.
 
@@ -8174,6 +9092,15 @@ Pattern: **Z-algorithm**.
   - else: `k=i-l`. If `z[k] < r-i+1`, `z[i]=z[k]`. Otherwise set `l=i` and expand from `r+1`.
 - `r` never goes backward, so total O(n).
 
+### Pseudo-code
+```text
+Maintain a window [l, r] which is the interval with maximum r such that s[l..r] matches prefix s[0..r-l].
+For current i:
+if i > r: set l=r=i, expand while chars match, set z[i]=r-l+1.
+else: k=i-l. If z[k] < r-i+1, z[i]=z[k]. Otherwise set l=i and expand from r+1.
+r never goes backward, so total O(n).
+```
+
 ### Step-by-step data changes (example)
 Dry run `babab`:
 `z = [0,0,3,0,1]`, sum with n=5 gives `5+0+3+0+1=9`.
@@ -8246,6 +9173,17 @@ Pattern: **monotonic stack + contribution**.
 - Contribution = `arr[i] * count`.
 - Left to right: keep a stack of indices with increasing values. While `arr[stack[-1]] > arr[i]`, pop. The new top is `prev[i]`.
 - Right to left: while `arr[stack[-1]] >= arr[i]`, pop. The new top is `next[i]`.
+
+### Pseudo-code
+```text
+For arr[i], find prev[i]: the nearest index on the left with value <= arr[i].
+Find next[i]: the nearest index on the right with value < arr[i].
+Then arr[i] is the chosen minimum for every subarray that starts in (prev[i], i] and ends in [i, next[i]).
+Count = (i - prev[i]) * (next[i] - i).
+Contribution = arr[i] * count.
+Left to right: keep a stack of indices with increasing values. While arr[stack[-1]] > arr[i], pop. The new top is pre...
+Right to left: while arr[stack[-1]] >= arr[i], pop. The new top is next[i].
+```
 
 ### Step-by-step data changes (example)
 Dry run on `[3, 1, 2]`:
@@ -8331,6 +9269,18 @@ Pattern: **operator stack by value**.
   - `/`: replace the top by `truncated_divide(top, num)`.
 - At the end, sum the stack.
 - Why it works: `+` and `-` become separate signed terms. `*` and `/` only change the term directly before them, so precedence is respected in one pass.
+
+### Pseudo-code
+```text
+Keep result_stack, the current number num, and the last operator op.
+When a new operator or the end is reached:
++: push num.
+-: push -num.
+*: multiply the top by num.
+/: replace the top by truncated_divide(top, num).
+At the end, sum the stack.
+Why it works: + and - become separate signed terms. * and / only change the term directly before them, so precedence ...
+```
 
 ### Step-by-step data changes (example)
 Dry run of `3+2*2`:
@@ -8492,6 +9442,16 @@ Pattern: **monotonic decreasing stack, scanned right to left**.
   - Push `value` as a new candidate for `nums[j]`.
 - If the scan ends, return `false`.
 
+### Pseudo-code
+```text
+Set third to minus infinity. Keep an empty stack.
+Walk value = nums[i] from the last index down to 0:
+If value < third: a valid nums[j] was already found to the left of the popped k, and the current value can be nums[i]...
+While the stack is not empty and stack.back() < value: the popped value is smaller than value, so it can be nums[k] w...
+Push value as a new candidate for nums[j].
+If the scan ends, return false.
+```
+
 ### Step-by-step data changes (example)
 Dry run on `[3, 1, 4, 2]`:
 
@@ -8567,6 +9527,20 @@ Pattern: **backtracking with conflict sets**.
 - Otherwise place `Q`, add the three keys, and recurse to `row + 1`.
 - When `row == n`, copy the board into the answer list.
 - Remove the keys and clear the square before trying the next column.
+
+### Pseudo-code
+```text
+Place queens row by row. By construction, no two queens share a row.
+Keep three sets:
+columns: used column numbers.
+diag1: values of row - column. Equal values mean the same down-right diagonal.
+diag2: values of row + column. Equal values mean the same down-left diagonal.
+For the current row row, try each column col from 0 to n - 1.
+Skip the column if col is in columns or row - col in diag1 or row + col in diag2.
+Otherwise place Q, add the three keys, and recurse to row + 1.
+When row == n, copy the board into the answer list.
+Remove the keys and clear the square before trying the next column.
+```
 
 ### Step-by-step data changes (example)
 Dry run idea for `n = 4`:
@@ -8687,6 +9661,22 @@ Pattern: **backtracking with row, column, and box sets**.
   - If recursion succeeds, keep the digit. Otherwise remove it and try the next digit.
   - If no digit works, return `false` so the previous cell changes its choice.
 - Return the solved board.
+
+### Pseudo-code
+```text
+First scan the board and store:
+rows[r]: digits already used in row r.
+cols[c]: digits already used in column c.
+boxes[b]: digits already used in box b, where b = (r / 3) * 3 + (c / 3).
+A list empties of all (row, col) cells that contain '.'.
+If the same digit appears twice in a row, column, or box, the input is invalid.
+Define backtrack(k) to fill the k-th empty cell and onward.
+If k == empties.size(), the board is complete. Return true.
+Choose the empty cell with the fewest allowed digits (MRV heuristic). This makes dead ends appear faster.
+For each allowed digit, place it, add it to the three sets, and recurse.
+If recursion succeeds, keep the digit. Otherwise remove it and try the next digit.
+If no digit works, return false so the previous cell changes its choice.
+```
 
 ### Step-by-step data changes (example)
 - First scan the board and store:
@@ -8836,6 +9826,21 @@ Pattern: **DFS backtracking with running value and last term**.
 - When `pos == num.size()`, add the expression to the answer if `value == target`.
 - Return all answers.
 
+### Pseudo-code
+```text
+Build the expression from left to right. At position pos, choose the end of the next number, so the number is num[pos...
+If the number has more than one digit and starts with '0', stop extending it, because any longer number would have a ...
+The first number becomes the starting value and the starting last term.
+For a later number x:
++: new value = value + x, new last = x.
+-: new value = value - x, new last = -x.
+*: multiplication must bind to the previous term. Undo the previous term and add the multiplied term:
+new value = value - last + last * x
+new last = last * x
+When pos == num.size(), add the expression to the answer if value == target.
+Return all answers.
+```
+
 ### Step-by-step data changes (example)
 - Build the expression from left to right. At position `pos`, choose the end of the next number, so the number is `num[pos:end]`.
 - If the number has more than one digit and starts with `'0'`, stop extending it, because any longer number would have a leading zero.
@@ -8944,6 +9949,22 @@ Pattern: **backtracking with k buckets and symmetry pruning**.
     - If the bucket was empty before adding and the attempt failed, break. Putting this number into any other empty bucket would be the same situation.
   - Return `false`.
 
+### Pseudo-code
+```text
+Compute total = sum(nums). If k <= 0, k > n, or total % k != 0, return false.
+Set target = total / k. If any number is greater than target, return false.
+Sort nums in descending order. Large numbers are harder to place, so placing them first finds conflicts earlier.
+Keep an array buckets of length k, all starting at 0.
+Define dfs(i) to place nums[i] and all later numbers.
+If i == n, every number is placed, so return true.
+For each bucket b:
+Skip the bucket if adding nums[i] would exceed target.
+Skip the bucket if its current sum was already tried in this loop. Two empty or equal buckets are interchangeable.
+Add the number to bucket b and recurse.
+If recursion succeeds, return true.
+Undo the addition.
+```
+
 ### Step-by-step data changes (example)
 - Compute `total = sum(nums)`. If `k <= 0`, `k > n`, or `total % k != 0`, return `false`.
 - Set `target = total / k`. If any number is greater than `target`, return `false`.
@@ -9041,6 +10062,14 @@ Pattern: **bitwise counting**.
 - If a bit appears a multiple of 3 times, those occurrences cancel for the tripled numbers. If the single number has that bit set, the count leaves remainder 1.
 - Set that bit in the answer when `count % 3 == 1`.
 - After all bits, convert the 32-bit result back to a signed integer by interpreting bit 31 as the sign bit.
+
+### Pseudo-code
+```text
+For each bit position from 0 to 31, count how many numbers have that bit set.
+If a bit appears a multiple of 3 times, those occurrences cancel for the tripled numbers. If the single number has th...
+Set that bit in the answer when count % 3 == 1.
+After all bits, convert the 32-bit result back to a signed integer by interpreting bit 31 as the sign bit.
+```
 
 ### Step-by-step data changes (example)
 Dry run on `[2, 2, 3, 2]`:
@@ -9326,6 +10355,14 @@ Pattern: **Sieve of Eratosthenes**, and its memory-saving cousin **segmented sie
 2. For `p = 2` while `p * p < n`: if `is_prime[p]` is true, mark `p*p, p*p+p, p*p+2p` and so on as `false`.
 3. Count the `true` cells.
 
+### Pseudo-code
+```text
+simple: is_prime[0..n-1] = true; clear 0,1
+        for p with p*p < n: if prime, clear p*p, p*p+p, p*p+2p and so on
+segment: base = simple_sieve(isqrt(R-1))
+         for p in base: clear multiples of p from max(p*p, ceil(L/p)*p) up to R
+```
+
 ### Step-by-step data changes (example)
 Dry run for `n = 10`:
 - Start: `T T F F T T T T T T` for numbers 0 to 9 (0 and 1 already false).
@@ -9441,6 +10478,16 @@ Important saved pointers:
 4. Reverse from `group_prev->next` until `cur == group_next`, with `prev = group_next` at start.
 5. Old first node (`group_prev->next`) is now the tail; save it as `new_tail`.
 6. Set `group_prev->next = kth`, then `group_prev = new_tail`; repeat from step 2.
+
+### Pseudo-code
+```text
+dummy.next = head; prev_group = dummy
+while k nodes exist after prev_group:
+    kth = kth step; after = kth.next
+    reverse k links starting at prev_group.next, ending at after
+    prev_group.next = kth
+    prev_group = old first node of this group
+```
 
 ### Step-by-step data changes (example)
 Dry run for `[1,2,3,4,5]`, `k = 2`:
@@ -9581,6 +10628,14 @@ Pattern: **hash map + doubly linked list (the list is an ordered usage queue)**.
    - If full: remove `tail.prev` from the list and delete its map entry.
    - Create a new node, store it in the map, and place it at the front.
 5. Helpers `removeNode` and `addFront` only rewire four pointers, so they are O(1).
+
+### Pseudo-code
+```text
+get(k):  if absent: -1 else: move node to front; return value
+put(k,v): if present: update and move to front
+          else: if full: drop tail.prev from map and list
+                add new node at front
+```
 
 ### Step-by-step data changes (example)
 Dry run for capacity 2:
