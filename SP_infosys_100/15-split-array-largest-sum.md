@@ -1,18 +1,20 @@
 # 15. Split Array Largest Sum
 
-**Difficulty:** Hard | **Pattern:** Binary Search on the Answer + Greedy Check | **One-line idea:** Guess the largest allowed sum, then check if the array can be split into `m` parts within that limit.
+**Difficulty:** Hard | **Pattern:** Binary Search on the Answer + Greedy Check | **One-line idea:** Guess the biggest allowed part sum, then check if we can split the array into m parts without crossing that limit.
 
 ## 1. Problem (simple words)
 
-You are given an array of **non-negative** integers `nums` and an integer `m`.
-Split the array into exactly `m` **non-empty contiguous** parts.
-Among all ways to split, return the **smallest possible value of the largest part sum**.
+We have a list of non-negative numbers. We must split it into exactly `m` continuous parts. For any split, look at the sum of each part and take the biggest one. We want to make this biggest part as small as possible.
 
-Input: `nums` and `m`.
-Output: one integer, the minimised maximum part sum.
+**Real-life example:** You have `m` workers and a line of tasks with different loads. Tasks must stay in order, and each worker takes a continuous chunk. You want to avoid giving any worker a too-heavy chunk.
 
-Constraints: `1 <= n <= 10^5`, `0 <= nums[i] <= 10^9`, and `1 <= m <= n`.
-Sums can be large, so use 64-bit integers in C++.
+**What we need to return:** The smallest possible value of the largest part sum.
+
+**Input/constraints in plain words:**
+- `nums` is the list of numbers.
+- `m` is how many parts we must make.
+- Numbers are non-negative.
+- Array can be large, and sums can be big (use 64-bit in C++).
 
 ## 2. Sample Input / Output
 
@@ -39,61 +41,72 @@ Explanation: Every part is one element, so the largest is max(1, 4, 4) = 4.
 
 ## 3. Brute Force Idea
 
-Try every possible placement of `m - 1` cut points and compute the largest part.
-This is exponential (or `O(n^(m-1))`), so it is far too slow.
-Even a DP over cut positions takes `O(m * n^2)`, which is large for `10^5`.
+Try every possible place to cut the array into `m` parts. For each split, compute the largest part sum and keep the smallest among these. There are too many ways to cut, so this is too slow.
 
 ## 4. Optimal Approach (step by step)
 
-Name: **Binary search on the answer** (a shared pattern also used by Aggressive Cows,
-Painter's Partition, Allocate Books, K-th Smallest Pair Distance, and
-Minimize Max Distance to Gas Station).
+### The simple idea
 
-The answer is a number between two easy bounds:
-- `low = max(nums)`: no part can be smaller than the biggest single element.
-- `high = sum(nums)`: putting everything in one part is always allowed.
+Instead of trying all cuts, guess an answer: "Can we keep every part sum <= `L`?" If yes, try smaller `L`. If no, try bigger `L`. This guessing method is binary search on the answer (keep halving the possible range). The check is greedy (take the simple best choice now): fill current part until next number would cross `L`.
 
-For a guessed limit `L`, check greedily: can we split the array into **at most** `m`
-parts, each with sum `<= L`? Greedy works because keeping each part as full as
-possible uses the fewest parts. If the needed parts `<= m`, then `L` is feasible.
+### Real-life analogy
 
-Binary search the smallest feasible `L`:
+You are testing bag weight limits. If workers can carry bags with limit 20kg, maybe 18kg also works. If 10kg fails, 9kg will also fail. So you test limits smartly in the middle.
 
-- If `can(L)` is true, try a smaller limit: `high = mid`.
-- Else try a bigger limit: `low = mid + 1`.
+### Step-by-step procedure
 
-Why it works: `can(L)` is monotonic. If a limit works, every larger limit also works.
-That monotonic property is exactly what binary search needs.
+1. **Set the range.** Lowest possible answer is `max(nums)` because one part must hold the biggest number. Highest is `sum(nums)` because one part can hold everything.
+2. **Pick middle limit.** `mid = (lo+hi)/2`.
+3. **Check if `mid` works.** Go left to right. Add numbers to current part. If adding next number makes sum > `mid`, start a new part. Count how many parts needed.
+4. **Decide direction.** If parts needed <= `m`, `mid` is possible, try smaller: `hi = mid`. Otherwise `mid` is too small, try bigger: `lo = mid+1`.
+5. **Stop when `lo == hi`.** That value is the answer.
 
-Dry run on sample 1, `nums = [7,2,5,10,8]`, `m = 2`:
+### Small example: see data change
 
-- Bounds: `low = 10`, `high = 32`.
-- `mid = 21`. Greedy: [7,2,5,10]=24 > 21, so cut -> [7,2,5]=14, [10,8]=18. Parts = 2 <= 2. Feasible; `high = 21`.
-- `mid = 15`. Greedy: [7,2,5]=14, [10]=10, [8]=8. Parts = 3 > 2. Not feasible; `low = 16`.
-- `mid = 18`. Greedy: [7,2,5]=14, [10,8]=18. Parts = 2. Feasible; `high = 18`.
-- `mid = 17`. Greedy needs 3 parts. `low = 18`. Loop ends. Answer `18`.
+Example 1: `nums=[7,2,5,10,8], m=2`
 
-Pseudo-code:
-```
-lo, hi = max(nums), sum(nums)
+| Step | lo | hi | mid | Parts needed with limit mid | What happened | Next range |
+|------|----|----|-----|-----------------------------|---------------|------------|
+| 1 | 10 | 32 | 21 | 2 ([7,2,5]=14, [10,8]=18) | Works | hi=21 |
+| 2 | 10 | 21 | 15 | 3 ([7,2,5]=14,[10],[8]) | Too small | lo=16 |
+| 3 | 16 | 21 | 18 | 2 ([7,2,5]=14,[10,8]=18) | Works | hi=18 |
+| 4 | 16 | 18 | 17 | 3 | Too small | lo=18 |
+| 5 | 18 | 18 | - | - | stop | answer=18 |
+
+### Pseudo-code
+
+```text
+lo = max(nums)
+hi = sum(nums)
+
 while lo < hi:
-    mid = (lo + hi) // 2
-    if can_split(mid): hi = mid
-    else: lo = mid + 1
+    mid = (lo + hi) / 2
+    if canSplit(mid):
+        hi = mid
+    else:
+        lo = mid + 1
+
 return lo
+
+function canSplit(limit):
+    parts = 1
+    currentSum = 0
+    for x in nums:
+        if currentSum + x > limit:
+            parts = parts + 1
+            currentSum = x
+        else:
+            currentSum = currentSum + x
+    return parts <= m
 ```
 
-The check:
-```
-parts = 1, cur = 0
-for x in nums:
-    if cur + x > limit:
-        parts += 1
-        cur = x
-    else:
-        cur += x
-return parts <= m
-```
+### Why this is easy to remember
+
+- Answer range is from biggest element to total sum.
+- If a limit works, bigger limit also works.
+- Greedy check: fill part until it would overflow.
+- `parts <= m` means limit is good.
+- Binary search finds the smallest good limit.
 
 ## 5. C++ Code
 
@@ -144,46 +157,44 @@ int main() {
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(n * log(sum)) | O(1) | Each feasibility check is `O(n)`; binary search runs `O(log(sum))` times. |
+| Time | Space | Why |
+|------|-------|-----|
+| O(n * log(sum)) | O(1) | Each check scans the array once. Binary search tries about `log(sum)` limits. We only keep a few variables. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- `m = 1`: answer is the total sum.
-- `m = n`: answer is the maximum element.
-- `m > n`: impossible in the usual version; return `-1` if the problem allows it.
-- `low` must start at `max(nums)`, not `0`, otherwise a single big element fails.
-- Use `parts <= m`, not `parts == m`; using fewer parts is fine because extra cuts
-  can always be added without increasing the maximum.
-- In C++, `sum` can overflow `int`; use `long long`.
-- Zero values are allowed; they do not break the greedy check.
+- `m == 1`: answer is total sum.
+- `m == n`: answer is max element.
+- `lo` must start at `max(nums)`, not 0.
+- Use `parts <= m`, not `parts == m`.
+- Use 64-bit for sums.
+- Do not reorder the array; parts must be continuous.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Aggressive Cows** - maximise the minimum distance between cows - the same binary search on the answer with a different check.
-- **Painter's Partition / Allocate Books** - minimise the maximum pages or board length - identical greedy check to this problem.
-- **Capacity to Ship Packages Within D Days** - minimise ship capacity - `can(cap)` counts days instead of parts.
-- **Koko Eating Bananas** - minimise eating speed - binary search on speed with a hours check.
-- **Minimum Number of Days to Make Bouquets** - minimise days - check bouquet counts.
-- **Find K-th Smallest Pair Distance** - binary search on a distance - count pairs within that distance.
-- **Minimize Max Distance to Gas Station** - binary search on a real-valued gap - needs precision handling.
-- **Reverse the problem:** maximise the minimum part sum with `m` parts - flip the check to `parts >= m` style comparisons.
-- **Constraint change:** allow empty parts - then `m > n` becomes possible and the check changes.
-- **Divide Chocolate / Split Array into `m` parts with a different cost** - reuse the same template with a custom cost function.
+- **Aggressive Cows** - maximise minimum distance - same binary search on answer.
+- **Painter's Partition / Allocate Books** - same split/check idea.
+- **Capacity to Ship Packages Within D Days** - minimise capacity, count days.
+- **Koko Eating Bananas** - minimise speed, count hours.
+- **Minimum Number of Days to Make Bouquets** - minimise days, count bouquets.
+- **Find K-th Smallest Pair Distance** - binary search distance, count pairs.
+- **Minimize Max Distance to Gas Station** - binary search gap, may need decimal.
+- **Reverse the problem:** maximise minimum part sum changes the check.
+- **Constraint change:** allowing empty parts changes rules.
+- **Divide Chocolate / split with custom cost** - same template, different check.
 
 ## 9. Quick Revision Notes
 
-- Binary search the answer between `max(nums)` and `sum(nums)`.
-- Feasibility check: greedily fill parts up to `limit`; count parts.
-- Feasible if `parts <= m`.
-- If feasible, move `high = mid`; else `low = mid + 1`.
-- Return `low` at the end.
-- The check must be monotonic for binary search to be valid.
+- Range: `max(nums)` to `sum(nums)`.
+- Guess `mid` as max allowed part sum.
+- Greedy check counts parts needed.
+- If parts <= m, try smaller.
+- Else try bigger.
+- Answer is smallest working limit.
 
 ## 10. Interview Tips
 
-- Say the two bounds first; they show you understand the search space.
-- Explain why greedy uses the fewest parts, which justifies `parts <= m`.
-- Mention that "at most `m` parts" is equivalent to "exactly `m` parts" here.
-- Test `m = 1`, `m = n`, and arrays with zeros.
+- Say "minimize the maximum" means binary search on answer.
+- Explain why greedy gives fewest parts.
+- Mention `parts <= m` is enough.
+- Test `m==1`, `m==n`, and zeros.

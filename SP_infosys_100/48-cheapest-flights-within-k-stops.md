@@ -1,16 +1,19 @@
 # 48. Cheapest Flights Within K Stops
 
-**Difficulty:** Medium | **Pattern:** Bellman-Ford (layered relaxation) | **One-line idea:** Relax all edges at most K+1 times, using last round's distances so one round means one extra flight.
-
 ## 1. Problem (simple words)
 
-There are `n` cities numbered `0` to `n-1`. You get a list of flights `[from, to, price]`.
-Find the cheapest price to go from `src` to `dst` using **at most K stops**. A stop is an
-intermediate city, so at most `K+1` flights.
+You have `n` cities and some flights. Each flight has a price. You want to go from city `src` to city `dst` using at most `k` stops. A stop means an intermediate city where you change flights. Find the cheapest total price.
 
-Input: `n`, `flights`, `src`, `dst`, `k`.
-Output: the minimum cost, or `-1` if no such route exists.
-Constraints: `n` up to about 100, flights up to about 10^4, prices positive.
+**Real-life example:** You want to fly from city A to city D. You can take a direct flight, or stop at B or C. But you may have a rule: "at most 1 stop". You want the cheapest ticket plan that follows this rule.
+
+**What we need to return:** The minimum price to reach `dst` within `k` stops, or `-1` if impossible.
+
+**Input/constraints in plain words:**
+- `n`: number of cities, numbered `0` to `n-1`.
+- `flights`: each item is `[from, to, price]`.
+- `src`: starting city.
+- `dst`: destination city.
+- `k`: maximum allowed stops. `k` stops means at most `k+1` flights.
 
 ## 2. Sample Input / Output
 
@@ -38,43 +41,62 @@ Explanation: With 0 stops only the direct flight is allowed.
 
 ## 3. Brute Force Idea
 
-Try every path from `src` to `dst` with DFS and keep the cheapest within K stops. Paths can
-explode exponentially, so this is too slow for large graphs.
+Try every possible route from `src` to `dst` and keep the cheapest one that uses at most `k` stops. The number of routes can grow very fast, so this is too slow.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **Bellman-Ford with a stop limit.** Each relaxation round allows one more flight.
+### The simple idea
 
-Why it works: after round `r`, `dist[v]` is the cheapest cost from `src` to `v` using at
-most `r` flights. We need at most `K+1` flights, so we do `K+1` rounds.
+Use Bellman-Ford style rounds. In each round, we allow one more flight. Do `k+1` rounds because `k` stops means `k+1` flights. Important: in each round, use prices from the previous round only, so we don't accidentally take too many flights in one round.
 
-Crucial detail: update from a **copy** of the previous round. If we update in place, one
-round could chain many flights and break the "one extra flight per round" meaning.
+### Real-life analogy
 
-Dry run on sample 1 (`K=1`, so 2 rounds):
-- Start: `dist = [0, inf, inf, inf]`.
-- Round 1 (copy old): relax all edges from `0`: `dist[1]=100`, `dist[2]`? no edge from 0 to 2, stays inf.
-- Round 2: relax from `1` and `2`: `dist[2]=200`, `dist[3]=700` (via 1, since 600+100).
-- Result `dist[3]=700`. The path 0->1->2->3 would need a third round, so it is not allowed.
+Think of travel passes. Round 1 means "can take 1 flight". Round 2 means "can take 2 flights total". You only upgrade your ticket using last round's options, so you don't cheat by taking extra flights in the same round.
 
-Steps:
-1. Set `dist[src]=0`, others infinity.
-2. Repeat `K+1` times:
-   - copy `dist` into `new_dist`.
-   - for each `[u,v,w]`, if `dist[u]` is finite, `new_dist[v] = min(new_dist[v], dist[u]+w)`.
-   - set `dist = new_dist`.
-3. Return `dist[dst]` if finite else `-1`.
+### Step-by-step procedure
 
-Pseudo-code:
+1. **Set distance array.** `dist[i]` = cheapest known price to reach city `i`. Set `dist[src]=0`, others to a very big value.
+2. **Repeat `k+1` rounds.** Each round allows one more flight.
+3. **Copy old distances.** Make `nextDist = dist.copy()`. We read from `dist` (previous round) and write to `nextDist`.
+4. **Relax every flight.** For flight `u -> v` with price `w`, if `dist[u] + w < nextDist[v]`, update `nextDist[v]`.
+5. **Replace distances.** Set `dist = nextDist` after the round.
+6. **Return answer.** If `dist[dst]` is still very big, return `-1`; else return it.
+
+### Small example: see data change
+
+Example 1: `src=0, dst=3, k=1` (so 2 rounds)
+
+| Round | Flights allowed | dist before round | Important updates | dist after round |
+|-------|-----------------|-------------------|-------------------|------------------|
+| start | 0 | `[0, INF, INF, INF]` | - | `[0, INF, INF, INF]` |
+| 1 | 1 flight | `[0, INF, INF, INF]` | `0->1` gives 100 | `[0, 100, INF, INF]` |
+| 2 | 2 flights | `[0, 100, INF, INF]` | `1->2` gives 200, `1->3` gives 700 | `[0, 100, 200, 700]` |
+
+Answer is 700. The path `0->1->2->3` would need a 3rd flight, which is not allowed.
+
+### Pseudo-code
+
+```text
+dist = [INF, INF, ..., INF]
+dist[src] = 0
+
+repeat k+1 times:
+    nextDist = copy of dist
+    for each flight (u, v, price):
+        if dist[u] is not INF:
+            nextDist[v] = min(nextDist[v], dist[u] + price)
+    dist = nextDist
+
+if dist[dst] is INF: return -1
+return dist[dst]
 ```
-dist[src]=0
-repeat K+1 times:
-    nd = dist.copy()
-    for (u,v,w) in flights:
-        if dist[u] != inf: nd[v] = min(nd[v], dist[u]+w)
-    dist = nd
-return dist[dst] or -1
-```
+
+### Why this is easy to remember
+
+- **`k` stops = `k+1` flights = `k+1` rounds.**
+- **Use a copy each round.** This enforces the flight limit.
+- **Relax all flights in every round.** Simple and safe.
+- **INF means unreachable so far.**
 
 ## 5. C++ Code
 
@@ -122,19 +144,18 @@ Output:
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O((K+1) * E) | O(n) | K+1 rounds, each scans all E flights; distance array of size n. |
+| Time | Space | Why in simple words |
+|------|-------|---------------------|
+| O((k+1) * E) | O(n) | We do `k+1` rounds, and each round checks all `E` flights. We keep one distance array of size `n`. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- `src == dst`: cost 0.
-- `k = 0`: only direct flights allowed (one round).
-- In-place relaxation without a copy is the most common bug; it allows too many flights.
-- `dst` unreachable: return `-1`.
-- Prices are positive here; Bellman-Ford also handles negatives but paths are limited.
-- `K` can be larger than needed; extra rounds are harmless.
-- Do not confuse stops with flights: `K` stops means `K+1` flights.
+- **`src == dst`:** cost is 0.
+- **`k == 0`:** only direct flights are allowed.
+- **Forgetting copy array:** updating in place can use too many flights in one round.
+- **Unreachable destination:** return `-1`.
+- **Stops vs flights confusion:** `k` stops means `k+1` flights.
+- **INF overflow:** use a large safe value like `1e9`, not integer max plus addition.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -150,15 +171,15 @@ Output:
 
 ## 9. Quick Revision Notes
 
-- K stops = K+1 flights = K+1 relaxation rounds.
-- Always relax from a copy of the old distance array.
-- `dist[v]` after round r = cheapest with at most r flights.
-- Return -1 when the destination is still infinity.
-- This is the cleanest way to add an edge-count limit to shortest paths.
+- `k` stops = `k+1` flights = `k+1` rounds.
+- Copy distance array each round.
+- Relax every flight using previous round distances.
+- Return `-1` if destination still INF.
+- This is Bellman-Ford with a flight limit.
 
 ## 10. Interview Tips
 
-- Explain the "one round = one more flight" idea; that is the key insight.
-- Mention why in-place updates break correctness.
-- Compare with Dijkstra and say why the stop limit makes layered relaxation simpler.
-- Time budget: about 20 minutes; this pattern is short once understood.
+- Explain why the copy array is needed; this is the most common bug.
+- Clearly say "stops vs flights".
+- Mention Dijkstra is great for no stop limit, but this layered method handles the limit cleanly.
+- Test with `k=0`, reachable, and unreachable cases.

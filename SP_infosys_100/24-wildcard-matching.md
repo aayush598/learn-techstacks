@@ -1,17 +1,25 @@
 # 24. Wildcard Matching
 
-**Difficulty:** Hard | **Pattern:** 2D String DP | **One-line idea:** dp[i][j] says whether the first i chars of s match the first j chars of p, where "?" eats one char and "*" eats any run of chars.
+**Difficulty:** Hard | **Pattern:** 2D String DP (table-based remembering) | **One-line idea:** Use a table to check if first parts of text and pattern match, where `?` matches one char and `*` matches any sequence.
 
 ## 1. Problem (simple words)
 
-You are given a text string `s` and a pattern string `p`. Match the whole text against the whole pattern.
+You are given a text string `s` and a pattern string `p`. You need to check if the **whole** text matches the **whole** pattern.
 
 The pattern has two special characters:
 
 - `?` matches exactly one character (any character).
-- `*` matches any sequence of characters, including an empty sequence.
+- `*` matches any sequence of characters, including empty sequence.
 
-The match must cover the entire string and the entire pattern. Input: two strings s and p. Output: true or false. Constraints: lengths up to about 2000; only lowercase English letters and the two special characters.
+**Real-life example:** Think of searching files. `?` is like one unknown letter in a name. `*` is like "anything can be here", even nothing.
+
+**What we need to return:** `true` if the whole string matches, otherwise `false`.
+
+**Input/constraints in plain words:**
+- `s` is the text string.
+- `p` is the pattern string.
+- `s` and `p` can be empty.
+- Pattern can contain letters, `?`, and `*`.
 
 ## 2. Sample Input / Output
 
@@ -49,57 +57,75 @@ Explanation: After matching the middle, the last "?b" cannot cover "cb" correctl
 
 ## 3. Brute Force Idea
 
-Use recursion over the text index and pattern index. When the pattern has `*`, try every possible length of the text it can consume. This branches into many paths and takes exponential time, around O(m * 2^n) or worse. Because many (i, j) states repeat, a DP table or memoization makes it polynomial.
+Try to match character by character. When you see `*`, try making it match empty, one char, two chars, and so on. This creates many branches and repeats work. It becomes very slow.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: 2D string DP. This looks like edit distance, but here we only ask yes/no, and `*` is a standalone wildcard.
+### The simple idea
 
-Let `dp[i][j]` = true if `s[0:i]` matches `p[0:j]`.
+Use a table `dp[i][j]`. It means: "Do the first `i` characters of `s` match the first `j` characters of `p`?" We fill it using smaller answers. DP means remembering small answers in a table.
 
-Base cases:
+### Real-life analogy
 
-- `dp[0][0] = true`: empty text matches empty pattern.
-- `dp[0][j] = dp[0][j-1]` when `p[j-1] == '*'`. A star can match an empty sequence, so it can vanish.
-- `dp[i][0] = false` for i > 0: a non-empty text cannot match an empty pattern.
+Imagine matching a name with a template card. `?` means exactly one unknown letter. `*` is a stretchy blank that can cover nothing or many letters. You check step by step and remember what already matched.
 
-Transition for `i >= 1`, `j >= 1`:
+### Step-by-step procedure
 
-1. If `p[j-1] == '*'`:
-   - Use the star to match nothing: `dp[i][j-1]`.
-   - Use the star to eat one more text character: `dp[i-1][j]`.
-   - `dp[i][j] = dp[i-1][j] or dp[i][j-1]`.
-2. Else if `p[j-1] == '?'` or `p[j-1] == s[i-1]`:
-   - `dp[i][j] = dp[i-1][j-1]`.
-3. Else:
-   - `dp[i][j] = false`.
+1. **Make a table.** Create `(m+1) x (n+1)` table filled with false, where `m=len(s), n=len(p)`.
+2. **Empty matches empty.** Set `dp[0][0] = true`.
+3. **Fill first row.** Empty text can match a pattern made of only stars. If `p[j-1] == '*'`, set `dp[0][j] = dp[0][j-1]`.
+4. **Fill other cells.** For each `s[i-1]` and `p[j-1]`, use the matching rule.
+5. **If pattern char is `*`:** it can match nothing (`dp[i][j-1]`) or eat one more text char (`dp[i-1][j]`). So `dp[i][j] = dp[i-1][j] or dp[i][j-1]`.
+6. **If pattern char is `?` or same letter:** copy diagonal `dp[i-1][j-1]`.
+7. **Otherwise false.** Return `dp[m][n]`.
 
-Key difference from regular expression matching: `*` here is not attached to the previous character. It stands alone and can match any run. In regex matching, `x*` means repeat `x`, and the recurrence looks at `dp[i][j-2]`.
+### Small example: see data change
 
-Dry run on s = "adceb", p = "*a*b" (small table):
+Example 3: `s = "adceb"`, `p = "*a*b"` (short view).
 
-|        | "" | * | *a | *a* | *a*b |
-|--------|----|---|----|-----|------|
-| ""     | T  | T | F  | T   | F    |
-| a      | F  | T | T  | T   | F    |
-| ad     | F  | T | F  | T   | F    |
-| adc    | F  | T | F  | T   | F    |
-| adce   | F  | T | F  | T   | F    |
-| adceb  | F  | T | F  | T   | T    |
+| Step | Cell | Comparing | Value | What happened |
+|------|------|-----------|-------|---------------|
+| 1 | `dp[0][0]` | empty vs empty | true | Base case |
+| 2 | `dp[0][1]` | empty vs `*` | true | `*` can match empty |
+| 3 | `dp[1][1]` | `a` vs `*` | true | `*` can match "a" |
+| 4 | `dp[1][2]` | `a` vs `*a` | true | `*` empty, then `a==a` |
+| 5 | `dp[5][4]` | `adceb` vs `*a*b` | true | Whole string matches whole pattern |
 
-The answer `dp[5][4]` is true.
+Small table:
 
-Pseudo-code:
+|   | "" | * | a | * | b |
+|---|----|---|---|---|---|
+| "" | T | T | F | F | F |
+| a | F | T | T | T | F |
+| adceb | F | T | F | T | T |
+
+(The middle rows are skipped in display, but DP fills them all.)
+
+### Pseudo-code
 
 ```text
 dp[0][0] = true
-for j in 1..n:
-  if p[j-1] == '*': dp[0][j] = dp[0][j-1]
-for i in 1..m:
-  for j in 1..n:
-    if p[j-1] == '*': dp[i][j] = dp[i-1][j] or dp[i][j-1]
-    elif p[j-1] == '?' or p[j-1] == s[i-1]: dp[i][j] = dp[i-1][j-1]
+for j from 1 to n:
+    if p[j-1] == '*': dp[0][j] = dp[0][j-1]
+
+for i from 1 to m:
+    for j from 1 to n:
+        if p[j-1] == '*':
+            dp[i][j] = dp[i-1][j] or dp[i][j-1]   # eat char or match empty
+        else if p[j-1] == '?' or p[j-1] == s[i-1]:
+            dp[i][j] = dp[i-1][j-1]
+        else:
+            dp[i][j] = false
+
+return dp[m][n]
 ```
+
+### Why this is easy to remember
+
+- **`?` is simple:** matches exactly one char, like a normal match.
+- **`*` has two choices:** match empty (left), or eat one char and stay on `*` (up).
+- **`*` is standalone:** unlike regex, it does not depend on previous char.
+- **First row matters:** only leading stars can match empty text.
 
 ## 5. C++ Code
 
@@ -154,45 +180,38 @@ true
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(m * n) | O(m * n) | Each cell is filled once with O(1) work. Two rows or one row plus a variable can reduce space to O(n). |
+| Time | Space | Why in plain words |
+|------|-------|--------------------|
+| O(m * n) | O(m * n) | We fill every cell once. Each cell checks only a few simple conditions. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- `*` must be handled in the first row. Multiple stars at the start all match empty, so `dp[0][j]` stays true.
-- Empty text with pattern `"*"` is true, but with pattern `"?"` is false.
-- Consecutive stars `**` are allowed. The recurrence handles them naturally.
-- Do not attach `*` to the previous character. This is wildcard matching, not regex matching.
-- `?` matches exactly one character, never zero.
-- A star can match across the end of the text, so the answer can be true even when the text is shorter than the pattern.
-- Do not forget that the whole text must be consumed. Do not return early on the first star.
-- Greedy two-pointer matching also works but is harder to prove; DP is safer in an exam.
+- **Empty text and `*`:** `""` matches `"*"`, `"**"`, but not `"?"`.
+- **Consecutive stars:** `**` works like one `*`.
+- **Confusing with regex:** regex `*` repeats previous char; wildcard `*` matches any sequence by itself.
+- **Whole match required:** do not return true if only part of string matches.
+- **First row setup:** forgetting it breaks patterns starting with `*`.
 
-## 8. Pattern Family / Variations
+## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Regular Expression Matching** - `*` repeats the previous token, dot matches one char - recurrence uses `dp[i][j-2]` for zero copies.
-- **Only `*`, no `?`** - still the same DP; remove the `?` branch. Longest matching prefix versions are also common.
-- **Only `?`, no `*`** - lengths must be equal; just compare position by position.
-- **Glob matching with `**`** - `**` may cross path separators while `*` may not - add a branch on path separators.
-- **String matching where `*` matches exactly k characters** - change the "eat one" transition to a bounded range, or use prefix sums to speed it up.
-- **Reverse the problem: shortest matching string** - find the shortest text matched by a pattern - stars can be made empty, so remove redundant stars and replace `?` with a fixed char.
-- **Count strings matched by a pattern** - count ways to fill `?` and split lengths among stars - use combinatorics or DP with counting.
-- **Wildcard matching with a dictionary** - find dictionary words matching a pattern - run the same DP per word, or build a trie for speed.
-- **Validate a pattern** - a pattern with no invalid characters is always valid here; check for unexpected symbols if the problem restricts the alphabet.
+- **Regular Expression Matching** - `*` repeats previous char, `.` matches one char. Different star rule.
+- **Only `?`, no `*`** - lengths must match; compare char by char.
+- **Only `*`, no `?`** - same DP, just remove `?` branch.
+- **File glob/path matching** - may have special rules for `/` or `**`.
+- **Pattern matching with character classes** - like `[a-z]`; extend the match check.
+- **Count matching strings** - count ways instead of true/false (different problem setup).
 
 ## 9. Quick Revision Notes
 
-- `dp[i][j]` = does `s[:i]` match `p[:j]`.
-- `*`: `dp[i-1][j] or dp[i][j-1]` (eat one char, or match nothing).
-- `?` or equal char: copy the diagonal.
-- First row: star can vanish, so `dp[0][j] = dp[0][j-1]`.
-- Answer at `dp[len(s)][len(p)]`.
-- Regex vs wildcard: regex star sticks to the previous char; wildcard star is free.
+- `dp[i][j]` = first `i` of `s` matches first `j` of `p`.
+- `*`: up or left (`dp[i-1][j] or dp[i][j-1]`).
+- `?` or same letter: diagonal.
+- First row: stars can match empty.
+- Answer is `dp[m][n]`.
 
 ## 10. Interview Tips
 
-- Draw the difference between `*` in wildcard and `*` in regex. Interviewers test this directly.
-- Explain the two choices for a star: match nothing, or eat one character and stay on the same pattern position.
-- Test empty text, only stars, and stars in the middle.
-- Time budget: about 12 minutes for the DP, then mention the greedy O(m+n) two-pointer alternative.
+- First explain difference between wildcard `*` and regex `*`.
+- Explain star choices: "match nothing" or "eat one char and keep star".
+- Draw a tiny table for `adceb` vs `*a*b`.
+- Test empty string, all stars, and a mismatch case.

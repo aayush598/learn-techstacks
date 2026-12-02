@@ -1,15 +1,19 @@
 # 45. Minimum Cost to Cut a Stick
 
-**Difficulty:** Hard | **Pattern:** Interval DP | **One-line idea:** Choose the last cut in a segment; the segment length is paid once, then solve the left and right parts.
-
 ## 1. Problem (simple words)
 
-You have a wooden stick of length `n` and a list `cuts` of positions where you must cut.
-Each cut costs the length of the current piece you are cutting. You may do the cuts in
-any order. Find the minimum total cost to make all cuts.
+You have a wooden stick of length `n`. You are given positions where you must cut it. Every time you make a cut, you pay a cost equal to the length of the stick piece you are cutting right now. You can choose the order of cuts. Find the smallest total cost.
 
-Input: integer `n`, array `cuts`. Output: minimum total cost.
-Constraints: `n` up to `10^6`, number of cuts up to about 100.
+**Real-life example:** Imagine cutting a long chocolate bar at marked points. Cutting a big piece feels like more effort. If you choose a smart order, total effort can be less.
+
+**What we need to return:** The minimum total cost to make all required cuts.
+
+**Input/constraints in plain words:**
+- `n`: total stick length.
+- `cuts`: positions where cuts must happen.
+- You can do cuts in any order.
+- Cost of one cut = length of the current piece being cut.
+- There can be around 100 cuts, so trying every order is too slow.
 
 ## 2. Sample Input / Output
 
@@ -36,33 +40,66 @@ Explanation: No cuts needed, so the cost is 0.
 
 ## 3. Brute Force Idea
 
-Try all orders of the cuts. There are `k!` orders, which is too slow when `k` is large.
-Many subproblems repeat, so interval DP is the right tool.
+Try every possible order of cuts. If there are `k` cuts, there are `k!` orders (factorial, which grows very fast). This is impossible for large `k`. Also, the same stick segment gets solved again and again.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **Interval DP**. First add the two stick ends `0` and `n` to the cut list and
-sort it. Now the stick is divided into boundaries.
+### The simple idea
 
-Let `dp[i][j]` = minimum cost to make all cuts strictly between boundary `i` and
-boundary `j`. The cost to cut this segment at any inner point is `points[j] - points[i]`
-(the current segment length).
+Add the stick ends `0` and `n` to the cuts and sort them. For a segment between two boundaries, think about which cut is done **last** inside that segment. That last cut costs the whole segment length. After that, left and right parts become smaller independent problems. This is Interval DP (DP on ranges/segments: save answers for small ranges, build bigger ranges).
 
-Recurrence: choose the **last** cut `k` between `i` and `j`:
+### Real-life analogy
+
+Think of cutting a cake slice at marked lines. The last cut inside that slice happened when the slice was still whole, so that cut "pays" for the whole slice size.
+
+### Step-by-step procedure
+
+1. **Build boundary list.** Make `points = [0] + cuts + [n]` and sort it.
+2. **Define `dp[i][j]`.** It means minimum cost to do all cuts strictly between `points[i]` and `points[j]`.
+3. **Base case:** if `j == i+1`, there is no cut between them, so cost is 0.
+4. **Try every possible last cut `k` inside segment.** `k` is between `i+1` and `j-1`.
+5. **Use formula:** `dp[i][j] = (points[j] - points[i]) + min(dp[i][k] + dp[k][j])`.
+6. **Fill by increasing segment length.** Small segments first, because big segments need them.
+7. **Answer is `dp[0][m-1]`.** This covers the whole stick.
+
+### Small example: see data change
+
+Example 1: `n=7, cuts=[1,3,4,5]`, points = `[0,1,3,4,5,7]`
+
+| Step | Segment (points) | Segment length cost | Last cut tried | Left + Right cost | Total | Best |
+|------|-------------------|---------------------|----------------|-------------------|-------|------|
+| 1 | `[0,1,3]` | 3 | at 1 | 0 + 0 | 3 | 3 |
+| 2 | `[3,4,5]` | 2 | at 4 | 0 + 0 | 2 | 2 |
+| 3 | `[3,4,5,7]` | 4 | at 4 | 0 + 2 | 6 | 6 |
+| 4 | `[3,4,5,7]` | 4 | at 5 | 2 + 0 | 6 | 6 |
+| 5 | `[0..7]` | 7 | at 3 | 3 + 6 | 16 | 16 |
+
+Result is 16.
+
+### Pseudo-code
+
+```text
+points = sorted([0] + cuts + [n])
+m = len(points)
+dp = m x m filled with 0
+
+for length from 2 to m-1:
+    for i from 0 to m-length-1:
+        j = i + length
+        best = very large
+        for k from i+1 to j-1:
+            best = min(best, dp[i][k] + dp[k][j])
+        dp[i][j] = best + (points[j] - points[i])
+
+return dp[0][m-1]
 ```
-dp[i][j] = (points[j] - points[i]) + min over k in (i, j) of (dp[i][k] + dp[k][j])
-```
-Why the last cut? After all cuts are done, the segment between `i` and `j` was last cut
-at some `k` when it was still one piece, so it paid the full length once.
 
-Base: `dp[i][j] = 0` when `j = i + 1` (no cut inside).
+### Why this is easy to remember
 
-Fill by increasing segment length: `length` from 2 to `m-1`.
-
-Dry run on sample 1, `n=7`, `cuts=[1,3,4,5]`, points `[0,1,3,4,5,7]`:
-- Best last cut for `[0,7]` is at 3: pay 7, then solve `[0,3]` and `[3,7]`.
-- `[0,3]` cost 3 (cut at 1), `[3,7]` cost 6 (cut at 5 then 4, or 4 then 5).
-- Total `7 + 3 + 6 = 16`.
+- **Add ends 0 and n.** Every segment becomes clear.
+- **Last cut pays full segment length.** This is the key trick.
+- **Split left and right.** After last cut, sides are independent.
+- **Small ranges first.** Big ranges use saved small answers.
 
 ## 5. C++ Code
 
@@ -117,20 +154,17 @@ Output:
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(k^3) | O(k^2) | `O(k^2)` intervals, each tries `O(k)` split points. |
-
-Here `k` is the number of cuts (plus 2 boundaries).
+| Time | Space | Why in simple words |
+|------|-------|---------------------|
+| O(k^3) | O(k^2) | `k` is number of cuts. We check all segments and try every possible last cut inside them. The table stores answers for segment pairs. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- No cuts: return 0.
-- Sort the cuts and add `0` and `n` boundaries.
-- Use a very large initial best value; a segment always has at least one cut when `j > i+1`.
-- Segment length is `points[j] - points[i]`, not `j - i`.
-- Fill shorter intervals before longer ones.
-- Duplicate or unsorted cuts: sorting handles them; duplicates are usually not allowed.
+- **No cuts:** return 0.
+- **Forgetting 0 and n:** boundaries are required.
+- **Not sorting cuts:** points must be in order.
+- **Wrong cost:** segment cost is `points[j] - points[i]`, not `j-i`.
+- **Wrong fill order:** compute smaller segments before larger ones.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -147,15 +181,15 @@ Here `k` is the number of cuts (plus 2 boundaries).
 
 ## 9. Quick Revision Notes
 
-- Add `0` and `n`, sort.
-- `dp[i][j]` = min cost to cut strictly inside `(i, j)`.
-- Pay `points[j] - points[i]` once per interval.
-- Try every inner `k` as the last cut.
-- Iterate by increasing interval length.
+- Add `0` and `n`, sort cuts.
+- `dp[i][j]` = min cost for cuts inside segment `(i,j)`.
+- Try last cut `k`: `segment length + dp[i][k] + dp[k][j]`.
+- Fill by increasing length.
+- Answer is `dp[0][m-1]`.
 
 ## 10. Interview Tips
 
-- Explain "choose the last cut" clearly; it is the key to the recurrence.
-- Mention sorting and why the ends are added as fake boundaries.
-- Point out that this is the same shape as Matrix Chain Multiplication and Burst Balloons.
-- Time budget: 5 minutes for modeling, 10 minutes for loops, 3 minutes for edge cases.
+- Explain the "last cut" idea clearly; it is the main insight.
+- Say why first-cut thinking is harder: the piece splits change future costs.
+- Compare with Matrix Chain Multiplication if useful.
+- Test empty cuts and unsorted cuts.

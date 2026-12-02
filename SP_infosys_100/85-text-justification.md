@@ -1,19 +1,21 @@
 # 85. Text Justification
 
-**Difficulty:** Hard | **Pattern:** Greedy Line Packing + Space Distribution | **One-line idea:** Pack as many words as fit in each line, then distribute spaces evenly; left-justify the last line.
+**Difficulty:** Hard | **Pattern:** Greedy Line Packing + Space Distribution | **One-line idea:** Put as many words as fit in a line, then spread spaces so the line width is exact.
 
 ## 1. Problem (simple words)
 
-You are given a list of words and a number `maxWidth`.
-Arrange words into lines so that each line has exactly `maxWidth` characters and is fully justified (left and right edges aligned).
+We are given a list of words and a fixed line width `maxWidth`. We need to place words into lines so each line has exactly `maxWidth` characters.
 
-Rules:
-- Greedy: put as many words as possible in each line.
-- Distribute extra spaces evenly between words. If spaces do not divide evenly, left gaps get one more space.
-- Last line should be left-justified, with single spaces between words and spaces at the end.
-- A line with only one word should be left-justified.
+**Real-life example:** Think of formatting a newspaper column. Words are placed neatly so the left and right edges look straight, except the last line.
 
-Input: `words`, `maxWidth`. Output: list of justified lines.
+**What we need to return:** A list of lines, each line being a string of exact length `maxWidth`.
+
+**Input/constraints in plain words:**
+- `words` is a list of words.
+- `maxWidth` is the required width of every line.
+- Put as many words as possible in each line.
+- Spaces should be spread evenly. If not equal, left gaps get one extra space.
+- Last line and any line with only one word should be left-aligned (spaces at the end).
 
 ## 2. Sample Input / Output
 
@@ -41,38 +43,68 @@ Explanation: Single-word middle line and last line are left-justified.
 
 ## 3. Brute Force Idea
 
-Try all possible line breaks and choose one that looks justified. This is like word wrap optimization and can explode combinatorially.
-
-But the problem already gives greedy rule: pack maximum words per line. So we do not need to try all breaks; only spacing is needed.
+You could try all possible ways to break words into lines and choose the nicest one. But the problem already tells us the rule: greedily pack maximum words in each line. So the real work is only formatting spaces correctly. The greedy packing is simple and efficient.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **Greedy packing + space distribution**.
+### The simple idea
+First, decide which words fit in the current line. Second, decide how to place spaces. Normal lines get spaces spread between words. Last line or single-word line gets spaces at the end.
 
-Intuition:
-- First decide which words go in current line.
-- Then format that line according to whether it is last line / single word / normal full line.
+### Real-life analogy
+Imagine placing books on a shelf of fixed length. You put as many books as fit. Then you adjust gaps between books so they fill the shelf exactly. The last shelf can just be left-packed.
 
-Steps:
-1. Walk through words with index `i`.
-2. Find `j` such that words `i..j-1` fit in `maxWidth` with at least one space between them.
-3. Compute `line_len` = sum of word lengths.
-4. If last line or only one word: join with single spaces, pad right with spaces.
-5. Else distribute `total_spaces = maxWidth - line_len` across `gaps = j-i-1`.
-   - `space_each = total_spaces // gaps`
-   - `extra = total_spaces % gaps` (first `extra` gaps get +1)
-6. Build line and append. Set `i = j`.
+### Step-by-step procedure
+1. **Start at word index `i`.** This is the first word of current line.
+2. **Find how many words fit.** Add next word while `line length + 1 space + next word length <= maxWidth`.
+3. **Count gaps and spaces.** Gaps are `number of words in line - 1`. Total spaces = `maxWidth - total characters of words`.
+4. **If last line or one word:** join words with single spaces and pad spaces at the right end.
+5. **If normal line:** `spaceEach = totalSpaces / gaps`, `extra = totalSpaces % gaps`. First `extra` gaps get `spaceEach + 1`, others get `spaceEach`.
+6. **Save line and move `i`** to next unused word.
 
-Dry run Example 1, line 1: words `This,is,an`, chars 8, width 16, spaces 8, gaps 2 -> 4 and 4.
+### Small example: see data change
 
-Pseudo-code:
+Example 1, first line: words `["This","is","an"]`, `maxWidth = 16`
+
+| Step | Current info | Value | What happened |
+|------|--------------|-------|---------------|
+| 1 | Words in line | "This","is","an" | 3 words fit, 4th makes it too long |
+| 2 | Characters total | 4+2+2 = 8 | Only letters count |
+| 3 | Total spaces | 16 - 8 = 8 | Spaces must fill remaining width |
+| 4 | Gaps | 2 | Between This-is and is-an |
+| 5 | Space distribution | 8/2=4, extra=0 | Each gap gets 4 spaces |
+| 6 | Final line | `"This    is    an"` | Exact width 16 |
+
+### Pseudo-code
+
 ```text
-i=0
-while i<n:
-    take max words fitting
-    if last or one word: left justify
-    else: distribute spaces evenly
+i = 0
+while i < number of words:
+    j = i + 1
+    lineLen = length(words[i])
+    while j < n and lineLen + 1 + length(words[j]) <= maxWidth:
+        lineLen += 1 + length(words[j])
+        j++
+
+    gaps = j - i - 1
+    if last line or gaps == 0:
+        line = join words with single space
+        pad right side with spaces until maxWidth
+    else:
+        totalSpaces = maxWidth - sum of word lengths
+        spaceEach = totalSpaces / gaps
+        extra = totalSpaces % gaps
+        build line by adding extra space to first 'extra' gaps
+
+    add line to answer
+    i = j
 ```
+
+### Why this is easy to remember
+
+- **Pack first, format second.** Two clear phases.
+- **Three cases:** normal line, last line, single-word line.
+- **Left gaps get extra spaces.** Fair and simple rule.
+- **Exact width always.** Every line ends at `maxWidth`.
 
 ## 5. C++ Code
 
@@ -146,18 +178,18 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---------|-------|--------|
-| Time | O(total characters) | Each word is placed into output once. |
-| Space | O(total characters) | Output lines storage; formatting uses small extra space. |
+| Measure | Value | Plain-language reason |
+|---------|-------|-----------------------|
+| Time | O(total characters) | Each word is processed and placed into output once. |
+| Space | O(total characters) | The answer stores all formatted lines. Extra working space is small. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Last line must be left-justified, not fully justified.
-- Single-word line: pad spaces on right.
-- Extra spaces must go to left gaps first.
-- Off-by-one in fitting words: remember at least one space between words.
-- Do not add trailing space before right padding logic; build exact width.
+- **Last line rule:** last line must be left-aligned, not fully justified.
+- **Single word line:** put word at left, fill remaining with spaces.
+- **Extra space distribution:** first gaps get one more space, not last gaps.
+- **Fitting words:** remember at least one space between words when checking fit.
+- **Wrong width:** final line must be exactly `maxWidth`.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -173,14 +205,14 @@ int main() {
 
 ## 9. Quick Revision Notes
 
-- Pack maximum words per line first.
-- Normal line: distribute spaces evenly, left gaps get extra.
-- Last line or one word: left-justified.
-- Always produce exact `maxWidth` characters.
+- Greedily pack maximum words per line.
+- Normal line: spread spaces evenly, left gaps get extra.
+- Last/single-word line: left-align and pad right.
+- Check final width is exactly `maxWidth`.
 
 ## 10. Interview Tips
 
-- Clearly separate "which words fit" from "how to format line".
-- Mention the three formatting cases: normal, last, single-word.
-- Test with a single long word and last line behavior.
-- Time budget: 5 min logic, 10 min careful implementation, 3 min tests.
+- Separate the problem into two parts: packing and formatting.
+- Mention the three formatting cases clearly.
+- Test edge cases: last line, single long word, exact fit.
+- Be careful with integer division for spaces.

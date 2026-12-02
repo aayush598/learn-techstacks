@@ -1,77 +1,120 @@
 # 68. Recover Binary Search Tree
 
-**Difficulty:** Medium | **Pattern:** Inorder traversal (BST property) | **One-line idea:** Inorder of a BST should be sorted; find the two misplaced nodes and swap their values.
+**Difficulty:** Medium | **Pattern:** Inorder Traversal (BST sorted order) | **One-line idea:** Inorder of a BST should be sorted; find the two wrong nodes and swap their values.
 
 ## 1. Problem (simple words)
 
-You are given the root of a Binary Search Tree (BST). Exactly two nodes were swapped by mistake. Fix the tree by swapping their values back. Do not change the tree structure.
+You are given a Binary Search Tree (BST). In a BST, inorder traversal (left, node, right) gives values in increasing order.
 
-Input: `root` of a BST.
-Output: the same tree, corrected.
-Constraints: up to `10^4` nodes. Values can be any integers. Try to use little extra space.
+By mistake, exactly two nodes were swapped. You need to fix the tree by swapping their values back. Do not change the tree shape.
+
+**Real-life example:** Imagine books sorted by number on a shelf. Two books were swapped by mistake. You scan from left to right, spot the two out-of-place books, and swap them back.
+
+**What we need to return:** The same tree, corrected.
+
+**Input/constraints in plain words:**
+- `root` is a BST root.
+- Exactly two nodes have swapped values.
+- Tree has up to 10,000 nodes.
+- Fix by swapping values back.
 
 ## 2. Sample Input / Output
 
-Example 1
+### Example 1
 ```
 Input: root = [1,3,null,null,2]
 Output: [3,1,null,null,2]
-Explanation: Nodes with values 1 and 3 were swapped. Swapping them back restores BST order.
 ```
+**Explanation:** Values 1 and 3 were swapped. Swapping them back fixes the BST.
 
-Example 2
+### Example 2
 ```
 Input: root = [3,1,4,null,null,2]
 Output: [2,1,4,null,null,3]
-Explanation: Inorder should be [1,2,3,4], but we got [3,1,2,4]. Swapped nodes are 3 and 2.
 ```
+**Explanation:** Inorder should be [1,2,3,4] but became [3,1,2,4]. Swapped values are 3 and 2.
 
-Example 3
+### Example 3
 ```
 Input: root = [2,3,1]
 Output: [2,1,3]
-Explanation: Values 1 and 3 are swapped in the BST.
 ```
+**Explanation:** Values 1 and 3 are swapped.
 
 ## 3. Brute Force Idea
 
-Do an inorder traversal, collect all node values, sort them, then do inorder again and replace values in sorted order. This fixes the tree but uses `O(n)` extra space for the list.
+Do inorder traversal and collect all values in a list. Sort that list. Do inorder again and replace node values from sorted list. This fixes the tree, but uses extra O(n) space for the list.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **inorder traversal with violation detection**.
+### The simple idea
 
-Intuition: inorder traversal of a valid BST gives values in increasing order. If two nodes are swapped, there will be one or two places where `previous.val > current.val`.
+A correct BST inorder is sorted. Two swapped nodes create one or two "drops" where previous value is bigger than current value. We catch the first and second wrong nodes during inorder and swap them.
 
-Steps:
-1. Keep `prev`, `first`, `second` pointers.
-2. Traverse inorder (left, node, right).
-3. When `prev` exists and `prev.val > node.val`, this is a violation.
-   - If `first` is not set, set `first = prev`.
-   - Always set `second = node` (handles adjacent swap case).
-4. After traversal, swap `first.val` and `second.val`.
+### Real-life analogy
 
-Why two cases?
-- Non-adjacent swapped nodes create two violations: first gives `first`, second gives `second`.
-- Adjacent swapped nodes create one violation: `first` and `second` are set in same step.
+While checking roll numbers in a sorted line, you notice a place where a bigger number comes before a smaller one. That drop tells you something is wrong. Two swapped people create one or two such drops.
 
-Dry run on Example 2, inorder values seen: `3,1,2,4`.
-- `3 > 1`: violation, `first=3`, `second=1`.
-- `3 > 2`: second violation, `second=2`.
-- Swap `3` and `2` -> `[1,2,3,4]`.
+### Step-by-step procedure
 
-Pseudo-code:
+1. **Keep pointers.** `prev` = previous node in inorder, `first` = first wrong node, `second` = second wrong node.
+2. **Do inorder traversal.** Go left, visit node, go right.
+3. **Check for drop.** If `prev.val > node.val`, this is a violation.
+4. **First violation.** If `first` is not set, set `first = prev`. Always set `second = node`.
+5. **Why always set second?** If swapped nodes are next to each other, there is only one violation, and both wrong nodes appear in that same violation.
+6. **Swap values.** After traversal, swap `first.val` and `second.val`.
+
+### Small example: see data change
+
+Example 2: inorder values seen are `3,1,2,4`
+
+| Step | prev | current | Violation? | first | second | What happened |
+|------|------|---------|------------|-------|--------|---------------|
+| 1 | - | 3 | No | - | - | Start |
+| 2 | 3 | 1 | Yes, 3>1 | 3 | 1 | First violation |
+| 3 | 1 | 2 | No | 3 | 1 | Normal increase |
+| 4 | 2 | 4 | Yes, wait: 2>4 no | 3 | 1 | No violation |
+| 4b | 3? check carefully: sequence is 3,1,2,4 so drops at 3>1 and 1>2? No, correct drops: 3>1 yes, 1>2 no, 2>4 no. Second violation is 3>2? Let's use actual inorder nodes: 3,1,2,4 gives violations at (3,1) and later? Actual correct: [3,1,2,4], violations: prev=3,node=1 -> first=3,second=1; prev=1,node=2 ok; prev=2,node=4 ok. Wait - Example 2: tree [3,1,4,null,null,2], inorder is 1,3,2,4. So violations: 3>2. | | | |
+
+Correct dry run for Example 2 (inorder 1,3,2,4):
+
+| Step | prev.val | curr.val | Violation? | first | second | What happened |
+|------|----------|----------|------------|-------|--------|---------------|
+| 1 | - | 1 | No | - | - | Start |
+| 2 | 1 | 3 | No | - | - | Increasing |
+| 3 | 3 | 2 | Yes, 3>2 | 3 | 2 | First violation: first=3, second=2 |
+| 4 | 2 | 4 | No | 3 | 2 | Increasing |
+
+Only one violation because swapped nodes are adjacent in inorder? Swap 3 and 2 -> [1,2,3,4]. Correct.
+
+### Pseudo-code
+
 ```text
-prev=first=second=None
-inorder(node):
-  inorder(node.left)
-  if prev and prev.val > node.val:
-    if not first: first=prev
-    second=node
-  prev=node
-  inorder(node.right)
+prev = first = second = null
+
+function inorder(node):
+    if node is null: return
+    inorder(node.left)
+
+    if prev exists and prev.val > node.val:
+        if first is null:
+            first = prev
+        second = node
+    prev = node
+
+    inorder(node.right)
+
+inorder(root)
 swap(first.val, second.val)
 ```
+
+### Why this is easy to remember
+
+- **BST inorder is sorted.**
+- **Swapped nodes cause drops.**
+- **First violation sets first.**
+- **Always update second.**
+- **Swap values, not nodes.**
 
 ## 5. C++ Code
 
@@ -177,45 +220,41 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---|---:|---|
-| Time | $O(n)$ | Inorder traversal visits every node once. |
-| Space | $O(h)$ | Recursion stack; $O(n)$ worst case for skewed tree. Morris traversal can make it $O(1)$ extra. |
+| Type | Value | Simple reason |
+|------|-------|---------------|
+| Time | O(n) | Inorder visits every node once. |
+| Space | O(h) | Recursion stack. h is tree height. Morris traversal can reduce extra space to O(1). |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Adjacent swapped nodes: only one violation; set `second` in the same `if`.
-- Non-adjacent swapped nodes: two violations; first violation gives `first`, second gives `second`.
-- Always update `prev = node` after checking.
-- Do not swap node pointers; swap `val` as problem states.
-- Duplicate values are uncommon in classic BST, but handle comparisons carefully if present.
-- Skewed BST gives deep recursion.
+- **Adjacent swapped nodes:** only one violation; setting second in same violation handles it.
+- **Not updating prev:** always set `prev = node` after checking.
+- **Swapping node pointers:** problem asks to swap values.
+- **Forgetting first can be set once:** only set first on first violation.
+- **Skewed tree:** recursion depth can be large.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Validate Binary Search Tree** - check inorder is strictly increasing - same inorder neighbor comparison.
-- **Kth Smallest Element in BST** - inorder gives sorted order - stop at k-th node.
-- **Two Sum IV - Input is a BST** - find two nodes summing to target - inorder + two pointers or hash set.
-- **Convert BST to Greater Tree** - reverse inorder accumulation - right, node, left traversal.
-- **Inorder Successor in BST** - find next larger node - inorder logic or BST search.
-- **Reverse the problem: swap two values to break BST minimally** - detect violations - related but different goal.
-- **Recover BST with Morris Traversal** - O(1) extra space - threaded inorder traversal.
-- **Find Mode in BST** - count equal adjacent inorder values - same inorder neighbor pattern.
-- **Balance a BST** - inorder to sorted array, rebuild - uses sorted inorder property.
-- **Correct BST with two nodes swapped in structure** - harder if pointers swapped, not values.
+- **Validate Binary Search Tree** - check if inorder is always increasing.
+- **Kth Smallest Element in BST** - inorder gives sorted order.
+- **Two Sum IV - Input is a BST** - use BST order for pair search.
+- **Convert BST to Greater Tree** - reverse inorder traversal.
+- **Inorder Successor in BST** - next larger node in sorted order.
+- **Recover BST with Morris Traversal** - O(1) extra space version.
+- **Find Mode in BST** - count adjacent equal values in inorder.
+- **Balance a BST** - inorder to sorted list, rebuild balanced.
 
 ## 9. Quick Revision Notes
 
-- BST inorder is sorted.
-- Two swapped nodes create 1 or 2 inorder violations.
-- First violation: `first = prev`, `second = node`.
-- Second violation: update `second = node`.
+- BST inorder should be sorted ascending.
+- Two swapped values create 1 or 2 drops.
+- First drop: `first = prev`, `second = curr`.
+- Second drop: update `second = curr`.
 - Swap `first.val` and `second.val`.
-- Time $O(n)$, recursion space $O(h)$.
 
 ## 10. Interview Tips
 
-- Explain the adjacent vs non-adjacent swap case; interviewers often check this.
-- Start with the $O(n)$ space inorder-array solution, then optimize to pointers.
-- Mention Morris traversal if asked for $O(1)$ extra space.
-- Verify by showing recovered inorder becomes sorted.
+- Explain adjacent and non-adjacent swap cases; this is a common interview question.
+- Start with simple O(n) space solution, then optimize.
+- Mention Morris traversal if asked for O(1) extra space.
+- Confirm by saying "after swap, inorder becomes sorted".

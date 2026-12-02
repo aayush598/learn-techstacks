@@ -1,16 +1,18 @@
 # 41. Word Break II
 
-**Difficulty:** Hard | **Pattern:** DFS + memoization (backtracking) | **One-line idea:** From each index, try every dictionary word that matches a prefix, and memoize all sentences from that index.
-
 ## 1. Problem (simple words)
 
-You get a string `s` and a dictionary `wordDict`. Add spaces to `s` so that every
-piece is a word in the dictionary. Return all possible sentences. The same dictionary
-word can be used many times.
+You are given a string with no spaces and a list of allowed words (a dictionary). You need to break the string into pieces so that every piece is a valid dictionary word. Return all possible sentences you can make.
 
-Input: string `s`, list of words. Output: list of all valid sentences.
-Constraints: `len(s)` up to about 20-30 in the classic version; `wordDict` up to 1000 words.
-The number of answers can be large, so output size matters.
+**Real-life example:** Imagine reading "catsanddog" with no spaces. You know the words "cat", "cats", "and", "sand", "dog". You want all ways to put spaces back in so every word is real.
+
+**What we need to return:** A list of all valid sentences. Each sentence is the original string split into dictionary words with spaces.
+
+**Input/constraints in plain words:**
+- `s`: the string we want to split.
+- `wordDict`: the list of allowed words.
+- We can use the same dictionary word more than once.
+- There can be many answers, so the output itself can be large.
 
 ## 2. Sample Input / Output
 
@@ -37,43 +39,75 @@ Explanation: No full split is possible because "og" is not a word.
 
 ## 3. Brute Force Idea
 
-Try every possible split point at every position. This forms a recursion tree with many
-branches, about `O(2^n)`. Many suffixes repeat, so we memoize answers per starting index.
+Try every possible place to cut the string. At each position, try every dictionary word that fits. This works, but it is slow because the same remaining part of the string gets solved again and again.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **DFS with memoization**. Let `dfs(i)` return all sentences that can be made
-from `s[i:]`.
+### The simple idea
 
-Steps for `dfs(i)`:
-1. If `i == len(s)`, return `[""]` (one empty sentence).
-2. If `i` is already in the memo, return the stored list.
-3. Try every end `j` from `i+1` to `len(s)`. Let `part = s[i:j]`.
-   - If `part` is in the dictionary, get all sentences for `dfs(j)`.
-   - For each `rest`, add `part` and `" " + rest` (if rest is non-empty).
-4. Store the list in the memo and return it.
+Start at index 0. Try every word that matches the beginning of the remaining string. When a word matches, solve the rest of the string in the same way. Save answers for each starting index so we do not repeat the same work. Saving answers for smaller parts is called memoization (remembering results so we can reuse them).
 
-Why it works: every valid sentence has a first word that is a dictionary word ending at
-some `j`. Trying all `j` covers all choices. The memo avoids recomputing the same suffix.
+### Real-life analogy
 
-Dry run on sample 1:
-- `dfs(0)` tries `"cat"` (valid) and `"cats"` (valid).
-- From after `"cat"`, `"sand"` then `"dog"` gives `"cat sand dog"`.
-- From after `"cats"`, `"and"` then `"dog"` gives `"cats and dog"`.
+Think of choosing the first train ticket from a station. After you pick one valid ticket, you still need all ways to finish the rest of the journey from the next station. If you already know all ways to finish from that next station, you just reuse them.
 
-Pseudo-code:
+### Step-by-step procedure
+
+1. **Put dictionary words in a fast lookup set.** A set is a collection where checking "is this word here?" is quick.
+2. **Define `dfs(i)` as "all sentences from index `i` to end".** `dfs` just means a function that keeps going deeper by calling itself.
+3. **Base case:** if `i` is at the end of the string, return `[""]`. This means we finished the split perfectly.
+4. **Check memory:** if index `i` was solved before, return the saved list. This avoids repeated work.
+5. **Try all cut points `j`:** take `part = s[i:j]`. If `part` is in the dictionary, it is a valid first piece.
+6. **Combine with rest:** for every sentence returned by `dfs(j)`, put `part` in front. Add a space only if the rest is not empty.
+7. **Save and return:** store the list for `i` in memo, then return it.
+
+### Small example: see data change
+
+Example: `s = "catsanddog"`, dictionary has `cat, cats, and, sand, dog`.
+
+| Step | Index `i` | Piece tried | Result from rest | Sentences built |
+|------|-----------|-------------|------------------|-----------------|
+| 1 | 0 | `"cat"` | need answer from index 3 | waiting |
+| 2 | 3 | `"sand"` | need answer from index 7 | waiting |
+| 3 | 7 | `"dog"` | `[""]` (end reached) | `"dog"` |
+| 4 | 3 | `"sand"` + `"dog"` | rest already known | `"sand dog"` |
+| 5 | 0 | `"cat"` + `"sand dog"` | rest already known | `"cat sand dog"` |
+| 6 | 0 | `"cats"` | need answer from index 4 | waiting |
+| 7 | 4 | `"and"` | index 7 gives `"dog"` | `"and dog"` |
+| 8 | 0 | `"cats"` + `"and dog"` | rest already known | `"cats and dog"` |
+
+Final answer: `["cat sand dog", "cats and dog"]`.
+
+### Pseudo-code
+
+```text
+function allSentences(i):
+    if i == length of s:
+        return [""]                  // finished
+
+    if i is in memo:
+        return memo[i]
+
+    result = empty list
+    for j from i+1 to end of s:
+        part = s[i : j]
+        if part is in dictionary:
+            for rest in allSentences(j):
+                if rest is "":
+                    add part to result
+                else:
+                    add (part + " " + rest) to result
+
+    memo[i] = result
+    return result
 ```
-dfs(i):
-    if i == n: return [""]
-    if i in memo: return memo[i]
-    res = []
-    for j in i+1..n:
-        if s[i:j] in words:
-            for rest in dfs(j):
-                res.append(s[i:j] + (" " + rest if rest else ""))
-    memo[i] = res
-    return res
-```
+
+### Why this is easy to remember
+
+- **Pick a valid first word, then solve the rest.**
+- **Memo saves work for the same ending position.**
+- **End of string returns `[""]` as a success signal.**
+- **No extra space when rest is empty.**
 
 ## 5. C++ Code
 
@@ -152,18 +186,17 @@ Output:
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(n^2 + total output) | O(n^2 + total output) | `n` start states, each tries `O(n)` splits; memo stores all sentences. |
+| Time | Space | Why in simple words |
+|------|-------|---------------------|
+| O(n^2 + total output size) | O(n^2 + total output size) | We try many split points, and memo saves repeated work. We also must build and store every sentence in the answer, so output size matters. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Empty string: depending on the problem, return `[]` or `[""]`; here `dfs(0)` gives `[""]`.
-- Words may be reused; do not remove them from the set.
-- Duplicate dictionary words: use a set to avoid duplicates.
-- A single word equal to `s` should return just that word (no leading space).
-- Handle `rest == ""` so no trailing space is added.
-- Memoize only after the loop to avoid returning partial results.
+- **No valid split:** return an empty list, like `"catsandog"`.
+- **Same word reused:** allowed; do not remove words from dictionary.
+- **Extra space at end:** do not add a space when rest is empty.
+- **Forgetting memo:** the same suffix (ending part) gets solved many times and becomes very slow.
+- **Duplicate words in dictionary:** a set handles this naturally.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -180,15 +213,15 @@ Output:
 
 ## 9. Quick Revision Notes
 
-- `dfs(i)` = all sentences from suffix starting at `i`.
-- Base: end of string gives one empty sentence.
-- Try every `j`; if `s[i:j]` is a word, combine with `dfs(j)`.
-- Memoize per index; this is the key speedup.
-- Avoid leading or trailing spaces.
+- Think: "first valid word + all sentences for the rest".
+- `dfs(i)` gives all answers starting at index `i`.
+- Memo by index is the main speedup.
+- Base case at end returns `[""]`.
+- Time includes output size because we must create all answers.
 
 ## 10. Interview Tips
 
-- Explain the recursion on the starting index before writing code.
-- Point out that the answer size can be exponential, so complexity includes output.
-- Mention using a set for O(1) word lookup (and a trie as an upgrade).
-- Time budget: 5 minutes for idea, 10 minutes for code, 3 minutes for tests.
+- Explain the recursion in plain words before writing code.
+- Say clearly that the answer can be large, so output size affects time.
+- Mention memoization as the key improvement.
+- Test with: no answer, one answer, many answers.

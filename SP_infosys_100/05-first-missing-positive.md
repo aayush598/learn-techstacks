@@ -4,12 +4,17 @@
 
 ## 1. Problem (simple words)
 
-You are given an integer array `nums`. Find the smallest positive integer (1, 2, 3, ...) that is not present in the array.
+You are given a list of numbers. Some may be negative, zero, or repeated. We want the smallest positive number (1, 2, 3, ...) that is missing from the list.
 
-- Input: integer array `nums`, may contain negatives, zeros, duplicates.
-- Output: the first missing positive integer.
-- Constraint: `n` up to `10^5`; the answer is always between 1 and `n+1`.
-- Extra challenge: do it in O(n) time and O(1) extra space.
+**Real-life example:** Imagine parking spots numbered 1, 2, 3, and so on. Each car should go to the spot with its number. The first empty or wrong spot tells you the missing number.
+
+**What we need to return:** The first missing positive integer.
+
+**Input/constraints in plain words:**
+- `nums` can contain any integers: negative, zero, positive, or duplicates.
+- We only care about positive missing numbers: 1, 2, 3, ...
+- The list can have up to 100,000 numbers.
+- The best solution should be fast and should not use another big array or set.
 
 ## 2. Sample Input / Output
 
@@ -17,14 +22,14 @@ Example 1
 ```
 Input:  nums = [1,2,0]
 Output: 3
-Explanation: 1 and 2 exist; the first positive missing is 3.
+Explanation: 1 and 2 exist; the first missing positive is 3.
 ```
 
 Example 2
 ```
 Input:  nums = [3,4,-1,1]
 Output: 2
-Explanation: 1 exists, 2 is missing.
+Explanation: 1 exists, but 2 is missing.
 ```
 
 Example 3
@@ -36,24 +41,62 @@ Explanation: 1 is not present, so it is the answer.
 
 ## 3. Brute Force Idea
 
-Start from `1` and for each candidate scan the whole array to check presence. In the worst case this is O(n^2). Using a set gives O(n) time but O(n) extra space, which does not meet the space challenge.
+Check 1, then 2, then 3, and so on. For each number, scan the whole list to see if it exists. This is easy, but slow. Using a set (a structure for fast "is it there?" checks) is faster, but it uses extra memory.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **In-place hashing with cyclic placement**.
+### The simple idea
 
-Key observation: the answer is between `1` and `n+1`. So a value `x` is only useful if `1 <= x <= n`. Such a value belongs at index `x-1`.
+The answer can only be from `1` to `n+1`, where `n` is the list length. So for every useful number `x` (from 1 to n), we try to put it at index `x-1`. After placing numbers in their "home" positions, the first place with the wrong number tells us which positive number is missing.
 
-Steps:
-- Loop `i` from 0 to n-1.
-- While `nums[i]` is in range `1..n` and the target slot `nums[nums[i]-1]` does not already hold it, swap.
-- After placement, scan from index 0. The first index `i` where `nums[i] != i+1` means `i+1` is missing.
-- If all slots are correct, the answer is `n+1`.
+### Real-life analogy
 
-Dry run on sample 2 `[3,4,-1,1]`:
-- i=0 value 3 -> swap with index 2 -> `[-1,4,3,1]`; -1 not in range, stop.
-- i=1 value 4 -> swap with index 3 -> `[-1,1,3,4]`; now value 1 at index 1 goes to index 0 -> `[1,-1,3,4]`.
-- Scan: index 0 has 1, index 1 has -1 (should be 2). Answer 2.
+Imagine seats numbered 1 to n. Each person with ticket number `x` should sit in seat `x`. After everyone sits in the right seat when possible, the first wrong seat shows the missing ticket number.
+
+### Step-by-step procedure
+
+1. Look at each index `i`.
+2. While `nums[i]` is a useful number between `1` and `n`, and it is not already in its correct place, swap it with the number at its target index `nums[i] - 1`.
+3. The `while` is important because after swapping, a new number comes to index `i` and may also need to be placed.
+4. Ignore numbers that are negative, zero, bigger than `n`, or already in the correct place.
+5. After all placements, scan the array from left to right. The first index `i` where `nums[i] != i + 1` means `i + 1` is missing.
+6. If every position is correct, the answer is `n + 1`.
+
+### Small example: see data change
+
+Sample: `nums = [3,4,-1,1]`
+
+| Step | i | Current value | What happened | Array after step |
+|------|---|---------------|----------------|------------------|
+| 1 | 0 | 3 | 3 belongs at index 2. Swap. | `[-1,4,3,1]` |
+| 2 | 0 | -1 | -1 is not useful. Stop. | `[-1,4,3,1]` |
+| 3 | 1 | 4 | 4 belongs at index 3. Swap. | `[-1,1,3,4]` |
+| 4 | 1 | 1 | 1 belongs at index 0. Swap. | `[1,-1,3,4]` |
+| 5 | 1 | -1 | -1 is not useful. Stop. | `[1,-1,3,4]` |
+| 6 | scan | index 1 has -1 | Should be 2, so 2 is missing. | Answer = 2 |
+
+### Pseudo-code
+
+```text
+for i from 0 to n-1:
+    while nums[i] is between 1 and n
+          and nums[nums[i]-1] != nums[i]:
+        swap nums[i] with nums[nums[i]-1]
+
+for i from 0 to n-1:
+    if nums[i] != i + 1:
+        return i + 1
+
+return n + 1
+```
+
+### Why this is easy to remember
+
+- The answer is always in `1` to `n+1`.
+- Number `x` belongs at index `x-1`.
+- Use `while` because a swap can bring another misplaced number.
+- Ignore useless numbers: <= 0 or > n.
+- The first wrong seat gives the missing number.
 
 ## 5. C++ Code
 
@@ -86,27 +129,27 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---------|-------|--------|
-| Time | O(n) | Each swap places a value at its correct index, so at most n swaps. |
-| Space | O(1) | The array is modified in place. |
+| Measure | Value | Simple reason |
+|---------|-------|---------------|
+| Time | O(n) | Each swap puts one number into its correct home, so total swaps are limited. |
+| Space | O(1) | We rearrange the same array and use only a few variables. |
 
 ## 7. Edge Cases & Common Mistakes
 
 - Empty array: answer is 1.
-- All negative or zero: answer is 1.
-- Duplicates: the condition `nums[nums[i]-1] != nums[i]` prevents infinite swapping.
-- Values greater than n are ignored because they cannot be the answer.
-- Remember the answer can be `n+1` when the array is `[1..n]`.
-- The inner `while` (not `if`) is needed to keep placing after a swap.
+- All numbers negative or zero: answer is 1.
+- Duplicates: the condition `nums[target] != nums[i]` prevents endless swapping.
+- Numbers bigger than `n` do not matter because the answer is within `1..n+1`.
+- If the array is `[1,2,3,...,n]`, answer is `n+1`.
+- Use `while`, not `if`, after swapping.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
 - **Missing Number (0..n)** - use XOR or sum formula - one value missing, no negatives.
-- **Find All Numbers Disappeared in an Array** - collect every index with wrong value - same cyclic placement.
-- **Find the Duplicate Number** - value points to next index - use cycle detection (Floyd).
+- **Find All Numbers Disappeared in an Array** - collect every index with wrong value - same placement idea.
+- **Find the Duplicate Number** - value points to next index - use cycle detection (finding a loop).
 - **First Missing Non-Negative** - same idea but range starts at 0 - shift the index mapping.
-- **Smallest Missing Integer Greater Than Sequential Prefix Sum** - different scan - out of this family.
+- **Smallest Missing Integer Greater Than Sequential Prefix Sum** - different scan - not the same pattern.
 - **Reverse the problem: given first missing positive, build a valid array** - ensure all smaller positives exist - construct `1..k-1` plus filler.
 - **Set Mismatch** - one duplicate and one missing - use index marking.
 - **Couples Holding Hands** - cyclic placement of pairs - greedy swaps.
@@ -114,15 +157,15 @@ int main() {
 
 ## 9. Quick Revision Notes
 
-- Answer is always in `1..n+1`.
-- Value `x` belongs at index `x-1`.
-- Use `while`, not `if`, for placement.
-- Skip values outside `1..n` and values already in place.
-- Second scan finds the first mismatch.
+- Missing positive is in `1..n+1`.
+- Put `x` at `x-1`.
+- Use `while` to handle chains of swaps.
+- Skip useless values and duplicates.
+- The final scan finds the first wrong position.
 
 ## 10. Interview Tips
 
-- State the "answer range is 1..n+1" insight first.
-- Explain why total swaps are O(n): each swap fixes one position.
-- Do not use sorting; that would be O(n log n).
-- Be careful with the duplicate check to avoid endless loops.
+- Start with the key observation: answer is limited to `1..n+1`.
+- Explain why using a set is easy but uses extra memory.
+- Show the duplicate-swap protection.
+- Walk through sample 2; it covers swaps and ignored values.

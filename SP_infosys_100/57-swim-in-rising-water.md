@@ -1,26 +1,33 @@
 # 57. Swim in Rising Water
 
-**Difficulty:** Hard | **Pattern:** Dijkstra / Min-Heap on Grid | **One-line idea:** Always move to the neighbor with the smallest possible maximum water level.
-
 ## 1. Problem (simple words)
-You are given an `n x n` grid. `grid[i][j]` is the elevation (height) of that cell. Water level rises over time. At time `t`, you can enter any cell whose elevation is `<= t`.
 
-You start at top-left `(0,0)` at time `t = grid[0][0]`. You want to reach bottom-right `(n-1,n-1)`. You can move up, down, left, or right to adjacent cells.
+You have an `n x n` grid. Each cell has a height number. Water rises over time. At time `t`, you can stand on cells with height `<= t`.
 
-**Input:** `grid`, an `n x n` matrix of integers.  
-**Output:** the minimum time `t` needed to reach the destination.  
-**Constraints:** `n == grid.length == grid[i].length`, `1 <= n <= 50`, `0 <= grid[i][j] < n*n`, all values are unique.
+You start at top-left `(0,0)` and want to reach bottom-right `(n-1,n-1)`. You can move up, down, left, or right.
+
+You want the smallest time `t` when this is possible.
+
+**Real-life example:** Imagine a flooded area with platforms of different heights. As water rises slowly, more platforms become safe. You want the earliest time you can walk from start to end.
+
+**What we need to return:** The minimum time `t`.
+
+**Input/constraints in plain words:**
+- Grid is `n x n`.
+- Heights are unique in many versions, but the method works generally.
+- Move in 4 directions.
+- You can wait for water to rise; waiting means time increases.
 
 ## 2. Sample Input / Output
 
-### Example 1
+Example 1
 ```
 Input:  grid = [[0,2],[1,3]]
 Output: 3
 ```
-**Explanation:** Wait until time 3, then go (0,0)->(0,1)->(1,1). The path's required time is max(0,2,3)=3.
+Explanation: Wait until time 3, then go (0,0)->(0,1)->(1,1). The path's required time is max(0,2,3)=3.
 
-### Example 2
+Example 2
 ```
 Input:  grid = [[0,1,2,3,4],
                [24,23,22,21,5],
@@ -29,31 +36,63 @@ Input:  grid = [[0,1,2,3,4],
                [10,9,8,7,6]]
 Output: 16
 ```
-**Explanation:** The best route snakes around and reaches the end when the maximum elevation on the path is 16.
+Explanation: The best route snakes around and reaches the end when the maximum elevation on the path is 16.
 
 ## 3. Brute Force Idea
-Try all possible paths from start to end and take the path whose maximum cell value is smallest. There are too many paths in a grid, so this is exponential and not practical. Even DFS with backtracking can explode for larger grids.
+
+Try every possible path from start to end. For each path, the time needed is the highest cell on that path. Take the minimum among all paths. There are too many paths in a grid, so this is too slow.
 
 ## 4. Optimal Approach (step by step)
-**Pattern:** Dijkstra's algorithm (shortest path where "cost" is the path maximum).
 
-**Intuition:** To enter a cell, time must be at least its elevation. The time of a path is the maximum elevation along it. So we want a path minimizing this maximum. This is like a minimax path, and Dijkstra works if we always expand the cell reachable with smallest current time.
+### The simple idea
+Use Dijkstra's algorithm, but with a special cost. Dijkstra is a method that always expands the cheapest option first using a min-heap (a structure that quickly gives the smallest value). Here, the cost to enter a cell is `max(current time, cell height)`.
 
-**Why it works:** A min-heap always gives the next cell with the least possible required time. The first time we pop the destination, that time is optimal because any other route still in heap has equal or larger time.
+### Real-life analogy
+You are choosing a hiking route through hills. The route is as hard as its highest hill. You prefer routes where that highest hill is as low as possible.
 
-**Dry run (Example 1):**
-| Step | Pop (time, r,c) | Push neighbors with time=max(cur, grid[nr][nc]) | Heap (concept) |
-|------|------------------|--------------------------------------------------|----------------|
-| 1 | (0,0,0) | (1,0)->1, (0,1)->2 | [1,2] |
-| 2 | (1,0,1) | (1,1)->3 | [2,3] |
-| 3 | (2,0,1) | already visited | [3] |
-| 4 | (3,1,1) | destination reached | answer 3 |
+### Step-by-step procedure
+1. **Start at (0,0).** Starting time is `grid[0][0]`. Put it into a min-heap.
+2. **Keep a visited grid.** So we do not process the same cell again.
+3. **Pop the smallest time cell.** The heap gives the cell you can reach with least current time.
+4. **If it is destination, return time.** First time we pop destination is the answer.
+5. **Check 4 neighbors.** For each valid unvisited neighbor, compute `nextTime = max(time, grid[nr][nc])`.
+6. **Push neighbor.** Mark visited and push `(nextTime, nr, nc)` into heap.
+7. **Repeat until destination found.**
 
-**Steps:**
-- Push `(grid[0][0], 0, 0)` into a min-heap.
-- Keep a visited matrix.
-- While heap not empty: pop smallest time cell. If destination, return time.
-- For each unvisited neighbor, compute `nt = max(time, grid[nr][nc])`, mark visited, push.
+### Small example: see data change
+
+Example 1: `[[0,2],[1,3]]`
+
+| Step | Pop from heap (time,row,col) | Neighbors checked | New pushes (time,row,col) | Visited cells |
+|------|-------------------------------|-------------------|---------------------------|---------------|
+| 1 | (0,0,0) | (1,0)=1, (0,1)=2 | (1,1,0), (2,0,1) | (0,0),(1,0),(0,1) |
+| 2 | (1,1,0) | (1,1)=3 | (3,1,1) because max(1,3)=3 | adds (1,1) |
+| 3 | (2,0,1) | (1,1) already visited | none | same |
+| 4 | (3,1,1) | destination | return 3 | - |
+
+Answer is `3`.
+
+### Pseudo-code
+```text
+heap = min-heap
+push (grid[0][0], 0, 0)
+visited[0][0] = true
+
+while heap not empty:
+    (time, r, c) = pop smallest time
+    if r,c is destination: return time
+    for each neighbor (nr,nc):
+        if inside grid and not visited:
+            visited[nr][nc] = true
+            nextTime = max(time, grid[nr][nc])
+            push (nextTime, nr, nc)
+```
+
+### Why this is easy to remember
+- **Path cost is the highest cell on it.** Not the sum.
+- **Always expand lowest time first.** Min-heap does this.
+- **First pop of destination is final.** Like Dijkstra.
+- **Mark visited on push.** Avoids duplicate work.
 
 ## 5. C++ Code
 ```cpp
@@ -108,17 +147,17 @@ int main() {
 
 ## 6. Complexity
 
-| Type | Value | Reason |
-|------|-------|--------|
-| Time | O(n^2 log n) | Each cell pushed/popped at most once from heap; heap ops cost log(n^2). |
-| Space | O(n^2) | Visited matrix and heap can hold grid cells. |
+| Time | Space | Why |
+|------|-------|-----|
+| `O(n^2 log n)` | `O(n^2)` | Each cell can be pushed/popped from heap once. Heap operations cost `log(n^2)`. We store visited grid and heap. |
 
 ## 7. Edge Cases & Common Mistakes
-- `n == 1`: answer is `grid[0][0]`.
-- Mark a neighbor visited when pushing into heap, not when popping, to avoid duplicate heap entries.
-- Do not use plain BFS; waiting time depends on max elevation, not number of steps.
-- Forgetting that you can move in 4 directions only.
-- Using `time + grid[nr][nc]` is wrong; the cost is `max`, not sum.
+
+- **Using sum instead of max:** path time is `max`, not total.
+- **Marking visited on pop:** can cause many duplicate heap entries; mark on push.
+- **Forgetting 4-direction moves:** no diagonal movement.
+- **1x1 grid:** answer is `grid[0][0]`.
+- **Thinking plain BFS works:** BFS works when each move cost is same; here time depends on height.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -133,14 +172,16 @@ int main() {
 - **Minimum Obstacle Removal to Reach Corner** - can remove obstacles with cost 1 - 0-1 BFS (deque) because weights are 0 or 1.
 
 ## 9. Quick Revision Notes
-- Minimax path in grid: think Dijkstra where path cost = `max(current, cell)`.
-- Push `(cost, r, c)` into min-heap; pop smallest cost first.
-- Mark visited on push to prevent duplicates.
-- First time destination is popped is the answer.
-- If edge weights were only 0/1, use 0-1 BFS instead.
+
+- Minimax path: minimize the maximum cell on the path.
+- Use min-heap by current required time.
+- `nextTime = max(currentTime, grid[nr][nc])`.
+- First destination pop is answer.
+- Mark visited when pushing.
 
 ## 10. Interview Tips
-- Start by saying: "Path cost is maximum elevation, so I will use Dijkstra with minimax cost."
-- Explain why BFS by steps is wrong.
-- Mention the visited-on-push optimization.
-- Time budget: 5 min explain, 10 min code, 3 min edge cases.
+
+- Say "minimax path" or "Dijkstra with max edge cost" clearly.
+- Explain why you take `max`, not `+`.
+- Mention visited-on-push optimization.
+- Test with the 2x2 sample.

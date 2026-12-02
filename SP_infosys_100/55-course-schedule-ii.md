@@ -1,16 +1,20 @@
 # 55. Course Schedule II (Topological Sort)
 
-**Difficulty:** Medium | **Pattern:** Kahn's topological sort (BFS) | **One-line idea:** Repeatedly take courses with in-degree 0; if you finish all, the order is valid, else there is a cycle.
-
 ## 1. Problem (simple words)
 
-You must take `numCourses` courses numbered `0..numCourses-1`. Some courses have
-prerequisites given as `[a, b]`, meaning you must finish `b` before `a`. Return a valid order
-to finish all courses. If it is impossible (a cycle), return an empty list.
+You have `numCourses` courses labeled `0` to `numCourses-1`. Some courses have prerequisites. A pair `[a, b]` means: to take course `a`, you must finish course `b` first.
 
-Input: `numCourses`, `prerequisites` as `[a, b]` pairs.
-Output: a valid course order, or `[]` if impossible.
-Constraints: up to about 10^5 courses and prerequisites. Multiple valid answers are allowed.
+You need to return an order in which you can take all courses. If it is impossible because of a cycle, return an empty list.
+
+**Real-life example:** You want to learn topics. "Math before Physics" is a prerequisite. You need a valid learning order.
+
+**What we need to return:** A valid course order list, or `[]` if impossible.
+
+**Input/constraints in plain words:**
+- `numCourses` is total number of courses.
+- `prerequisites` is a list of `[course, prerequisite]`.
+- You may return any valid order.
+- There can be a cycle, which makes it impossible.
 
 ## 2. Sample Input / Output
 
@@ -37,45 +41,59 @@ Explanation: Each needs the other first; a cycle makes it impossible.
 
 ## 3. Brute Force Idea
 
-Try all permutations of courses and check the prerequisites. That is O(n!), impossible.
-We only need a linear order respecting edges, which is exactly topological sort.
+Try every possible order of courses and check if all prerequisite rules are satisfied. There are too many orders (`n!`), so this is impossible for normal input sizes.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **Kahn's algorithm.** Build a directed graph `b -> a` (prerequisite to dependent)
-and count in-degrees.
+### The simple idea
+Use **Kahn's algorithm** (a BFS, Breadth-First Search, meaning we process level by level using a queue). Always take courses that currently have no remaining prerequisites. When you take a course, remove its effect from dependent courses.
 
-Why it works: a course with in-degree 0 has no unfinished prerequisite, so it is safe to take
-now. Removing it reduces the in-degree of its dependents. If the process stalls before taking
-all courses, the remaining vertices form a cycle.
+### Real-life analogy
+Imagine tasks on a board. Some tasks are locked until others are done. You first do tasks with no locks. Each time you finish one, you unlock dependent tasks. If tasks remain locked forever, there is a loop.
 
-Dry run on sample 1:
-- Edges: 0->1, 0->2, 1->3, 2->3.
-- In-degree: 0:0, 1:1, 2:1, 3:2.
-- Queue starts `[0]`. Pop 0, order=[0]; 1 and 2 become 0 -> push.
-- Pop 1, order=[0,1]; 3 in-degree 1. Pop 2, order=[0,1,2]; 3 becomes 0 -> push.
-- Pop 3, order=[0,1,2,3]. All done, valid.
+### Step-by-step procedure
+1. **Build graph and indegree.** Make `graph[b]` contain `a` for edge `b -> a`. `indegree[a]` means how many prerequisites `a` still needs.
+2. **Add ready courses to queue.** All courses with `indegree == 0` can be taken now.
+3. **Process queue.** Pop a course, add it to answer order.
+4. **Unlock neighbors.** For each neighbor course, reduce its indegree by 1. If indegree becomes 0, push it into queue.
+5. **Check if all taken.** If answer has all courses, return it. Otherwise there was a cycle, return empty list.
 
-Steps:
-1. Build `graph[b].append(a)` for each `[a, b]`.
-2. Compute `indeg[a] += 1`.
-3. Push all vertices with `indeg == 0` into a queue.
-4. Pop u, append to order; for each v in `graph[u]`, `indeg[v] -= 1`; if 0 push v.
-5. If `len(order) == numCourses` return order, else return `[]`.
+### Small example: see data change
 
-Pseudo-code:
+Example 1: `n=4`, prereqs `[[1,0],[2,0],[3,1],[3,2]]`
+
+| Step | Queue before | Take course | Order | Indegree changes | Queue after |
+|------|--------------|-------------|-------|------------------|-------------|
+| 1 | [0] | 0 | [0] | indeg[1]:1->0, indeg[2]:1->0 | [1,2] |
+| 2 | [1,2] | 1 | [0,1] | indeg[3]:2->1 | [2] |
+| 3 | [2] | 2 | [0,1,2] | indeg[3]:1->0 | [3] |
+| 4 | [3] | 3 | [0,1,2,3] | none | [] |
+
+All 4 courses taken, so order is valid.
+
+### Pseudo-code
+```text
+build graph and indegree for all courses
+queue = all courses with indegree 0
+order = empty
+
+while queue not empty:
+    course = queue.pop()
+    order.add(course)
+    for next in graph[course]:
+        indegree[next]--
+        if indegree[next] == 0:
+            queue.push(next)
+
+if order.size == numCourses: return order
+else return empty list
 ```
-graph, indeg from prerequisites
-queue = all nodes with indeg 0
-order = []
-while queue:
-    u = pop
-    order.append(u)
-    for v in graph[u]:
-        indeg[v] -= 1
-        if indeg[v] == 0: push v
-return order if len(order) == n else []
-```
+
+### Why this is easy to remember
+- **Indegree = number of locks.** Zero locks means ready.
+- **Take ready, unlock others.** Queue does this naturally.
+- **If stuck, cycle exists.** Not all courses can be taken.
+- **Any valid order is fine.** Queue order may vary.
 
 ## 5. C++ Code
 
@@ -154,18 +172,17 @@ true
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(V + E) | O(V + E) | Each vertex enters the queue once and each edge is scanned once. |
+| Time | Space | Why |
+|------|-------|-----|
+| `O(V + E)` | `O(V + E)` | We look at each course and prerequisite once. We store graph, indegree array, and queue. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- No prerequisites: any order of `0..n-1` works.
-- Cycle in prerequisites: fewer than `n` courses processed -> return `[]`.
-- Duplicate prerequisite pairs can inflate in-degree; deduplicate if needed.
-- Course numbering may be `1..n` in some versions; map indices correctly.
-- Self-prerequisite `[a,a]` creates an immediate cycle.
-- Edge direction is easy to reverse; always confirm `b -> a`.
+- **Cycle:** return empty list, not a partial order.
+- **No prerequisites:** any order is valid; algorithm will return one.
+- **Wrong edge direction:** `[a,b]` means `b -> a`, not the reverse.
+- **Multiple valid answers:** do not assume one exact order unless problem states.
+- **Disconnected courses:** courses with no prereqs should be added at start.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -181,15 +198,15 @@ true
 
 ## 9. Quick Revision Notes
 
-- Edge direction: prerequisite `b -> a` (b before a).
-- In-degree = number of unfinished prerequisites.
-- Start queue with all in-degree 0.
-- Cycle iff processed count < n.
-- Kahn order is not unique; any valid order is correct.
+- Topological sort works on directed acyclic graphs (DAGs).
+- Kahn: queue all indegree-zero nodes.
+- Pop, add to order, reduce neighbor indegrees.
+- Processed count < total means cycle.
+- Edge direction is the most common bug.
 
 ## 10. Interview Tips
 
-- Clarify the edge direction out loud; reversing it is the top bug.
-- Explain the cycle test via the processed count.
-- Mention the min-heap variant for lexicographic output.
-- Time budget: about 15-20 minutes.
+- State clearly what `[a,b]` means before coding.
+- Mention both Kahn (BFS) and DFS topological sort.
+- Explain cycle detection simply: "some nodes never became ready."
+- Give a cycle example in your head to verify.

@@ -1,14 +1,19 @@
 # 81. Longest Duplicate Substring (Rolling Hash)
 
-**Difficulty:** Hard | **Pattern:** Binary Search + Rolling Hash (Rabin-Karp) | **One-line idea:** Binary search length and use rolling hash to check if any substring of that length repeats.
+**Difficulty:** Hard | **Pattern:** Binary Search + Rolling Hash (Rabin-Karp) | **One-line idea:** Guess a length, then quickly check if any same-length piece appears twice.
 
 ## 1. Problem (simple words)
 
-You are given a string `s`. Find the longest substring that appears at least twice.
-The two occurrences may overlap.
+We are given a text string. We want the longest piece of text that appears at least two times in it. The two copies can overlap.
 
-Input: string `s`, length `n` can be up to `3*10^4`.
-Output: the longest duplicate substring. If none, return `""`.
+**Real-life example:** Imagine a song lyric where the same phrase "na na na" appears again later. We want the longest repeated phrase.
+
+**What we need to return:** The longest repeated substring. If nothing repeats, return an empty string `""`.
+
+**Input/constraints in plain words:**
+- Input is a string `s`.
+- `s` can be long (up to about `30,000` characters in common versions).
+- We need a fast way, because checking every possible piece is too slow.
 
 ## 2. Sample Input / Output
 
@@ -28,41 +33,76 @@ Explanation: No substring appears twice.
 
 ## 3. Brute Force Idea
 
-Check all pairs of substrings and compare. There are O(n^2) substrings and comparison can be O(n): too slow.
-
-Another brute force: for each length, store all substrings in a set. Storing strings costs memory/time. Worst case O(n^3) or heavy O(n^2) with big constants.
+Try every possible piece of the string and compare it with every other piece. This checks too many pairs. Another simple idea is to store every substring in a set, but storing many strings takes a lot of time and memory. That is why brute force is too slow for long strings.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **Binary Search on answer length + Rolling Hash**.
+### The simple idea
+If a repeated piece of length 5 exists, then a repeated piece of length 4 also exists (just take first 4 letters). If length 5 does not exist, length 6 also cannot exist. This yes/no behavior lets us do binary search on length. For a fixed length, we use a rolling hash (a number fingerprint of a text window) to compare windows quickly.
 
-### Why binary search?
-If a duplicate substring of length `L` exists, then duplicates of smaller lengths also exist.
-If length `L` does not exist, larger lengths also do not exist. This monotonic property means binary search.
+### Real-life analogy
+Think of sliding a small photo frame over a long sentence. Instead of comparing all letters every time, you give each frame view a quick fingerprint number. If two fingerprints match, you found a possible repeated photo.
 
-### Rolling hash (clear explanation)
-A rolling hash converts a string window into a number so we can compare windows quickly.
-Treat string as base-`B` number:
-`H = (c1*B^(L-1) + c2*B^(L-2) + ... + cL) mod M`
+### Step-by-step procedure
+1. **Turn letters into numbers.** This makes math on the string easy. For example, `a` can become 1, `b` becomes 2.
+2. **Binary search the length.** Pick a middle length `mid`. Ask: "Is there any repeated substring of length `mid`?"
+3. **Check one fixed length with rolling hash.** Compute a fingerprint for the first window of length `mid`. Store it in a table.
+4. **Slide the window by 1.** Remove the left letter's effect, shift the hash, and add the new right letter. This takes constant time.
+5. **If fingerprint repeats, verify.** Two different texts can rarely get same fingerprint (collision). So compare actual characters to be safe.
+6. **Move binary search.** If found, remember it and try longer. If not found, try shorter.
+7. **Return the best found substring.**
 
-When window slides right by 1 (remove left char `out`, add right char `in`):
-`H_new = ((H - out*B^(L-1)) * B + in) mod M`
+### Small example: see data change
 
-This update is O(1). We keep a set of seen hashes for fixed length `L`. If hash repeats, we found a duplicate candidate.
+Example: `s = "banana"`, checking length `L = 3`
 
-To reduce collision chance, use a large modulus (or two moduli). Here we use one large modulus and also verify by storing start index if needed; for interview, mention double hash.
+| Step | Window (index) | Text | Hash/fingerprint seen before? | What happened |
+|------|----------------|------|-------------------------------|---------------|
+| 1 | 0..2 | "ban" | No | Store "ban" fingerprint |
+| 2 | 1..3 | "ana" | No | Store "ana" fingerprint |
+| 3 | 2..4 | "nan" | No | Store "nan" fingerprint |
+| 4 | 3..5 | "ana" | Yes | Same as step 2, verify text: match! Duplicate length 3 exists |
 
-### Reusable rolling hash template
+Binary search will then try length 4. No duplicate of length 4 exists, so answer stays `"ana"`.
+
+### Pseudo-code
 
 ```text
-base, mod = 911382323, 2^61-1 (or big prime)
-powB[L] = base^L mod mod
-hash of first window
-for each slide: hash = (hash*base - out*powB[L] + in) mod mod
+function longestDuplicate(s):
+    answer = ""
+    low = 1, high = length(s)-1
+
+    while low <= high:
+        mid = (low + high) / 2
+        pos = findDuplicateOfLength(s, mid)
+
+        if pos found:
+            answer = s[pos ... pos+mid-1]
+            low = mid + 1        # try longer
+        else:
+            high = mid - 1       # try shorter
+
+    return answer
+
+function findDuplicateOfLength(s, L):
+    make hash of first L letters
+    store hash -> [starting positions]
+
+    for each next window:
+        update hash by removing left letter and adding right letter
+        if hash seen before:
+            compare actual strings to be safe
+            if same, return current start
+        store hash
+    return not found
 ```
 
-Dry run `banana`, length 3:
-windows hashes for "ban","ana","nan","ana" -> "ana" seen again, duplicate exists.
+### Why this is easy to remember
+
+- **Binary search the answer length:** "Can we do length L?" gives yes/no.
+- **Rolling hash = sliding fingerprint:** update window in one step.
+- **Same fingerprint is not enough:** verify real text to avoid collision mistakes.
+- **Found means go longer, not found means go shorter.**
 
 ## 5. C++ Code
 
@@ -133,18 +173,18 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---------|-------|--------|
-| Time | O(n log n) average | Binary search over length; each check rolls hash over string. Verification is rare with good hash. |
-| Space | O(n) | Hash table of seen windows for current length and power array. |
+| Measure | Value | Plain-language reason |
+|---------|-------|-----------------------|
+| Time | O(n log n) average | Binary search tries about `log n` lengths, and each length check slides over the string once. |
+| Space | O(n) | We store hash table entries for current windows and powers of base. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- No duplicate: return empty string.
-- Overlapping duplicates like `"aaaa"` -> `"aaa"`.
-- Hash collision: verify actual strings when hashes match.
-- Modulo with negative numbers: in C++, prefer unsigned arithmetic or fix negatives carefully.
-- Off-by-one in window rolling indices.
+- **No repeat at all:** `"abcd"` should return `""`.
+- **Overlapping repeats:** `"aaaa"` gives `"aaa"`, not `"aa"`.
+- **Hash collision:** same fingerprint can rarely come from different text; always verify actual string on match.
+- **Window update bug:** be careful with removing old left character and adding new right character.
+- **Off-by-one:** check window bounds `i + L <= n`.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -160,14 +200,14 @@ int main() {
 
 ## 9. Quick Revision Notes
 
-- Monotonic property: if length L duplicates, L-1 also duplicates.
-- Rolling hash update: remove left, multiply base, add right.
-- Always consider hash collision; verify on match.
-- Binary search + fixed-length check is a strong pattern.
+- Binary search works because "possible at length L" is monotonic.
+- Rolling hash gives quick window comparison.
+- On hash match, verify actual characters.
+- If duplicate found, try longer; else try shorter.
 
 ## 10. Interview Tips
 
-- Start with binary search monotonicity; it is the key insight.
-- Explain rolling hash formula on a small window.
-- Mention collision handling (double hash or verify).
-- Time budget: 5 min approach, 8 min code, 2 min complexity.
+- Start by saying brute force is too slow for long strings.
+- Explain the monotonic property clearly before binary search.
+- Draw one sliding window and show hash update.
+- Mention collision handling; it shows careful thinking.

@@ -1,17 +1,20 @@
 # 11. Shortest Subarray with Sum at Least K
 
-**Difficulty:** Hard | **Pattern:** Prefix Sum + Monotonic Deque | **One-line idea:** Keep prefix sums in increasing order in a deque and shrink from the front whenever the sum reaches K.
+**Difficulty:** Hard | **Pattern:** Prefix Sum + Monotonic Deque | **One-line idea:** Keep running sums in a helpful order so we can quickly find the shortest window with sum at least K.
 
 ## 1. Problem (simple words)
 
-You are given an array `nums` of integers and an integer `k`.
-Find the length of the **shortest non-empty subarray** whose sum is **at least** `k`.
-If no such subarray exists, return `-1`.
+We have a list of numbers. Some numbers can be negative. We want the shortest continuous group of numbers whose total is at least `k`.
 
-Input: `nums = [..]`, `k = integer`.
-Output: one integer, the minimum length.
+**Real-life example:** Imagine daily money changes in your wallet. Some days you gain money, some days you lose money. You want the smallest number of days in a row where your total gain is at least `k`.
 
-Constraints: `1 <= n <= 10^5`, and `nums[i]` can be **negative**, which is what makes this problem hard.
+**What we need to return:** The length of that shortest group. If no group is big enough, return `-1`.
+
+**Input/constraints in plain words:**
+- `nums` is the list of numbers.
+- `k` is the target sum.
+- The list can have up to `100000` numbers.
+- Numbers can be negative, zero, or positive.
 
 ## 2. Sample Input / Output
 
@@ -38,52 +41,72 @@ Explanation: The whole array sums to 3. No shorter subarray reaches 3.
 
 ## 3. Brute Force Idea
 
-Try every start `i` and extend end `j`, keeping a running sum.
-Whenever the sum is `>= k`, update the best length.
-There are `O(n^2)` subarrays, so time is `O(n^2)` and space is `O(1)`.
-This is too slow when `n` is `10^5`.
+Try every possible start and end of a group. Add the numbers and check if the sum is at least `k`. This works, but it checks too many groups. For `100000` numbers, it becomes too slow.
 
 ## 4. Optimal Approach (step by step)
 
-Name: **Prefix Sum + Monotonic Deque** (also called a monotonic queue).
+### The simple idea
 
-Build prefix sums `P` where `P[0] = 0` and `P[i]` is the sum of the first `i` elements.
-Then `sum(i..j) = P[j+1] - P[i]`. We want the smallest `j+1 - i` with
-`P[j+1] - P[i] >= k`, which means `P[i] <= P[j+1] - k`.
+We keep a running total from the start of the array. This running total is called a prefix sum (total of numbers from beginning up to now). If running total at right end minus running total at left side is at least `k`, then the middle group has sum at least `k`. We keep useful old running totals in a line (called a deque, a line where we can remove from front or back) so we can find a short answer quickly.
 
-Idea: keep a deque of indices whose prefix sums are **increasing**.
-For each new index `i`:
+### Real-life analogy
 
-- While the front index `f` satisfies `P[i] - P[f] >= k`, we found a valid window.
-  Update the answer with `i - f`, then pop `f` from the front.
-  We pop it because keeping a longer window from the same start can never be better.
-- Then, while the back has `P[back] >= P[i]`, pop the back.
-  A later index with a smaller prefix sum is always more useful.
+Think of checkpoints on a road showing how far you walked from the start. To know the distance between two checkpoints, subtract the earlier checkpoint from the later one. We keep only helpful checkpoints and throw away bad ones.
 
-Why it works: for a fixed right end, we want the **largest** valid left index to get
-the shortest window. The deque front always gives the best (largest index) candidate
-with the smallest prefix sum that can still be valid.
+### Step-by-step procedure
 
-Dry run on sample 3, `nums = [2, -1, 2]`, `k = 3`:
+1. **Make prefix sums.** Create array `P` where `P[0]=0` and `P[i]` is sum of first `i` numbers. This helps us get any group sum quickly: `sum(i..j) = P[j+1] - P[i]`.
+2. **Use a deque for candidates.** The deque stores indexes of prefix sums. We want prefix sums in increasing order, because a smaller earlier prefix sum gives a bigger group sum.
+3. **Check the front for an answer.** For current index `i`, if `P[i] - P[front] >= k`, we found a valid group. Update answer with length `i-front`. Remove front because using it later would make a longer group.
+4. **Remove bad back candidates.** If the last prefix sum in deque is bigger than or equal to current `P[i]`, remove it. Current index is better because it is later and has smaller or equal prefix sum.
+5. **Add current index.** Put `i` at the back of deque.
+6. **Return result.** After checking all indexes, return best length, or `-1` if none found.
 
-| Step | i | P[i] | Deque after work | Answer |
-|------|---|------|------------------|--------|
-| start | 0 | 0 | [0] | inf |
-| add | 1 | 2 | [0, 1] | inf |
-| add | 2 | 1 | [0, 2] (popped 1) | inf |
-| add | 3 | 3 | [0, 2, 3] then check front 0: 3-0>=3 -> len 3 | 3 |
+### Small example: see data change
 
-Final answer `3`.
+Example: `nums = [2, -1, 2], k = 3`
+Prefix sums `P = [0, 2, 1, 3]`
 
-Pseudo-code:
+| Step | i | P[i] | Deque before action | What happened | Answer |
+|------|---|------|---------------------|---------------|--------|
+| 1 | 0 | 0 | [] | Add 0 | inf |
+| 2 | 1 | 2 | [0] | 2-0 < 3, so no answer. Add 1 | inf |
+| 3 | 2 | 1 | [0,1] | P[1]=2 >= P[2]=1, remove 1. Add 2 | inf |
+| 4 | 3 | 3 | [0,2] | 3-0 >= 3, answer becomes 3, remove 0. Add 3 | 3 |
+
+Final answer is `3`.
+
+### Pseudo-code
+
+```text
+make prefix sum array P of length n+1
+P[0] = 0
+for each number, fill P
+
+create empty deque
+best = very large
+
+for i from 0 to n:
+    while deque not empty and P[i] - P[front] >= k:
+        best = min(best, i - front)
+        remove front
+
+    while deque not empty and P[back] >= P[i]:
+        remove back
+
+    add i to back
+
+if best is still very large: return -1
+else return best
 ```
-for i in range(n+1):
-    while deque and P[i] - P[deque[0]] >= k:
-        ans = min(ans, i - deque.popleft())
-    while deque and P[deque[-1]] >= P[i]:
-        deque.pop()
-    deque.append(i)
-```
+
+### Why this is easy to remember
+
+- Prefix sum lets you get group sum by subtraction.
+- Front of deque gives shortest valid answer.
+- Back of deque removes worse candidates.
+- Each index goes in and out of deque only once.
+- Negative numbers are why we need deque, not a normal sliding window.
 
 ## 5. C++ Code
 
@@ -125,45 +148,44 @@ int main() {
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(n) | O(n) | Prefix array plus deque; each index enters and leaves the deque once. |
+| Time | Space | Why |
+|------|-------|-----|
+| O(n) | O(n) | We check each prefix once, and each index enters and leaves the deque only once. The prefix array and deque take extra space. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- No valid subarray: return `-1`, not `0` or `n + 1`.
-- Negative numbers break normal sliding windows, so a plain two-pointer window is wrong.
-- Single element equal to `k` should return `1`.
-- When `k <= 0`, the empty prefix is not allowed; the shortest valid non-empty window still matters.
-- Off-by-one in prefix indexing: `sum(i..j)` uses `P[j+1] - P[i]`.
-- Do not pop from the front for a start that was already optimal; each index is used once.
-- Large sums can overflow 32-bit integers; use `long long` for prefix sums.
+- No valid group: return `-1`.
+- Negative numbers mean normal sliding window does not work.
+- Single number can be the answer.
+- Use `long long` for prefix sums because totals can become large.
+- Prefix index math is easy to mess up: group sum is `P[j+1] - P[i]`.
+- Do not keep old worse prefix sums at the back.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Minimum Size Subarray Sum (all positive)** - same goal but all numbers positive - use a simple sliding window with two pointers in `O(n)`.
-- **Subarray Sum Equals K (count)** - count subarrays with sum exactly `k` - use a hash map of prefix-sum frequencies.
-- **Count Subarrays with Sum >= K** - count instead of shortest - use a Fenwick tree or merge-sort on prefix sums.
-- **Longest Subarray with Sum <= K (non-negative)** - reverse the goal - grow the window while sum stays `<= K`.
-- **Shortest Subarray with Sum at Most K** - change the inequality - adapt the deque comparison direction carefully.
-- **Maximum Sum Subarray of Size K** - fixed length - sliding window of constant size.
-- **Subarray Sums Divisible by K** - condition changes - store prefix sums modulo `k` in a hash map.
-- **Reverse the problem:** all numbers positive - then the monotonic deque is unnecessary and a two-pointer window is enough.
-- **Constraint change:** if `k` is huge, the answer is often `-1`; early pruning helps but does not change worst case.
-- **Minimum Window Substring** - a sliding-window cousin with character counts instead of numeric sums.
+- **Minimum Size Subarray Sum (all positive)** - same goal but numbers are positive - simple sliding window works.
+- **Subarray Sum Equals K (count)** - count groups with exact sum - use hash map of prefix sums.
+- **Count Subarrays with Sum >= K** - count instead of shortest - needs advanced counting.
+- **Longest Subarray with Sum <= K (non-negative)** - opposite goal - sliding window for non-negative numbers.
+- **Shortest Subarray with Sum at Most K** - change comparison direction carefully.
+- **Maximum Sum Subarray of Size K** - fixed size window.
+- **Subarray Sums Divisible by K** - use prefix sum remainders in a hash map.
+- **Reverse the problem:** if all numbers are positive, deque is not needed.
+- **Constraint change:** very large `k` often means answer is `-1`.
+- **Minimum Window Substring** - similar window idea, but with character counts.
 
 ## 9. Quick Revision Notes
 
-- Prefix sum formula: `sum(i..j) = P[j+1] - P[i]`.
-- Want `P[left] <= P[right] - k`; use a deque of increasing prefix sums.
-- Pop front when the condition is met; pop back when it is not increasing.
-- Update answer with `right - left` before popping the front.
-- Return `-1` if no window was found.
-- Negatives mean no simple sliding window; the deque handles them.
+- Build prefix sums first.
+- Need `P[right] - P[left] >= k`.
+- Deque front checks for answer.
+- Deque back removes worse candidates.
+- Works even with negative numbers.
+- Return `-1` when nothing works.
 
 ## 10. Interview Tips
 
-- First say clearly why a normal sliding window fails because of negative numbers.
-- Explain the two deque operations separately: pop front for answer, pop back for monotonicity.
-- Show the prefix-sum formula on a small example so the interviewer sees the logic.
-- Aim for about 20 minutes: 5 to explain, 10 to code, 5 to test edge cases.
+- First explain why normal sliding window fails when negative numbers exist.
+- Draw prefix sums for the sample.
+- Explain front pop as "found answer" and back pop as "remove worse candidate".
+- Test with negative numbers and no-answer case.

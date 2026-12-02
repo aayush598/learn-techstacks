@@ -1,15 +1,20 @@
 # 83. Word Search II (Trie)
 
-**Difficulty:** Hard | **Pattern:** Trie + Backtracking DFS | **One-line idea:** Insert all words into a Trie, then DFS the board following Trie paths to find all present words.
+**Difficulty:** Hard | **Pattern:** Trie + Backtracking DFS | **One-line idea:** Put all words in a prefix tree, then walk the board and only follow paths that match a prefix.
 
 ## 1. Problem (simple words)
 
-You are given an `m x n` board of letters and a list of words.
-Find all words that can be formed by moving up, down, left, or right on the board.
-You cannot use the same cell twice in one word.
+We have a board of letters and a list of words. We need to find which words from the list can be drawn on the board by moving up, down, left, or right. We cannot use the same cell twice in the same word.
 
-Input: `board`, `words`. Output: list of found words.
-Constraints: board up to `12x12` (common), words list can be large.
+**Real-life example:** Imagine a word puzzle game where letters are on a grid. You move your finger to nearby letters to spell a word, but you cannot touch the same tile twice.
+
+**What we need to return:** A list of all words from the dictionary that are found on the board.
+
+**Input/constraints in plain words:**
+- `board` is an `m x n` grid of letters.
+- `words` is a list of dictionary words.
+- Move only in 4 directions.
+- Same cell cannot be reused in one word.
 
 ## 2. Sample Input / Output
 
@@ -33,34 +38,71 @@ Explanation: You cannot reuse the same cell, so "abcb" is not possible.
 
 ## 3. Brute Force Idea
 
-For each word, run DFS from every cell to see if word exists. One word search is O(m*n*4^L). For many words W, total O(W*m*n*4^L).
-
-Too slow when word list is large. Many words share prefixes, so we repeat work.
+For each word, start from every cell and try to walk the board to match that word. If there are many words, we repeat similar searches again and again. This wastes time, especially when words share the same starting letters like "cat", "car", "card".
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **Trie (prefix tree) + Backtracking DFS**.
+### The simple idea
+Build a Trie (a prefix tree, where words with same beginning share the same path). Then search the board once using DFS (depth-first search, meaning go deep along one path, then come back). The Trie tells us quickly whether the current path can become any word.
 
-Intuition:
-- Trie stores all words by prefixes. Common prefixes are shared.
-- DFS from board cells, but only follow a path if current prefix exists in Trie.
-- This prunes many useless searches early.
+### Real-life analogy
+Think of a dictionary organized by first letter, then second letter, and so on. If you are spelling "ca..." and there is no "ca" section in the dictionary, you stop immediately instead of trying all random words.
 
-Steps:
-1. Build Trie from `words`. Each node has children map and optional `word` when a word ends.
-2. For each cell, if its char is in Trie root children, start DFS.
-3. DFS: mark cell visited (e.g., set to `#`), move to Trie child, if node has `word` add to answer and clear it to avoid duplicates.
-4. Explore 4 directions if next char exists in Trie.
-5. Restore cell after DFS (backtrack).
+### Step-by-step procedure
+1. **Build a Trie from all words.** Each node represents a letter path. Mark the end of a word.
+2. **Start DFS from every board cell.** If the cell letter exists in Trie root children, we can begin.
+3. **Move to Trie child.** Current board letter matches current Trie node.
+4. **If node has a complete word, save it.** Clear it in Trie so we do not add same word twice.
+5. **Mark cell as visited.** Temporarily change it to `#` so we don't reuse it in this path.
+6. **Try 4 neighbors.** Go up/down/left/right only when next letter exists in Trie.
+7. **Backtrack.** Restore the cell letter before returning. This lets other paths use it.
 
-Dry run sample 1: starting at "o" leads to "oa...th" matching "oath"; starting at "e" can find "eat".
+### Small example: see data change
 
-Pseudo-code:
+Example board has "o","a","t","h" path and words include `"oath","eat"`.
+
+| Step | Board position | Current path | Trie says | What happened |
+|------|----------------|--------------|-----------|---------------|
+| 1 | (0,0) = 'o' | "o" | prefix exists | Continue search |
+| 2 | (0,1) = 'a' | "oa" | prefix exists | Continue search |
+| 3 | (1,1) = 't' | "oat" | prefix exists | Continue search |
+| 4 | (1,2) = 'h' | "oath" | complete word | Add "oath" to answer |
+| 5 | backtrack | "oat" | try other neighbors | Restore cells while returning |
+| 6 | (1,0)='e',(1,1)='a',(1,2)='t' | "eat" | complete word | Add "eat" to answer |
+
+### Pseudo-code
+
 ```text
-build trie
-for each cell: dfs(cell, trie_root)
-dfs: if node.word: add; mark visited; try 4 dirs; unmark
+build Trie from all words
+answer = empty list
+
+for each cell in board:
+    DFS(cell, Trie root)
+
+function DFS(cell, trieNode):
+    if cell outside board or visited: return
+    letter = board[cell]
+    if letter not in trieNode.children: return
+
+    nextNode = trieNode.children[letter]
+    if nextNode has word:
+        add word to answer
+        clear word in nextNode
+
+    mark cell visited
+    DFS(up, nextNode)
+    DFS(down, nextNode)
+    DFS(left, nextNode)
+    DFS(right, nextNode)
+    restore cell
 ```
+
+### Why this is easy to remember
+
+- **Trie = shared dictionary paths.** Same prefix is checked once.
+- **DFS = walk and come back.** Explore path, then undo.
+- **`#` means visited.** Simple way to avoid reusing a cell.
+- **Clear found word.** Prevents duplicates in answer.
 
 ## 5. C++ Code
 
@@ -171,18 +213,18 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---------|-------|--------|
-| Time | O(m*n*4^L) worst case, much less in practice | DFS from cells, pruned by Trie; `L` max word length. |
-| Space | O(total chars in words) | Trie storage plus recursion depth up to `L`. |
+| Measure | Value | Plain-language reason |
+|---------|-------|-----------------------|
+| Time | O(m*n*4^L) worst case, much better in practice | We may start from many cells, but Trie pruning cuts most wrong paths early. `L` is max word length. |
+| Space | O(total characters in words) | Trie stores words; DFS uses recursion depth up to word length. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Same word found twice: clear `node.word` after adding.
-- Reusing board cell in same path: must mark visited and backtrack.
-- Empty board or words: return empty list.
-- Not pruning Trie leaves: works, but slower.
-- Case sensitivity: problem usually lowercase letters; be consistent.
+- **Same word found twice:** clear the word in Trie after adding it.
+- **Reusing a cell:** always mark visited and restore after DFS.
+- **Empty board or empty word list:** return empty answer.
+- **Word not in board:** normal case, just skip.
+- **Case mismatch:** problem usually uses lowercase letters; be consistent.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -199,13 +241,13 @@ int main() {
 ## 9. Quick Revision Notes
 
 - Build Trie once for all words.
-- DFS only follows existing Trie children (pruning).
-- Mark board cell visited during path, restore on backtrack.
-- Set `node.word` empty after finding to avoid duplicates.
+- DFS only follows letters that exist in Trie.
+- Mark visited with `#`, then restore.
+- Clear found word to avoid duplicates.
 
 ## 10. Interview Tips
 
-- Explain why Trie is better than searching each word separately.
-- Mention backtracking visited mark is required.
-- Talk about pruning empty Trie nodes as optimization.
-- Time budget: 5 min design, 10 min code, 3 min edge cases.
+- Explain why searching each word separately is wasteful.
+- Say "Trie gives early stopping" - this is the key.
+- Mention backtracking restore step clearly.
+- Test with a case where same cell cannot be reused.

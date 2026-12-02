@@ -1,16 +1,18 @@
 # 47. Alien Dictionary
 
-**Difficulty:** Hard | **Pattern:** Graph + Topological Sort | **One-line idea:** Compare adjacent words to get letter ordering rules, then topologically sort the letters.
-
 ## 1. Problem (simple words)
 
-You are given a list of words `words` that is sorted according to an unknown alphabet.
-Find the order of letters in that alien alphabet.
+You are given words sorted by an unknown alien alphabet. You need to find the order of letters in that alien alphabet. If there are many valid orders, any one is fine. If it is impossible, return an empty string.
 
-Input: `words`, a list of strings (all lowercase letters).
-Output: a string with the letters in the correct order. If many orders are possible, return
-any one. If the input is invalid (no valid order exists), return `""`.
-Constraints: up to about 100 words, total characters up to 10^4, only lowercase letters.
+**Real-life example:** Imagine you see a dictionary from another planet. You don't know their alphabet order, but you see words in sorted order. By comparing words, you can guess which letter comes before which.
+
+**What we need to return:** A string with letters in a valid alien order, or `""` if impossible.
+
+**Input/constraints in plain words:**
+- `words`: a list of words sorted by alien rules.
+- Words contain lowercase letters.
+- If no valid order exists, return `""`.
+- If many orders exist, return any one.
 
 ## 2. Sample Input / Output
 
@@ -30,48 +32,71 @@ Explanation: z must come before x (from "z","x") but x before z (from "x","z") -
 
 ## 3. Brute Force Idea
 
-Try every permutation of letters and test if the given list is sorted. That is up to 26!
-orders, impossible. We only need the pairwise rules, not all permutations.
+Try every possible order of letters and check whether the word list is sorted in that order. There can be up to 26! orders, which is impossible. We should only use the useful comparisons between adjacent words.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **build a directed graph of "letter a comes before letter b", then topologically
-sort it.**
+### The simple idea
 
-Key observation: in a sorted list, for two adjacent words, the first position where they
-differ gives one rule: the letter in the earlier word comes before the letter in the later
-word. All later letters give no info.
+Compare adjacent words. The first different letter gives a rule: "this letter comes before that letter". Build a graph (a map of arrows) from these rules. Then do a topological sort (put items in an order that respects all "before" arrows). If there is a cycle (a loop), no valid order exists.
 
-Why it works: topological order is exactly an order where every "before" rule is respected.
-If there is a cycle, no such order exists.
+### Real-life analogy
 
-Dry run on sample 1:
-- `wrt` vs `wrf`: first diff index 2 => `t -> f`.
-- `wrf` vs `er`: first diff index 0 => `w -> e`.
-- `er` vs `ett`: first diff index 1 => `r -> t`.
-- `ett` vs `rftt`: first diff index 0 => `e -> r`.
-- Edges: w->e, e->r, r->t, t->f. Topo order: w, e, r, t, f => "wertf".
+Think of class prerequisites: you must take Math before Physics, Physics before Robotics. You draw arrows for "before" rules. Then you list subjects so every arrow goes forward. If rules make a loop, it is impossible.
 
-Invalid cases:
-1. A word is a prefix of an earlier word, e.g. `["abcd","abc"]`
-   means a longer word comes before its prefix, impossible -> return "".
-2. The rule graph has a cycle -> return "".
+### Step-by-step procedure
 
-Steps:
-1. Create an edge set and in-degree map for all letters seen.
-2. For each adjacent pair, find first differing char; if none and left is longer -> invalid.
-3. Add edge `left[j] -> right[j]`.
-4. Kahn's BFS: push letters with in-degree 0, pop, append, reduce neighbors.
-5. If the output length is less than the number of distinct letters, there was a cycle.
+1. **Create a node for every letter seen.** Every letter in any word must appear in the answer.
+2. **Compare adjacent words only.** `words[i]` and `words[i+1]` are enough because the list is sorted.
+3. **Find first different character.** If `a[j] != b[j]`, add rule `a[j] -> b[j]`.
+4. **Check prefix problem.** If all compared chars are same but first word is longer (like `"abc"` before `"ab"`), return `""`.
+5. **Run topological sort (Kahn's algorithm).** Start with letters that have no incoming arrow (in-degree 0). Remove them one by one and reduce neighbors' in-degree.
+6. **Check cycle.** If output length is smaller than number of unique letters, some letters are stuck in a cycle, so return `""`.
 
-Pseudo-code:
+### Small example: see data change
+
+Example 1: `["wrt","wrf","er","ett","rftt"]`
+
+| Step | Compare words | First difference | Rule added | In-degree idea |
+|------|---------------|------------------|------------|----------------|
+| 1 | `wrt` vs `wrf` | index 2: `t` vs `f` | `t -> f` | `f` needs `t` first |
+| 2 | `wrf` vs `er` | index 0: `w` vs `e` | `w -> e` | `e` needs `w` |
+| 3 | `er` vs `ett` | index 1: `r` vs `t` | `r -> t` | `t` needs `r` |
+| 4 | `ett` vs `rftt` | index 0: `e` vs `r` | `e -> r` | `r` needs `e` |
+
+Topological order: `w, e, r, t, f` -> `"wertf"`.
+
+### Pseudo-code
+
+```text
+create graph node for every letter in words
+
+for each adjacent pair (a, b):
+    find first index j where a[j] != b[j]
+    if no difference and len(a) > len(b): return ""
+    if difference found: add edge a[j] -> b[j]
+
+queue = all letters with in-degree 0
+order = ""
+
+while queue not empty:
+    c = pop queue
+    order += c
+    for neighbor of c:
+        in-degree[neighbor]--
+        if in-degree[neighbor] == 0: push neighbor
+
+if order length != number of letters: return ""
+return order
 ```
-for words[i], words[i+1]:
-   find first j with different char
-   if none: if len(left) > len(right): return ""
-   else: add edge left[j] -> right[j]
-Kahn -> order; if len(order) < letters: return ""
-```
+
+### Why this is easy to remember
+
+- **Only adjacent words matter.**
+- **Only first difference gives a rule.**
+- **Prefix conflict is invalid:** `"abc"` cannot come before `"ab"`.
+- **Topological sort respects all arrows.**
+- **Missing letters in result means cycle.**
 
 ## 5. C++ Code
 
@@ -153,18 +178,18 @@ wertf
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(total chars) | O(1) letters, O(edges) | Compare adjacent words once; at most 26 letters and O(26^2) edges. |
+| Time | Space | Why in simple words |
+|------|-------|---------------------|
+| O(total characters) | O(1) for letters, O(edges) | We compare adjacent words once. There are at most 26 letters, so graph size is small. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Prefix conflict: `["abc","ab"]` is invalid; return `""`.
-- Cycle in rules: return `""`.
-- Only one word: any order of its letters is fine (just output its distinct letters).
-- Duplicate edges must be avoided, or in-degrees become wrong.
-- Use a set for letters so you do not miss letters that appear only inside words.
-- Return any valid order; do not assume uniqueness.
+- **Prefix conflict:** `["abc","ab"]` is invalid, return `""`.
+- **Cycle:** rules contradict each other, return `""`.
+- **Single word:** return its unique letters in any valid order.
+- **Duplicate edge:** do not increase in-degree twice for same rule.
+- **Missing letters:** include every letter that appears in any word.
+- **Many valid answers:** returning any one is fine unless problem states otherwise.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -180,15 +205,15 @@ wertf
 
 ## 9. Quick Revision Notes
 
-- Adjacent words only: first different letter gives one edge.
-- Prefix rule: a longer word before a shorter prefix is invalid.
-- Kahn: start from in-degree 0, decrement neighbors.
-- Cycle check: `len(order) < number of distinct letters`.
-- Deduplicate edges before counting in-degree.
+- Compare adjacent words, first difference gives one edge.
+- Prefix conflict: longer before shorter prefix is invalid.
+- Kahn's algorithm: start with in-degree 0 nodes.
+- If result misses letters, there is a cycle.
+- Avoid duplicate edges.
 
 ## 10. Interview Tips
 
-- Say clearly that only adjacent pairs matter and only the first difference.
-- Mention both invalid conditions: prefix conflict and cycle.
-- Explain why topological sort models the "before" relation.
-- Time budget: about 25 minutes; validate input carefully.
+- Say "only adjacent words and first difference matter."
+- Mention both invalid cases: prefix conflict and cycle.
+- Explain topological sort in simple words: "order that respects all before rules."
+- Test with a normal case, cycle case, and prefix case.

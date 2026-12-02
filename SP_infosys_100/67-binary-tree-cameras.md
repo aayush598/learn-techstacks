@@ -1,78 +1,119 @@
 # 67. Binary Tree Cameras
 
-**Difficulty:** Hard | **Pattern:** Tree greedy (post-order DFS) | **One-line idea:** Place a camera at the parent of every uncovered leaf, working from the bottom up.
+**Difficulty:** Hard | **Pattern:** Tree Greedy + Postorder DFS | **One-line idea:** Place cameras from bottom to top, putting a camera where a child is not covered.
 
 ## 1. Problem (simple words)
 
-You have a binary tree. You may put a camera on any node. A camera watches three places: the node itself, its parent, and its two children. Find the **minimum** number of cameras so that every node is watched.
+You have a binary tree. You can put a camera on any node. One camera can watch:
 
-Input: `root`, the root of a binary tree.
-Output: an integer, the smallest number of cameras needed.
-Constraints: up to `10^5` nodes. A camera covers only distance 1.
+- the node itself,
+- its parent,
+- its left child,
+- its right child.
+
+You want every node to be watched. Find the smallest number of cameras needed.
+
+**Real-life example:** Think of placing CCTV cameras in a building shaped like a tree. A camera in one room can see that room, the room above, and rooms directly below. You want full coverage with fewest cameras.
+
+**What we need to return:** The minimum number of cameras.
+
+**Input/constraints in plain words:**
+- `root` is the tree root.
+- Tree can have up to 100,000 nodes.
+- Each camera covers distance 1 only.
 
 ## 2. Sample Input / Output
 
-Example 1
+### Example 1
 ```
 Input: root = [0,0,null,0,0]
 Output: 1
-Explanation: Put one camera on the left child of the root; it covers itself, the root, and both leaves.
 ```
+**Explanation:** Put one camera on the middle node. It covers itself, root above, and two children below.
 
-Example 2
+### Example 2
 ```
 Input: root = [0]
 Output: 1
-Explanation: A single node must have a camera on itself.
 ```
+**Explanation:** A single node needs one camera.
 
-Example 3
+### Example 3
 ```
 Input: root = [0,0,null,0,null,0,null,null,0]
 Output: 2
-Explanation: Cameras placed at selected internal nodes cover the whole chain.
 ```
+**Explanation:** Two cameras are enough to cover the whole chain.
 
 ## 3. Brute Force Idea
 
-Try every subset of nodes as camera locations and check if all nodes are covered. There are `2^n` subsets, so this is exponential and impossible for large trees.
+Try every possible set of camera positions and check if all nodes are covered. There are `2^n` possible sets, which is way too many for large trees.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **greedy post-order DFS with three states**.
+### The simple idea
 
-Intuition: covering a leaf from its parent is better than covering it from itself, because the parent may also cover other nodes. So process children first and push cameras upward.
+Go from bottom to top. A leaf (end node) should not get a camera if its parent can cover it. So when any child is not covered, put a camera on the current node. We use 3 states for each node: not covered, covered, or has camera.
 
-Node states after DFS:
-- `0` = not covered (needs camera).
-- `1` = covered, no camera.
-- `2` = has camera.
+### Real-life analogy
 
-Rules:
-1. If node is `None`, return `1` (treat missing child as covered).
-2. `left = dfs(left)`, `right = dfs(right)`.
-3. If `left == 0 or right == 0`: place camera here, `cameras += 1`, return `2`.
-4. If `left == 2 or right == 2`: this node is covered, return `1`.
-5. Otherwise return `0` (needs cover from parent).
+If a child room has no camera view, you place a camera in the parent's room. That camera covers the child room, the parent room, and may also help the grandparent room. This saves cameras.
 
-After DFS, if root returns `0`, add one camera.
+### Step-by-step procedure
 
-Dry run on Example 1 `[0,0,null,0,0]`:
-- Left leaf and right leaf return `0`.
-- Their parent sees `0`, places camera, returns `2`.
-- Root sees child `2`, returns `1`.
-- Root is covered, answer is `1`.
+1. **Use postorder DFS.** Check children first, then decide for current node.
+2. **Define 3 states.** Return `0` = not covered, `1` = covered but no camera, `2` = has camera.
+3. **Null child is covered.** If node is null, return `1`. This prevents placing cameras on missing children.
+4. **If any child is not covered, place camera.** If `left == 0` or `right == 0`, add 1 camera here and return `2`.
+5. **If any child has camera, current is covered.** Return `1`.
+6. **Otherwise current is not covered.** Return `0`, meaning parent should handle it.
+7. **Check root at end.** If DFS returns `0` for root, root still needs cover, so add one camera.
 
-Pseudo-code:
+### Small example: see data change
+
+Example 1: `[0,0,null,0,0]`
+
+| Step | Node | Left state | Right state | Decision | Cameras |
+|------|------|------------|-------------|----------|---------|
+| 1 | left leaf | 1 (null) | 1 (null) | not covered -> return 0 | 0 |
+| 2 | right leaf | 1 (null) | 1 (null) | not covered -> return 0 | 0 |
+| 3 | middle node | 0 | 0 | child not covered -> place camera, return 2 | 1 |
+| 4 | root | 2 | 1 (null) | child has camera -> covered, return 1 | 1 |
+
+Root is covered, so answer is `1`.
+
+### Pseudo-code
+
 ```text
-dfs(node):
-  if node is None: return 1
-  l, r = dfs(node.left), dfs(node.right)
-  if l==0 or r==0: cameras++; return 2
-  if l==2 or r==2: return 1
-  return 0
-res = dfs(root); if res == 0: res++
+cameras = 0
+
+function dfs(node):
+    if node is null: return 1  # covered
+
+    left = dfs(node.left)
+    right = dfs(node.right)
+
+    if left == 0 or right == 0:
+        cameras += 1
+        return 2  # place camera here
+
+    if left == 2 or right == 2:
+        return 1  # covered by child camera
+
+    return 0  # not covered, parent should place camera
+
+if dfs(root) == 0:
+    cameras += 1
+return cameras
 ```
+
+### Why this is easy to remember
+
+- **Bottom-up:** children decide parent needs.
+- **Three states only:** 0 not covered, 1 covered, 2 camera.
+- **Child needs help -> parent gets camera.**
+- **Null is covered:** avoids useless cameras.
+- **Root special case:** if root is still 0, add camera.
 
 ## 5. C++ Code
 
@@ -152,45 +193,41 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---|---:|---|
-| Time | $O(n)$ | Each node is visited once in post-order DFS. |
-| Space | $O(h)$ | Recursion stack, where $h$ is tree height ($O(n)$ worst case). |
+| Type | Value | Simple reason |
+|------|-------|---------------|
+| Time | O(n) | Each node is visited once. |
+| Space | O(h) | DFS call stack. h is tree height. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Single node: needs 1 camera.
-- Missing children should be treated as covered, not as needing camera.
-- Forgetting the root check: if root returns `0`, add one camera.
-- Using pre-order instead of post-order breaks the greedy choice.
-- Skewed tree (linked list shape) still works; recursion depth can be large.
-- Do not place camera on leaf when parent can cover it.
+- **Single node:** needs 1 camera.
+- **Null treated as not covered:** wrong; treat null as covered.
+- **Forgetting root check:** if root returns 0, add a camera.
+- **Placing camera on leaf:** usually wasteful; parent is better.
+- **Top-down greedy:** does not work well; use bottom-up.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **House Robber III** - cannot rob adjacent tree nodes - tree DP with take/skip states.
-- **Minimum Vertex Cover in a Tree** - cover every edge with fewest nodes - similar bottom-up greedy/DP.
-- **Distribute Coins in Binary Tree** - move coins along edges - post-order balance counting.
-- **Binary Tree Cameras II / generalized coverage** - change coverage distance - needs different DP states.
-- **Longest Univalue Path** - path length through nodes - post-order DFS with local/global answer.
-- **Reverse the problem: maximum nodes covered by k cameras** - fixed budget - becomes harder selection/DP.
-- **Dominating Set in general graph** - NP-hard - shows why tree structure matters here.
-- **Minimum Path to Cover All Nodes (path version)** - linear structure - simpler greedy.
-- **Delete Nodes and Return Forest** - post-order decisions at nodes - similar DFS pattern.
-- **Binary Tree Postorder Traversal** - base traversal used by this solution - process children before node.
+- **House Robber III** - tree DP with choose/skip states.
+- **Minimum Vertex Cover in a Tree** - cover edges with fewest nodes.
+- **Distribute Coins in Binary Tree** - postorder balance moves.
+- **Delete Nodes and Return Forest** - bottom-up decisions on nodes.
+- **Binary Tree Maximum Path Sum** - postorder DFS with state return.
+- **Longest Univalue Path** - postorder path calculation.
+- **Domination in General Graph** - much harder; tree makes greedy possible.
+- **Monitor/guard placement problems** - same "cover with minimum picks" idea.
 
 ## 9. Quick Revision Notes
 
-- Post-order DFS: children first, then decide for current node.
-- Three states: `0` needs cover, `1` covered, `2` has camera.
-- Child needs cover -> put camera here.
-- Child has camera -> current is covered.
-- If root still needs cover, add camera.
-- Time $O(n)$, space $O(h)$.
+- Postorder DFS: decide after seeing children.
+- States: 0 need cover, 1 covered, 2 camera.
+- Child not covered => place camera at current.
+- Child has camera => current covered.
+- Root not covered => add one camera.
 
 ## 10. Interview Tips
 
-- Start by explaining why cameras should go on parents of leaves, not leaves.
-- Clearly define the three states; most bugs come from unclear states.
-- Walk through the small chain example to show the post-order decision.
-- Mention recursion depth and that iterative DFS is possible if needed.
+- Explain why camera goes on parent of leaf, not leaf.
+- Define the 3 states clearly before coding.
+- Walk through a small example showing state returns.
+- Mention the final root check; many people forget it.

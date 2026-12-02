@@ -1,18 +1,15 @@
 # 91. Sudoku Solver
 
-**Difficulty:** Hard | **Pattern:** Backtracking + Constraint Sets | **One-line idea:** Fill empty cells one by one, trying only digits that do not clash with the row, column, or 3x3 box.
-
 ## 1. Problem (simple words)
 
-You get a partially filled 9x9 Sudoku board. Empty cells are written as `'.'`. Fill every empty cell with a digit from `'1'` to `'9'` so that:
+You have a 9x9 Sudoku board. Some cells already have numbers from 1 to 9. Empty cells are written as `'.'`. Your job is to fill every empty cell so the board follows Sudoku rules.
 
-- Each row contains 1 to 9 exactly once.
-- Each column contains 1 to 9 exactly once.
-- Each 3x3 box contains 1 to 9 exactly once.
-
-- Input: a 9x9 list of characters.
-- Output: the solved board. The standard problem modifies the board in place.
-- Constraint: the board size is fixed at 9x9, so an exponential backtracking search is acceptable with good pruning.
+- **Real-life example:** Think of arranging 9 different colored stickers in a 9x9 grid. In every row, every column, and every 3x3 box, you must not repeat any color.
+- **What we need to return:** The solved board (filled in place).
+- **Input/constraints in plain words:**
+  - The board is always 9 rows and 9 columns.
+  - Each cell is a digit `'1'` to `'9'`, or `'.'` for empty.
+  - The given puzzle is expected to have a solution.
 
 ## 2. Sample Input / Output
 
@@ -39,7 +36,7 @@ Output:
  "961537284",
  "287419635",
  "345286179"]
-Explanation: Every row, column, and box contains the digits 1 to 9 exactly once.
+Explanation: Every row, column, and 3x3 box contains digits 1 to 9 exactly once.
 ```
 
 Example 2
@@ -51,27 +48,71 @@ Explanation: That row, column, and box allow only 9.
 
 ## 3. Brute Force Idea
 
-Try every digit 1 to 9 in every empty cell and check the full board after each guess. There are up to 9^81 complete boards, which is impossible. Even checking after each guess wastes work because most choices break a row, column, or box immediately.
+Try every digit from 1 to 9 in every empty cell, then check the whole board. There are too many choices (up to 9 choices for many empty cells), so this is extremely slow. It wastes time because many choices break the rules immediately.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **backtracking with row, column, and box sets**.
+### The simple idea
 
-- First scan the board and store:
-  - `rows[r]`: digits already used in row `r`.
-  - `cols[c]`: digits already used in column `c`.
-  - `boxes[b]`: digits already used in box `b`, where `b = (r / 3) * 3 + (c / 3)`.
-  - A list `empties` of all `(row, col)` cells that contain `'.'`.
-- If the same digit appears twice in a row, column, or box, the input is invalid.
-- Define `backtrack(k)` to fill the `k`-th empty cell and onward.
-  - If `k == empties.size()`, the board is complete. Return `true`.
-  - Choose the empty cell with the fewest allowed digits (MRV heuristic). This makes dead ends appear faster.
-  - For each allowed digit, place it, add it to the three sets, and recurse.
-  - If recursion succeeds, keep the digit. Otherwise remove it and try the next digit.
-  - If no digit works, return `false` so the previous cell changes its choice.
-- Return the solved board.
+We fill empty cells one by one. Before placing a digit, we check if it is allowed in that row, column, and 3x3 box. If a choice leads to a dead end, we erase it and try another digit. This "try, and undo if wrong" method is called backtracking (trying choices and stepping back when stuck).
 
-Why it works: the sets guarantee that a placed digit never repeats in its row, column, or box. Backtracking explores choices in a depth-first way and undoes bad ones. Choosing the most constrained cell first greatly reduces the search.
+### Real-life analogy
+
+Imagine solving a paper Sudoku with pencil. You write a number in an empty box. If later you see it causes a conflict, you erase it and try a different number. You keep going until the whole puzzle is correct.
+
+### Step-by-step procedure
+
+1. **Make three checklists.** For each row, column, and 3x3 box, keep a checklist of which digits are already used. This lets us quickly check if a digit is allowed.
+2. **Find all empty cells.** Scan the board once and save the positions of cells with `'.'`.
+3. **Pick the next empty cell.** We can pick the empty cell that has the fewest allowed digits first. This finds mistakes early and saves time.
+4. **Try allowed digits.** For the chosen cell, try digits 1 to 9. Only try a digit if it is not in the same row, column, or box checklist.
+5. **Place and move forward.** Put the digit on the board, mark it in the three checklists, and solve the next empty cell.
+6. **Undo if stuck.** If no digit works, put `'.'` back and remove the digit from the three checklists. Then return to the previous cell and try another digit.
+7. **Done when no empty cells remain.** If we filled all empty cells, the board is solved.
+
+### Small example: see data change
+
+Small example for one empty cell at row 0, column 2. Row 0 already has 5,3,7. Column 2 already has 8. Its 3x3 box already has 5,3,6,9,8.
+
+| Step | Current cell | Digit tried | Row/Col/Box allows? | What happened |
+|------|--------------|-------------|---------------------|---------------|
+| 1 | (0,2) | 1 | Yes | Place '1', move to next empty cell |
+| 2 | later cell | - | No digit works | Dead end, come back to (0,2) |
+| 3 | (0,2) | 1 | - | Erase '1', remove from checklists |
+| 4 | (0,2) | 2 | Yes | Try '2' and continue |
+| ... | ... | ... | ... | Keep trying until whole board is valid |
+
+The real solver does this for every empty cell until all are filled correctly.
+
+### Pseudo-code
+
+```text
+make used-digit checklists for rows, columns, and boxes
+collect all empty cells
+
+function solve(empty_index):
+    if no empty cells left:
+        return true
+
+    pick the empty cell with fewest allowed digits
+    for digit from 1 to 9:
+        if digit is allowed in row, column, and box:
+            place digit on board
+            mark digit in checklists
+            if solve(next empty cell):
+                return true
+            erase digit from board
+            unmark digit from checklists
+
+    return false
+```
+
+### Why this is easy to remember
+
+- **Three checks:** row, column, box. A digit must pass all three.
+- **Pencil method:** place a digit, move forward, erase if wrong.
+- **Fewest choices first:** solve the hardest empty cell early.
+- **Always undo:** every wrong guess must be cleaned up.
 
 ## 5. C++ Code
 
@@ -175,44 +216,41 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---------|-------|--------|
-| Time | Exponential in empty cells | Worst case tries many digit combinations, but pruning makes real puzzles fast. |
-| Space | O(1) extra | The board is 81 cells; sets and recursion are bounded by constants for 9x9. |
+| Measure | Value | Simple reason |
+|---------|-------|---------------|
+| Time | Exponential in worst case | We may try many digit choices, but rule checks cut off bad paths early. |
+| Space | O(1) extra for 9x9 | The board is fixed size (81 cells), and checklists/recursion are also fixed size. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Invalid starting board: return `false` immediately if a digit repeats.
-- Already solved board: `empties` is empty, so return the board unchanged.
-- Do not forget the box index formula `(r / 3) * 3 + (c / 3)`.
-- A digit must be removed from all three sets when backtracking.
-- When using MRV, swap the chosen cell into position `k`; restore the swap if the branch fails.
-- A puzzle can have multiple solutions. This code returns the first one found.
-- If no solution exists, return `false` instead of leaving a half-filled board.
+- **Invalid starting board:** If a digit is already repeated in a row, column, or box, there is no valid solution.
+- **Forgetting to undo:** After a wrong guess, you must erase the digit from the board and all three checklists.
+- **Wrong box formula:** The 3x3 box number is `(row / 3) * 3 + (col / 3)`.
+- **Already solved board:** If there are no empty cells, return it as-is.
+- **Not checking all three rules:** A digit must be allowed in row, column, and box.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Valid Sudoku** - only check whether the given board is legal - use the same three sets, no recursion.
-- **Count Sudoku solutions** - return how many completions exist - do not stop at the first success; count every leaf.
-- **Bitmask Sudoku** - replace sets with 9-bit integers - check and update with shifts and masks for speed.
-- **4x4 Mini Sudoku** - smaller board and digits 1 to 4 - same code with size and box size parameters.
-- **N-Queens** - place one item per row with column and diagonal conflicts - same place, recurse, undo template.
-- **How many puzzles are solvable** - validate many boards - run the solver on each and count successes.
-- **Reverse the problem: generate a Sudoku puzzle** - start from a full board and remove cells while keeping a unique solution - solve repeatedly to test uniqueness.
-- **Kakuro / Killer Sudoku** - add sum constraints for groups of cells - keep group sums and prune when they cannot reach the target.
+- **Valid Sudoku** - only check whether the given board is legal - use the same three checklists, no backtracking.
+- **Count Sudoku solutions** - return how many completions exist - do not stop at the first success; count every solution.
+- **Bitmask Sudoku** - replace checklists with small integer bit flags - faster checks and updates.
+- **4x4 Mini Sudoku** - smaller board and digits 1 to 4 - same idea with different size.
+- **N-Queens** - place one queen per row with column and diagonal conflicts - same place, check, recurse, undo pattern.
+- **Generate a Sudoku puzzle** - start from a full board and remove cells while keeping a unique solution - solve repeatedly to test uniqueness.
+- **Kakuro / Killer Sudoku** - add sum rules for groups of cells - keep group sums and stop when sum cannot be reached.
 - **Word Search on a grid** - backtracking with visited cells - same choose, mark, unmark structure.
 
 ## 9. Quick Revision Notes
 
+- Check three things: row, column, 3x3 box.
 - Box index = `(row / 3) * 3 + col / 3`.
-- Three conflict sets: row, column, box.
-- Find all empty cells first; recursion index `k` walks them.
-- MRV: fill the cell with the fewest valid digits first.
-- Always undo the digit in the board and in all three sets.
+- Try a digit, recurse, and undo if it fails.
+- Picking the cell with fewest choices first helps a lot.
+- Backtracking means: try, go forward, step back on failure.
 
 ## 10. Interview Tips
 
-- Explain the three constraints and the box formula clearly.
-- Mention MRV as an optimisation, not a requirement, and note the worst case is still exponential.
-- Say that a 9x9 board is fixed size, so exponential search is acceptable here.
-- Test an already solved board and an invalid board before finishing.
+- Explain the three rules clearly before coding.
+- Say "backtracking" in simple words: try a choice and undo if it does not work.
+- Mention the fewest-choices-first trick as a speed improvement.
+- Test with an already solved board and a case with one empty cell.

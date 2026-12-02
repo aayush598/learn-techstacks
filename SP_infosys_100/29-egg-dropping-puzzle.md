@@ -1,18 +1,23 @@
 # 29. Egg Dropping Puzzle
 
-**Difficulty:** Hard | **Pattern:** DP with minimax | **One-line idea:** for each floor x, drop an egg; the worst case is max(egg breaks below, egg survives above), and we choose the x that minimizes this worst case.
+**Difficulty:** Hard | **Pattern:** DP with minimax (best choice in worst case) | **One-line idea:** Try dropping an egg from every floor, prepare for the worst outcome, and pick the floor that gives the smallest worst-case drops.
 
 ## 1. Problem (simple words)
 
-You have `eggs` identical eggs and a building with `floors` floors. There is some highest floor from which an egg can be dropped without breaking. Floors above it break eggs; floors at or below it do not.
+You have some eggs and a building with some floors. There is a critical floor: from this floor and below, egg does not break; above it, egg breaks.
 
-You need to find the minimum number of drops needed in the worst case to determine that critical floor.
+You want to find this critical floor in the minimum number of drops, but you must think about the **worst case** (bad luck).
 
-- Input: number of eggs and number of floors.
-- Output: minimum number of drops in the worst case.
-- Constraints: eggs up to about 100, floors up to about 10^4 in easy versions; the O(eggs * floors^2) DP is fine for floors up to a few hundred.
+**Real-life example:** Imagine testing how strong a phone screen is by dropping it from different heights. If it breaks, you lose that test phone. You want a smart plan that works even with bad luck.
 
-If an egg does not break, you can use it again. If it breaks, you lose it.
+**What we need to return:** The minimum number of drops needed in the worst case.
+
+**Input/constraints in plain words:**
+- `eggs` = number of eggs.
+- `floors` = number of floors.
+- If egg breaks, it is gone.
+- If egg does not break, you can reuse it.
+- We need a guaranteed answer, not average luck.
 
 ## 2. Sample Input / Output
 
@@ -21,7 +26,7 @@ Example 1:
 ```text
 Input: eggs = 1, floors = 2
 Output: 2
-Explanation: With one egg you must test floor 1, then floor 2. So 2 drops.
+Explanation: With one egg, test floor 1 then floor 2.
 ```
 
 Example 2:
@@ -29,8 +34,7 @@ Example 2:
 ```text
 Input: eggs = 2, floors = 6
 Output: 3
-Explanation: Drop from floor 3. If it breaks, use the second egg on floors 1-2.
-If it survives, test floors 5-6. Three drops are enough in the worst case.
+Explanation: A smart plan can guarantee answer in 3 drops.
 ```
 
 Example 3:
@@ -38,7 +42,7 @@ Example 3:
 ```text
 Input: eggs = 2, floors = 10
 Output: 4
-Explanation: The classic answer for 2 eggs and 10 floors is 4 drops.
+Explanation: Classic result is 4 drops.
 ```
 
 Example 4:
@@ -46,67 +50,70 @@ Example 4:
 ```text
 Input: eggs = 3, floors = 14
 Output: 4
-Explanation: With 3 eggs, 4 drops can cover up to 14 floors.
+Explanation: More eggs help reduce drops.
 ```
 
 ## 3. Brute Force Idea
 
-Try dropping from every floor recursively. For a drop at floor x, the worst case is 1 plus the worse of two subproblems: the egg breaks (eggs-1, x-1 floors) or the egg survives (eggs, floors-x floors). Without memoization the same states repeat and the time becomes exponential. With a DP table it is polynomial, but a naive table is O(eggs * floors^2).
+Try every possible dropping strategy. For each drop, egg can break or survive, creating many branches. This grows very fast and repeats same states. We need to remember results for `(eggs, floors)` states.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: DP with a minimax choice.
+### The simple idea
 
-Let `dp[e][f]` = minimum drops needed in the worst case with e eggs and f floors.
+Let `dp[e][f]` be the minimum drops needed with `e` eggs and `f` floors in worst case. If we drop from floor `x`:
 
-Base cases:
+- Egg breaks: check below, `dp[e-1][x-1]`.
+- Egg survives: check above, `dp[e][f-x]`.
+- Worst case is `max` of these two. We choose `x` with minimum worst case. DP means remembering small answers in a table.
 
-- `dp[e][0] = 0`: zero floors need zero drops.
-- `dp[0][f]` is not used; with zero eggs we cannot test. The code starts e from 1.
-- `dp[1][f] = f`: with one egg, you must test from the bottom one floor at a time.
-- `dp[e][1] = 1` for e >= 1: one floor needs one drop.
+### Real-life analogy
 
-Transition:
+You choose a test height. Bad luck may break the phone or not. A safe plan prepares for the worse outcome. So you pick the height where the worse outcome is still as small as possible.
 
-For each floor x from 1 to f, drop an egg at x.
+### Step-by-step procedure
 
-- If it breaks, the critical floor is below x: `dp[e-1][x-1]`.
-- If it survives, the critical floor is at or above x: `dp[e][f-x]`.
-- The worst case for this choice is `1 + max(breaks, survives)`.
-- Choose x that gives the minimum over all choices.
+1. **Make table.** `dp[e][f]` for eggs and floors.
+2. **Base cases.** `dp[e][0]=0`, `dp[1][f]=f`, `dp[e][1]=1` for `e>=1`.
+3. **For each state `(e,f)`, try every floor `x`.**
+4. **Calculate worst case for `x`.** `worst = 1 + max(dp[e-1][x-1], dp[e][f-x])`.
+5. **Take minimum over all `x`.** That is `dp[e][f]`.
+6. **Answer is `dp[eggs][floors]`.**
 
-```text
-dp[e][f] = 1 + min over x in [1, f] of
-           max(dp[e-1][x-1], dp[e][f-x])
-```
+### Small example: see data change
 
-Why it works: every strategy's first drop is at some floor x. Whatever happens, the remaining problem is one of the two subproblems, and an adversary picks the worse one. Taking the minimum over x gives the best guaranteed number of drops.
+Example 2: `eggs=2, floors=6`.
 
-Dry run for eggs = 2, floors = 6:
+| Drop floor x | If breaks: dp[1][x-1] | If survives: dp[2][6-x] | Worst case | What happened |
+|--------------|------------------------|--------------------------|------------|---------------|
+| 1 | 0 | 3 | 1 + max(0,3)=4 | Too risky above |
+| 2 | 1 | 3 | 1 + max(1,3)=4 | Still bad above |
+| 3 | 2 | 2 | 1 + max(2,2)=3 | Balanced, best |
+| 4 | 3 | 2 | 1 + max(3,2)=4 | Bad below |
+| 6 | 5 | 0 | 1 + max(5,0)=6 | Very bad below |
 
-| Drop floor x | Breaks: dp[1][x-1] | Survives: dp[2][6-x] | Worst |
-|--------------|-------------------|----------------------|-------|
-| 1 | 0 | dp[2][5] = 3 | 3 |
-| 2 | 1 | dp[2][4] = 3 | 3 |
-| 3 | 2 | dp[2][3] = 2 | 2 |
-| 4 | 3 | dp[2][2] = 2 | 3 |
-| 5 | 4 | dp[2][1] = 1 | 4 |
-| 6 | 5 | 0 | 5 |
+So answer is 3.
 
-Minimum worst is 2, so `dp[2][6] = 1 + 2 = 3`.
-
-Pseudo-code:
+### Pseudo-code
 
 ```text
-for f in 1..floors: dp[1][f] = f
+for f in 0..floors: dp[1][f] = f
 for e in 2..eggs:
   for f in 1..floors:
     dp[e][f] = infinity
     for x in 1..f:
       worst = 1 + max(dp[e-1][x-1], dp[e][f-x])
       dp[e][f] = min(dp[e][f], worst)
+
 return dp[eggs][floors]
 ```
+
+### Why this is easy to remember
+
+- **Break or survive:** only two outcomes.
+- **Worst case uses max.** Bad luck decides.
+- **Best plan uses min.** We choose the best floor.
+- **One egg means linear.** Must test from bottom up.
 
 ## 5. C++ Code
 
@@ -156,50 +163,43 @@ Output:
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(eggs * floors^2) | O(eggs * floors) | For each egg and floor, every drop floor x is tried. Space is the full table. |
+| Time | Space | Why in plain words |
+|------|-------|--------------------|
+| O(eggs * floors^2) | O(eggs * floors) | For every egg-floor state, we try dropping from every floor. |
 
-Two optimizations exist:
-
-- With binary search on x, the time becomes O(eggs * floors * log floors) because the worst-case function is monotonic in x.
-- With the reverse DP "given e eggs and d drops, how many floors can we cover", the time becomes O(eggs * drops), where drops is the answer.
+There are faster methods, but this table version is clear for learning.
 
 ## 7. Edge Cases & Common Mistakes
 
-- Zero floors: answer 0. Handle it before indexing.
-- Zero eggs: undefined for positive floors; return 0 or handle as invalid input.
-- One egg: answer equals the number of floors.
-- More eggs than floors: the answer is at most ceil(log2(floors + 1)), but the DP still works; it just wastes extra eggs.
-- The max is inside, the min is outside: `min over x of max(break, survive)`. Swapping them is a common bug.
-- Add the `+1` for the current drop exactly once.
-- The two subproblems are not symmetric: breaking uses one fewer egg and fewer floors; surviving uses the same eggs and the remaining floors.
-- Use `INT_MAX` for initialization, then replace it.
+- **Zero floors:** answer 0.
+- **One floor:** answer 1 (if you have at least one egg).
+- **One egg:** must go floor by floor, answer is `floors`.
+- **Max/min confusion:** inside is `max` (worst case), outside is `min` (best choice).
+- **Forget +1:** current drop counts as one move.
+- **Survive case uses same eggs:** `dp[e][f-x]`, not `e-1`.
 
-## 8. Pattern Family / Variations
+## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Egg dropping with a cost per drop** - each drop has a different cost - the DP adds the drop cost instead of 1 and minimizes total cost.
-- **Find the critical floor, not just the count** - reconstruct the drop floors from the DP choices.
-- **Reverse the problem: given d drops and e eggs, find the maximum floors testable** - `floors(e, d) = floors(e-1, d-1) + floors(e, d-1) + 1`, which is much faster.
-- **Two eggs only** - answer is the smallest d with d*(d+1)/2 >= floors - use the formula or binary search.
-- **Unlimited eggs** - answer is ceil(log2(floors + 1)) - binary search style.
-- **Guessing a number with higher/lower feedback and a cost per guess** - same minimax DP as egg dropping.
-- **Broken calculator style minimax** - choose an action, adversary picks the worst outcome - general minimax DP.
-- **Balls and bins with a limited number of tests** - related to group testing; use information-theoretic bounds plus DP.
-- **Egg dropping with probabilities** - minimize expected drops instead of worst case - replace max with an expectation weighted by break probability.
+- **Egg Drop with 2 eggs** - has a math shortcut, but DP also works.
+- **Super Egg Drop (optimized)** - reverse DP by drops count for faster result.
+- **Guess Number Higher or Lower II** - minimax DP: minimize worst cost.
+- **Burst Balloons / MCM** - also try split points, but different cost rule.
+- **Stone Game minimax problems** - choose move assuming opponent/bad case.
+- **Minimum path with worst-case risk** - similar min-of-max thinking.
+- **Binary search optimization for egg drop** - optimize the `x` choice.
+- **Resource-limited testing** - limited tests/items, find guaranteed plan.
 
 ## 9. Quick Revision Notes
 
-- `dp[e][f]` = min worst-case drops with e eggs and f floors.
-- Try every first drop x.
-- Worst case for x: `1 + max(dp[e-1][x-1], dp[e][f-x])`.
-- Take the minimum over x.
-- Base: one egg gives f drops; zero floors gives 0.
-- Reverse DP: `floors(e, d) = floors(e-1, d-1) + floors(e, d-1) + 1`.
+- `dp[e][f]` = min worst-case drops.
+- Try every floor `x`.
+- Break: `dp[e-1][x-1]`. Survive: `dp[e][f-x]`.
+- `dp[e][f] = min(1 + max(break, survive))`.
+- One egg => `f` drops.
 
 ## 10. Interview Tips
 
-- Explain the minimax idea: we choose x, the worst case chooses break or survive.
-- State the two subproblems clearly. Interviewers check that breaking reduces eggs but surviving does not.
-- Mention the binary search or reverse DP optimization after the O(eggs * floors^2) version.
-- Time budget: about 15 minutes. Test one egg and zero floors.
+- Clearly say "worst case", so `max` is needed.
+- Explain why survive keeps same egg count.
+- Mention faster reverse DP as follow-up.
+- Test 1 egg and 0 floors.

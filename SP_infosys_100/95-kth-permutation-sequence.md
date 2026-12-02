@@ -1,18 +1,15 @@
 # 95. Kth Permutation Sequence
 
-**Difficulty:** Hard | **Pattern:** Math / Factorial number system | **One-line idea:** Build the answer digit by digit by deciding which unused number goes at each position using factorial counts.
-
 ## 1. Problem (simple words)
-You are given two integers `n` and `k`.
-- The numbers `1, 2, ..., n` can be arranged in many different orders. Each order is a permutation.
-- If we list all permutations in sorted (lexicographic, dictionary) order, we get a sequence.
 
-Return the `k`-th permutation in that list as a string.
+You have numbers `1, 2, ..., n`. You can arrange them in different orders. If you list all possible orders in dictionary order (smallest-looking order first, like words in a dictionary), you need to return the `k`-th one.
 
-Constraints:
-- `1 <= n <= 9`
-- `1 <= k <= n!`
-- The answer is unique.
+- **Real-life example:** Imagine arranging 3 books labeled 1,2,3 on a shelf. All possible shelf orders sorted are: 123, 132, 213, 231, 312, 321. The 3rd order is 213.
+- **What we need to return:** The `k`-th permutation as a string.
+- **Input/constraints in plain words:**
+  - `n` is between 1 and 9.
+  - `k` is between 1 and `n!` (`n!` means n factorial: 1*2*...*n).
+  - The answer is always unique.
 
 ## 2. Sample Input / Output
 
@@ -38,57 +35,65 @@ Output: "123"
 Explanation: The first permutation in sorted order is always the numbers in increasing order.
 
 ## 3. Brute Force Idea
-Generate all permutations in sorted order, then return the `k`-th one.
-- We can use backtracking or a standard library permutation function.
-- There are `n!` permutations, and each has length `n`.
 
-Time: `O(n * n!)` in total. Space: `O(n)` extra if we stop at `k`, or more if we store all.
-This is too much work conceptually for larger factorial thinking, but for `n <= 9` it still passes. The optimal method avoids generating all permutations.
+Generate all permutations in sorted order and pick the `k`-th one. For small `n` (up to 9) this can pass, but it does extra work because it creates many permutations we do not need. We can jump directly to the answer using math.
 
 ## 4. Optimal Approach (step by step)
-**Pattern:** Factorial number system (also called factoradic / combinadic counting).
 
-### Intuition
-If we fix the first digit, the remaining `n-1` digits can form `(n-1)!` permutations.
-So the first digit tells us which block of size `(n-1)!` contains the answer.
+### The simple idea
 
-We repeat this for every position:
-- count how many complete blocks fit before `k`
-- pick that unused number
-- remove it from available numbers
-- reduce `k` to the position inside that block
+Think of permutations as blocks. If you fix the first number, the remaining `n-1` numbers can be arranged in `(n-1)!` ways. So each choice of first number creates a block of size `(n-1)!`. We find which block contains `k`, pick that number, then repeat for the next position.
 
-### Why it works
-Permutations are grouped by first digit in sorted order. Each group has the same size `(n-1)!`. Choosing the group is the same as dividing `k-1` by `(n-1)!`. Repeating gives the exact permutation without generating others.
+### Real-life analogy
 
-### Convert k to 0-based
-Use `k = k - 1` so indexing is easier: block index = `k / fact`, remainder = `k % fact`.
+Imagine a phone book split into equal sections. Instead of reading every name from page 1, you first find which section contains the name you want, then which page inside that section, and so on.
 
-### Dry run (n = 3, k = 3)
-Available numbers: `[1,2,3]`, `k = 2` (0-based), `fact = 2! = 2`.
+### Step-by-step procedure
 
-| Step | fact = (remaining-1)! | index = k / fact | pick | remaining nums | k = k % fact |
-|---|---:|---:|---:|---|---:|
-| 1 | 2 | 1 | 2 | [1,3] | 0 |
-| 2 | 1 | 0 | 1 | [3] | 0 |
-| 3 | 1 | 0 | 3 | [] | 0 |
+1. **Make a list of available numbers.** Start with `[1, 2, ..., n]`.
+2. **Convert k to 0-based.** Do `k = k - 1` because counting from 0 makes the math easier.
+3. **Know the block size.** For the first position, block size is `(n-1)!`. That means each fixed first number covers `(n-1)!` permutations.
+4. **Pick the index.** `index = k / blockSize` tells which available number to pick. Add that number to answer and remove it from available list.
+5. **Reduce k.** `k = k % blockSize` gives the position inside the chosen block.
+6. **Repeat.** Update block size for remaining positions and repeat until all numbers are used.
 
-Answer: `"213"`.
+### Small example: see data change
+
+Example: `n = 3, k = 3`
+
+| Step | Available numbers | Block size `(remaining-1)!` | k (0-based before step) | index = k / block | Picked number | k after `% block` |
+|------|-------------------|-----------------------------:|------------------------:|------------------:|--------------:|------------------:|
+| 1 | [1,2,3] | 2 | 2 | 1 | 2 | 0 |
+| 2 | [1,3] | 1 | 0 | 0 | 1 | 0 |
+| 3 | [3] | 1 | 0 | 0 | 3 | 0 |
+
+Result: `"213"`.
 
 ### Pseudo-code
+
 ```text
-nums = [1..n]
+numbers = [1, 2, ..., n]
 k = k - 1
 fact = (n-1)!
-ans = []
-for i from n-1 down to 0:
-    idx = k / fact
-    ans.append(nums.remove(idx))
-    if i > 0:
+answer = ""
+
+for remaining from n-1 down to 0:
+    index = k / fact
+    answer += numbers[index]
+    remove numbers[index]
+    if remaining > 0:
         k = k % fact
-        fact = fact / i
-return join(ans)
+        fact = fact / remaining
+
+return answer
 ```
+
+### Why this is easy to remember
+
+- **Block thinking:** first choice splits permutations into equal blocks.
+- **Divide and mod:** divide to pick block, mod to move inside block.
+- **Remove used number:** each number can be used only once.
+- **0-based k:** avoids off-by-one mistakes.
 
 ## 5. C++ Code
 
@@ -133,41 +138,41 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---|---:|---|
-| Time | `O(n^2)` | For each of `n` positions we pick and erase from a vector; erase by index is `O(n)`. |
-| Space | `O(n)` | The numbers list and answer string store `n` items. |
+| Measure | Value | Simple reason |
+|---------|-------|---------------|
+| Time | O(n^2) | We pick n positions, and removing from a list/array can take O(n) each time. |
+| Space | O(n) | We store available numbers and the answer. |
 
 ## 7. Edge Cases & Common Mistakes
-- **Forgetting 0-based conversion:** use `k-1`; otherwise you pick one block too far.
-- **Wrong factorial update:** after choosing a position, use factorial of remaining count.
-- **Off-by-one in loop:** you must place exactly `n` digits.
-- **Using erase index carefully:** erasing the chosen element is required so it is not reused.
-- **n = 1:** answer should be `"1"`.
-- **k = 1:** should return the sorted sequence `123...n`.
-- **k = n!:** should return the reverse sequence `n...321`.
+
+- **Forgetting `k-1`:** Not converting to 0-based gives the wrong block.
+- **Wrong factorial:** Use factorial of how many numbers are left after current position.
+- **Not removing picked number:** A number cannot be reused.
+- **k = 1:** Should return `123...n`.
+- **k = n!:** Should return `n...321`.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
-- **Next Permutation** - given one permutation, find the next lexicographic one - find pivot, swap with next greater from right, reverse suffix.
-- **Previous Permutation** - reverse direction of next permutation - find pivot, swap with next smaller from right, reverse suffix.
-- **Permutation Rank (reverse problem)** - given a permutation, find its `k` - for each position count how many unused smaller numbers appear, add `count * (remaining-1)!`.
-- **Permutations of array with duplicates** - generate unique permutations - sort and skip used duplicates in backtracking.
-- **Kth Permutation of a string with duplicates** - like this problem but characters may repeat - divide by factorial of duplicate counts in each block.
-- **Factorial Number System conversion** - represent a number in factoradic - same block-count idea, useful for permutation indexing.
-- **Kth Smallest in Lexicographic Order of numbers 1..n** - different object, similar lex order counting - walk a prefix tree by counting how many numbers start with prefix.
-- **Gray Code / kth bit pattern** - kth sequence in another ordering - use bit formula instead of factorial blocks.
-- **Derangement count / kth derangement** - permutations where no element stays in place - counting changes, often DP/combinatorics.
-- **Josephus / kth removal** - repeated kth elimination - order statistic tree or math recurrence, another "kth in sequence" pattern.
+
+- **Next Permutation** - given one permutation, find the next lexicographic one - find pivot, swap, reverse suffix.
+- **Previous Permutation** - reverse direction of next permutation - similar pivot and reverse logic.
+- **Permutation Rank (reverse problem)** - given a permutation, find its `k` - count smaller unused numbers and add factorial blocks.
+- **Permutations with duplicates** - generate unique permutations - sort and skip duplicates.
+- **Kth permutation of string with duplicates** - characters may repeat - divide by factorial of duplicate counts.
+- **Factorial Number System conversion** - represent a number in factoradic - same block-count idea.
+- **Kth Smallest in Lexicographic Order** - different object, similar counting - walk by counting how many items start with a prefix.
+- **Kth bit pattern / Gray Code** - another ordering - use bit formula instead of factorial blocks.
 
 ## 9. Quick Revision Notes
-- Convert `k` to 0-based first: `k -= 1`.
-- Block size at first step is `(n-1)!`.
-- `index = k / fact`, pick `nums[index]`, then `k %= fact`.
-- Removing the picked number is important because permutations use each number once.
-- Reverse problem: permutation rank uses the same factorial blocks.
+
+- Convert `k` to 0-based: `k -= 1`.
+- Block size is `(remaining-1)!`.
+- `index = k / fact`, pick it, then `k %= fact`.
+- Remove picked number from available list.
+- This is "jump directly" instead of generating all permutations.
 
 ## 10. Interview Tips
-- Start by saying brute force is `n!`; then explain factorial blocks to avoid generating all permutations.
-- Do the `n=3,k=3` dry run on paper; it makes the index math clear.
-- Mention the 0-based conversion; interviewers often check off-by-one handling.
-- Time budget: 5 minutes for idea and dry run, 10 minutes for clean code.
+
+- Start by saying brute force generates all `n!` permutations.
+- Draw the `n=3, k=3` table; it makes the math obvious.
+- Mention 0-based indexing clearly.
+- Say the time is O(n^2) because of erase; can be improved with advanced data structures, but O(n^2) is fine for n<=9.

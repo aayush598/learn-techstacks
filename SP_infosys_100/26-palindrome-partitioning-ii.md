@@ -1,18 +1,20 @@
 # 26. Palindrome Partitioning II
 
-**Difficulty:** Hard | **Pattern:** Palindrome DP + 1D Cut DP | **One-line idea:** first mark which substrings are palindromes, then dp[i] is the fewest cuts for the first i characters.
+**Difficulty:** Hard | **Pattern:** Palindrome DP + 1D Cut DP | **One-line idea:** First mark which parts are palindromes, then find the fewest cuts to split the whole string into palindromes.
 
 ## 1. Problem (simple words)
 
-Given a string `s`, split it into pieces so that every piece is a palindrome. Find the minimum number of cuts needed.
+You are given a string. You want to cut it into pieces so that every piece is a palindrome (reads same forward and backward). We want the **minimum number of cuts**.
 
-A cut is placed between two characters. If the whole string is already a palindrome, zero cuts are needed.
+**Real-life example:** Imagine cutting a ribbon with letters on it into pieces so each piece looks the same from both sides. You want to use as few cuts as possible.
 
-- Input: one string s.
-- Output: the minimum number of cuts.
-- Constraints: length up to about 2000. Only lowercase English letters.
+**What we need to return:** The minimum number of cuts.
 
-Example of cuts: "aab" can be cut as "aa" | "b", which needs 1 cut.
+**Input/constraints in plain words:**
+- One string `s`.
+- Length can be up to about 2000.
+- Letters are lowercase English letters.
+- If whole string is already a palindrome, answer is 0.
 
 ## 2. Sample Input / Output
 
@@ -21,7 +23,7 @@ Example 1:
 ```text
 Input: s = "aab"
 Output: 1
-Explanation: Cut once into "aa" and "b". Both are palindromes.
+Explanation: Cut as "aa" | "b". Both pieces are palindromes.
 ```
 
 Example 2:
@@ -29,7 +31,7 @@ Example 2:
 ```text
 Input: s = "a"
 Output: 0
-Explanation: A single character is already a palindrome, so no cut is needed.
+Explanation: Single character is already a palindrome.
 ```
 
 Example 3:
@@ -37,7 +39,7 @@ Example 3:
 ```text
 Input: s = "ab"
 Output: 1
-Explanation: Cut into "a" and "b".
+Explanation: Cut as "a" | "b".
 ```
 
 Example 4:
@@ -50,55 +52,65 @@ Explanation: The whole string is a palindrome.
 
 ## 3. Brute Force Idea
 
-Try every possible cut position using recursion. For each piece, check whether it is a palindrome. This explores up to 2^(n-1) ways of cutting and can take O(n * 2^n) time. The same suffixes are solved many times, so we need DP.
+Try every possible way to cut the string. For each cut, check if pieces are palindromes. There are too many ways to cut, so it becomes very slow. We also repeat the same checks many times.
 
 ## 4. Optimal Approach (step by step)
 
-This problem has two DP layers.
+### The simple idea
 
-Step 1: precompute palindromes.
+Use two DP tables (DP means remembering small answers in a table).
 
-Let `isPal[i][j]` be true if `s[i..j]` is a palindrome.
+1. `isPal[i][j]` tells if `s[i..j]` is a palindrome.
+2. `dp[i]` tells minimum cuts needed for first `i` characters.
 
-- Single characters are palindromes.
-- A range is a palindrome if `s[i] == s[j]` and the inside `s[i+1..j-1]` is a palindrome (or the range has length 1 or 2).
+### Real-life analogy
 
-Fill `i` from n-1 down to 0, and `j` from i up to n-1. Then `isPal[i+1][j-1]` is already known.
+First, you mark all ribbon pieces that are symmetric. Then you decide where to cut the whole ribbon so you use the fewest cuts, but every final piece must be marked symmetric.
 
-Step 2: minimum cuts.
+### Step-by-step procedure
 
-Let `dp[i]` = minimum cuts for the prefix `s[0:i]` (first i characters).
+1. **Build palindrome table.** `isPal[i][j]` is true if `s[i]==s[j]` and inside part is palindrome (or length is small).
+2. **Fill palindrome table carefully.** Move `i` from right to left, `j` from left to right, so inside answers are ready.
+3. **Create cut array.** `dp[i]` = minimum cuts for first `i` chars. `dp[0]=0`.
+4. **If whole prefix is palindrome:** `dp[i] = 0`.
+5. **Otherwise try last cut.** For every `j < i`, if `s[j..i-1]` is palindrome, then `dp[i] = min(dp[i], dp[j] + 1)`.
+6. **Answer is `dp[n]`.**
 
-- If `s[0:i]` itself is a palindrome, `dp[i] = 0`.
-- Otherwise try every last piece `s[j:i]`. If it is a palindrome, we pay one cut before it: `dp[j] + 1`.
-- Take the minimum over all valid j.
-- Also remember the fallback of cutting every character: at most `i - 1` cuts.
+### Small example: see data change
 
-Why it works: the last piece of any valid partition is some palindrome `s[j:i]`, and before it we need the best partition of `s[0:j]`. That is exactly the subproblem `dp[j]`.
+Example 1: `s = "aab"`.
 
-Dry run on s = "aab":
+| Step | Prefix | Last piece checked | Is palindrome? | dp value | What happened |
+|------|--------|--------------------|----------------|----------|---------------|
+| 1 | "a" | "a" | Yes | `dp[1]=0` | Whole prefix is palindrome |
+| 2 | "aa" | "aa" | Yes | `dp[2]=0` | Whole prefix is palindrome |
+| 3 | "aab" | "aab" | No | - | Need a cut |
+| 4 | "aab" | "b" after "aa" | Yes | `dp[3]=dp[2]+1=1` | One cut gives two palindromes |
 
-| prefix i | substring | is palindrome? | best dp[i] |
-|----------|-----------|----------------|------------|
-| 1 | "a" | yes | 0 |
-| 2 | "aa" | yes | 0 |
-| 3 | "aab" | no | last piece "b" is pal, dp[2] + 1 = 1 |
-
-Answer `dp[3] = 1`.
-
-Pseudo-code:
+### Pseudo-code
 
 ```text
-compute isPal[i][j]
+build isPal[i][j] table
+
 dp[0] = 0
-for i in 1..n:
-  if isPal[0][i-1]: dp[i] = 0
+for i from 1 to n:
+  if isPal[0][i-1]:
+    dp[i] = 0
   else:
     dp[i] = i - 1
-    for j in 1..i-1:
+    for j from 1 to i-1:
       if isPal[j][i-1]:
         dp[i] = min(dp[i], dp[j] + 1)
+
+return dp[n]
 ```
+
+### Why this is easy to remember
+
+- **Two jobs:** first know palindromes, second count cuts.
+- **Whole prefix palindrome = 0 cuts.**
+- **Last piece rule:** if last piece is palindrome, add 1 cut before it.
+- **Reuse answers:** `dp[j]` already has best cuts for left part.
 
 ## 5. C++ Code
 
@@ -159,47 +171,41 @@ Output:
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(n^2) | O(n^2) | Palindrome table takes O(n^2); the cut DP scans j for each i, also O(n^2). The cut array itself is O(n). |
-
-With the expand-around-center trick, the palindrome information can be generated in O(n^2) time and O(n^2) or O(n) space, and the cut DP can be merged into one pass for better constants.
+| Time | Space | Why in plain words |
+|------|-------|--------------------|
+| O(n^2) | O(n^2) | We fill an n by n palindrome table, and also check possible last cuts for each prefix. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Empty string: no cuts, return 0. Handle before building a table.
-- Single character: return 0.
-- The whole string may already be a palindrome. Check `isPal[0][i-1]` first.
-- Off-by-one in `dp` indexing: `dp[i]` means the first i chars, not the char at index i.
-- The inner check `isPal[i+1][j-1]` is only safe when `j - i <= 2`, because then the inside is empty or a single char.
-- Do not count a cut after the last piece. The formula `dp[j] + 1` already counts only separators.
-- A greedy split can fail; for example long palindromes on the right may be better than short ones on the left.
-- If the problem asks for the actual pieces, store the chosen cut position and reconstruct.
+- **Single char or empty:** answer is 0.
+- **Whole string already palindrome:** answer is 0.
+- **Off-by-one in `dp[i]`:** `dp[i]` means first `i` characters.
+- **Palindrome check order:** fill `i` from right to left so `i+1` is ready.
+- **Do not count cut after last piece.** Only cuts between pieces count.
+- **Greedy split fails:** picking small left pieces early may not be best.
 
-## 8. Pattern Family / Variations
+## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Palindrome Partitioning (list all partitions)** - output every valid partition, not the minimum - use backtracking with the same `isPal` table for pruning.
-- **Palindrome Partitioning III** - at most k pieces, change one character at cost 1, minimize cost - 2D DP over prefix length and number of pieces.
-- **Palindrome Partitioning IV** - decide if the string can be split into exactly three palindromes - precompute palindromes and try the two cut points.
-- **Longest Palindromic Subsequence** - find the longest palindrome inside, not a partition - interval DP with equal-end plus 2.
-- **Minimum insertions to make a palindrome** - answer is `n - LPS`, different from the cut count.
-- **Split string into maximum palindromes** - maximize the number of pieces - use DP with max instead of min and add 1 per piece.
-- **Reverse the problem: given the minimum cuts, find a string** - construct any string whose answer equals k - build k+1 palindrome blocks.
-- **Partition into palindromes with a cost per piece** - each piece has a cost depending on its content - change `+1` to `+cost(j, i)`.
-- **Count the number of minimum-cut partitions** - keep both the minimum cuts and the number of ways to reach it in the DP.
+- **Palindrome Partitioning (all partitions)** - list every valid split, usually with backtracking.
+- **Palindrome Partitioning III** - split into k parts with minimum changes.
+- **Palindrome Partitioning IV** - check if string can be split into exactly 3 palindromes.
+- **Longest Palindromic Subsequence** - find longest palindrome inside, not split.
+- **Minimum insertions to make palindrome** - insert chars, answer is `n - LPS`.
+- **Word Break** - similar "can split prefix?" DP idea, but pieces come from dictionary.
+- **Split into maximum palindromes** - use max instead of min.
+- **Sentence/array partition with cost** - same cut DP, change cost.
 
 ## 9. Quick Revision Notes
 
-- Two steps: palindrome table first, then cut DP.
-- `isPal[i][j]` = `s[i]==s[j] and (short range or isPal[i+1][j-1])`.
-- `dp[i]` = min cuts for the first i characters.
-- If prefix is a palindrome, `dp[i] = 0`; else `min(dp[j] + 1)` over palindromic last pieces.
-- Answer at `dp[n]`.
-- Cuts equal pieces minus one. Do not add a trailing cut.
+- Build `isPal[i][j]` first.
+- `dp[i]` = min cuts for first `i` chars.
+- If prefix palindrome: 0.
+- Else: `dp[i] = min(dp[j] + 1)` for palindromic last piece.
+- Answer is `dp[n]`.
 
 ## 10. Interview Tips
 
-- Explain the two-layer structure before coding. Many candidates try to do everything in one table and get stuck.
-- Show why the last-piece decomposition is valid.
-- Mention the fallback of `i-1` cuts so the DP always has a value.
-- Time budget: about 15 minutes. Test one char, already-palindrome, and all-distinct strings.
+- Explain the two tables before coding.
+- Say clearly what `dp[i]` means.
+- Mention the `i-1` worst case as safe fallback.
+- Test "a", "racecar", and "abcde".

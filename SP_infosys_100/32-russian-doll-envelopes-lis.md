@@ -1,24 +1,25 @@
 # 32. Russian Doll Envelopes / LIS in O(n log n)
 
-**Difficulty:** Hard | **Pattern:** Sorting + LIS (patience sorting) | **One-line idea:** sort by width ascending and height descending, then find the strict LIS of heights with binary search.
+**Difficulty:** Hard | **Pattern:** Sorting + LIS (patience sorting) | **One-line idea:** Sort envelopes so width is handled, then find the longest increasing height chain using binary search.
 
 ## 1. Problem (simple words)
 
 ### Main problem: Russian Doll Envelopes
 
-You have `n` envelopes. Each envelope is a pair `[width, height]`. One envelope can fit inside another only if both its width and height are strictly smaller.
+You have envelopes. Each envelope has a width and a height. One envelope can go inside another only when **both** width and height are strictly smaller. Find how many envelopes you can put inside one another in one chain.
 
-Find the maximum number of envelopes you can nest inside each other.
+**Real-life example:** Think of real paper envelopes. A 5x4 envelope cannot go into a 6x4 envelope because heights are equal. It can go into a 6x7 envelope because both are bigger.
 
-- Input: array of pairs, envelopes.
-- Output: maximum nesting count.
-- Constraints: n up to about 10^5. Width and height up to about 10^5.
+**What we need to return:** The maximum number of envelopes in one nesting chain.
 
-A chain must have both dimensions strictly increasing at each step.
+**Input/constraints in plain words:**
+- Input is a list of `[width, height]` pairs.
+- Both dimensions must be strictly smaller to fit inside.
+- There can be many envelopes (up to around 100000), so a slow `n*n` solution may be too slow.
 
 ### Second problem: Longest Increasing Subsequence in O(n log n)
 
-Given an array, find the length of the longest strictly increasing subsequence, in O(n log n). A complete solution is in Section 8.
+Given a list of numbers, find the length of the longest strictly increasing subsequence (numbers going up, not necessarily next to each other) in `O(n log n)` time. A simple code is in Section 8.
 
 ## 2. Sample Input / Output
 
@@ -27,8 +28,8 @@ Example 1 (envelopes):
 ```text
 Input: envelopes = [[5, 4], [6, 4], [6, 7], [2, 3]]
 Output: 3
-Explanation: [2,3] -> [5,4] -> [6,7]. The envelope [6,4] cannot be used after [5,4]
-because the height must also increase.
+Explanation: [2,3] -> [5,4] -> [6,7].
+[6,4] cannot come after [5,4] because height is not bigger.
 ```
 
 Example 2 (envelopes, duplicates):
@@ -36,7 +37,7 @@ Example 2 (envelopes, duplicates):
 ```text
 Input: envelopes = [[1, 1], [1, 1], [1, 1]]
 Output: 1
-Explanation: Equal sizes cannot nest, so only one envelope is used.
+Explanation: Same size cannot nest.
 ```
 
 Example 3 (envelopes):
@@ -52,66 +53,75 @@ Example 4 (LIS):
 ```text
 Input: nums = [10, 9, 2, 5, 3, 7, 101, 18]
 Output: 4
-Explanation: One LIS is [2, 3, 7, 101] or [2, 3, 7, 18].
+Explanation: One LIS is [2, 3, 7, 101].
 ```
 
 ## 3. Brute Force Idea
 
-For envelopes, sort by width and use a DP like LIS: for each envelope i, look at every earlier envelope j that fits and take `dp[i] = max(dp[i], dp[j] + 1)`. This is O(n^2), which is too slow for n = 10^5. The same O(n^2) DP is the brute force for LIS. We need an O(n log n) method.
-
-For LIS, the brute force recursion tries every next element, giving exponential time. The O(n^2) DP is the standard first improvement.
+After sorting by width, you can try every earlier envelope and see if it fits inside the current one. This checks many pairs and takes about `n*n` time. For 100000 envelopes, that is too much work.
 
 ## 4. Optimal Approach (step by step)
 
-### Step 1: handle the width rule
+### The simple idea
 
-Sort envelopes by width ascending. For equal widths, sort height **descending**.
+First sort envelopes so width is already in order. For the same width, put bigger height first. This special rule stops same-width envelopes from being used together. After that, look only at heights and find the longest strictly increasing chain. We do it fast using a `tails` list and binary search (binary search means quickly finding a position in a sorted list by checking the middle).
 
-Why descending for equal widths? If two envelopes have the same width, they can never be in the same chain. By putting the larger height first, the LIS scan sees the smaller height after it, so it can replace the larger one but cannot extend it. This prevents a same-width pair from being counted as increasing.
+### Real-life analogy
 
-Example: widths equal to 6 with heights 7 and 4 become `[6,7]` then `[6,4]`, giving heights 7, 4. A strictly increasing subsequence cannot use both.
+Imagine lining up envelopes by width on a table. If two envelopes have the same width, you put the taller one earlier so you do not accidentally stack same-width envelopes. Now you only care about making heights go up.
 
-### Step 2: reduce to LIS on heights
+### Step-by-step procedure
 
-After sorting, ignore the widths and take the height sequence. A valid nesting chain is exactly a strictly increasing subsequence of heights.
+1. **Sort envelopes.** Sort by width going up. If widths are equal, sort height going down.
+   - Why: width becomes easy. Same width with height down prevents invalid same-width nesting.
+2. **Take the height list.** Make a list of heights in this sorted order.
+   - Why: after sorting, nesting means heights strictly increase.
+3. **Build the `tails` array.** `tails[k]` stores the smallest possible ending height of an increasing chain of length `k+1`.
+   - Why: a smaller ending height leaves more room for future envelopes.
+4. **For each height `h`, find its place in `tails`.** Find the first position where value is `>= h`.
+   - If not found, append `h` (the chain becomes longer).
+   - If found, replace that value with `h` (keep same length but end smaller).
+5. **Return `tails.size()`.** That is the longest chain length.
 
-### Step 3: LIS with patience sorting
+### Small example: see data change
 
-Maintain an array `tails`, where `tails[k]` is the smallest possible tail value of an increasing subsequence of length `k+1`.
+Example 1 envelopes after sorting: `[[2,3],[5,4],[6,7],[6,4]]` (same width 6 has height 7 before 4).
+Heights list: `[3, 4, 7, 4]`.
 
-For each height h:
+| Step | Current height | Action in `tails` | `tails` after step | What happened |
+|------|----------------|-------------------|--------------------|---------------|
+| 1 | 3 | append | `[3]` | Start a chain of length 1. |
+| 2 | 4 | append | `[3, 4]` | 4 is bigger than 3, chain becomes length 2. |
+| 3 | 7 | append | `[3, 4, 7]` | 7 extends chain to length 3. |
+| 4 | 4 | replace 7 with 4 | `[3, 4, 4]` | Same length 3, but ending is smaller and better for future. |
 
-- Find the first position `pos` where `tails[pos] >= h` using `lower_bound`.
-- If no such position, append h. This means we found a longer subsequence.
-- Otherwise replace `tails[pos]` with h. This keeps the tail as small as possible for that length, which helps future extensions.
+Answer is `3`.
 
-`lower_bound` makes the LIS **strict**. If the problem allowed equal values, use `upper_bound` instead.
-
-The length of `tails` is the LIS length. Note that `tails` is not necessarily a valid subsequence itself, but its length is correct.
-
-Dry run on heights [3, 4, 7, 4] from Example 1:
-
-| Height | Action | tails |
-|--------|--------|-------|
-| 3 | append | [3] |
-| 4 | append | [3, 4] |
-| 7 | append | [3, 4, 7] |
-| 4 | replace 7 | [3, 4, 4] |
-
-Length 3. Correct.
-
-Pseudo-code:
+### Pseudo-code
 
 ```text
-sort envelopes by (width asc, height desc)
-heights = [height for each envelope]
-tails = []
-for h in heights:
-  pos = lower_bound(tails, h)
-  if pos == end: tails.push_back(h)
-  else: *pos = h
-return tails.size()
+sort envelopes by:
+    if width different: smaller width first
+    else: bigger height first
+
+tails = empty list
+for each envelope (w, h) in sorted list:
+    pos = first index in tails where tails[pos] >= h
+    if pos not found:
+        tails.append(h)
+    else:
+        tails[pos] = h
+
+return size of tails
 ```
+
+### Why this is easy to remember
+
+- **Width up, same-width height down.** This is the key trick.
+- **After sort, only heights matter.**
+- **`tails` keeps best small endings.**
+- **`>= h` keeps it strictly increasing.**
+- **`tails` length is the answer.**
 
 ## 5. C++ Code
 
@@ -163,22 +173,21 @@ Output:
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(n log n) | O(n) | Sorting takes O(n log n); each LIS step does one binary search and one update. `tails` has at most n entries. |
+| Time | Space | Reason in plain words |
+|------|-------|------------------------|
+| O(n log n) | O(n) | Sorting takes `n log n`. For each height, binary search in `tails` takes `log n`. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Empty input: return 0.
-- Duplicate envelopes: equal width and height cannot nest. The descending-height sort prevents same-width nesting.
-- Strictness: use `lower_bound` for strictly increasing. Using `upper_bound` would allow equal heights.
-- Do not sort height ascending for equal widths. That would let same-width envelopes chain and give a wrong, too-large answer.
-- The `tails` array is not the actual chain. Do not return it or print it as the answer.
-- If the problem wants the actual sequence, store parent pointers during the DP and reconstruct.
+- Empty list: return `0`.
+- Same width envelopes cannot nest; height-descending sort prevents this mistake.
+- Use `lower_bound` (first `>= h`) for strict increase. `upper_bound` would allow equal values.
+- `tails` is not the actual chain; only its length is correct.
+- Do not sort same-width heights ascending; that gives a wrong bigger answer.
 
-## 8. Pattern Family / Variations
+## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Longest Increasing Subsequence (O(n log n))** - the helper used above, standalone - maintain `tails` and use `lower_bound`. Complete code:
+- **Longest Increasing Subsequence (O(n log n))** - the same `tails` method on one array. Complete code:
 
 ```cpp
 #include <bits/stdc++.h>
@@ -200,28 +209,27 @@ int main() {
 }
 ```
 
-- **Longest Non-Decreasing Subsequence** - equal values are allowed - use `upper_bound` instead of `lower_bound`.
-- **Longest Decreasing Subsequence** - reverse the array and run LIS, or negate the values.
-- **Maximum Length of Pair Chain** - pairs can chain if `b < c` - sort by the second value and use greedy or LIS.
-- **Box Stacking** - boxes can be rotated and must be strictly smaller in all dimensions - generate all rotations, sort, then LIS on two dimensions.
-- **Reverse the problem: minimum deletions to make the array increasing** - answer is `n - LIS` - keep the LIS and delete the rest.
-- **Minimum number of increasing subsequences to cover the array** - equals the length of the longest non-increasing subsequence - use a dual LIS argument.
-- **LIS with a limit on adjacent difference** - add a constraint - use a segment tree or a different DP state.
-- **3D nesting (Russian doll in three dimensions)** - add another dimension - use CDQ divide and conquer or a 2D data structure.
-- **Count the number of LIS** - track counts alongside lengths, or use a Fenwick tree keyed by value.
+- **Longest Non-Decreasing Subsequence** - equal allowed - use `upper_bound`.
+- **Longest Decreasing Subsequence** - reverse values or negate numbers.
+- **Maximum Length of Pair Chain** - sort by second value and greedily/LIS style pick.
+- **Box Stacking** - rotate boxes, sort, then run LIS-like DP.
+- **Minimum deletions to make array increasing** - answer is `n - LIS`.
+- **Minimum increasing subsequences to cover array** - related to longest non-increasing subsequence.
+- **LIS with adjacent difference limit** - needs a different data structure (like segment tree).
+- **3D nesting** - needs advanced 2D ordering/data structure.
+- **Count number of LIS** - track counts with lengths.
 
 ## 9. Quick Revision Notes
 
-- Sort envelopes by width ascending, height descending.
-- Take heights and find strict LIS.
-- `tails[k]` = smallest tail of an increasing subsequence of length k+1.
-- `lower_bound` for strict LIS; `upper_bound` for non-decreasing.
+- Sort by width up, same width height down.
+- Extract heights and run LIS on heights.
+- `tails[k]` = smallest ending value for length `k+1`.
+- Strict increase uses `lower_bound`.
 - Answer is `tails.size()`.
-- Time O(n log n), space O(n).
 
 ## 10. Interview Tips
 
-- Explain the equal-width trick clearly. It is the part most candidates miss.
-- Say that `tails` length is the answer, but `tails` itself is not the sequence.
-- Compare with the O(n^2) LIS DP, then show the binary search improvement.
-- Time budget: about 15 minutes. Test duplicates, empty input, and all-equal envelopes.
+- Say the same-width height-descending rule out loud; it is the main trap.
+- Explain that `tails` is a helper, not the real subsequence.
+- Mention brute force `O(n^2)` first, then give `O(n log n)` improvement.
+- Test duplicates and all-equal envelopes.

@@ -1,19 +1,25 @@
 # 38. Cherry Pickup
 
-**Difficulty:** Hard | **Pattern:** DP with two walkers on a grid | **One-line idea:** Going there and back equals two people walking from top-left to bottom-right at the same time.
+**Difficulty:** Hard | **Pattern:** DP with two walkers on a grid | **One-line idea:** Going there and back is like two people walking from top-left to bottom-right at the same time.
 
 ## 1. Problem (simple words)
 
-You get an `n x n` grid. Each cell is:
+You have an `n x n` grid. Each cell is:
 - `0` empty,
 - `1` has one cherry,
-- `-1` is a thorn (cannot enter).
+- `-1` is a thorn (blocked, cannot enter).
 
-Start at `(0,0)`, walk to `(n-1,n-1)` moving only right or down. Then walk back to
-`(0,0)` moving only left or up. Pick cherries on the way; a picked cell becomes empty.
-Find the maximum cherries you can collect. If the path is impossible, return 0.
+You start at top-left, go to bottom-right by moving only right or down. Then you return to top-left by moving only left or up. When you pick a cherry, that cell becomes empty. Find the maximum cherries you can collect. If no path exists, return 0.
 
-Input: `n x n` grid. Output: max cherries. Constraints: `n <= 50`.
+**Real-life example:** Imagine two collectors walking through a garden from the same start to the same end. They can collect fruit, but if both step on the same fruit spot, it can be counted only once.
+
+**What we need to return:** Maximum cherries collected.
+
+**Input/constraints in plain words:**
+- Grid is `n x n`.
+- `-1` means blocked.
+- Moves forward: right/down. Backward trip is same as another right/down trip.
+- `n <= 50`, so `O(n^3)` DP is acceptable.
 
 ## 2. Sample Input / Output
 
@@ -40,43 +46,71 @@ Explanation: Start cell has one cherry.
 
 ## 3. Brute Force Idea
 
-Try all forward paths and, for each, all backward paths, then take the maximum.
-The number of paths is exponential, about `O(4^n)`. Too slow even for `n = 20`.
+Try all paths going forward and all paths coming back. Count cherries, making sure not to count same cell twice. There are too many paths, so this is far too slow.
 
 ## 4. Optimal Approach (step by step)
 
-Key trick: a forward trip plus a backward trip is the same as **two people** walking
-from `(0,0)` to `(n-1,n-1)` at the same time. A cherry is counted once, even if both
-people stand on it.
+### The simple idea
 
-Both people take the same number of steps, so `r1 + c1 = r2 + c2`. That means we do
-not need all four coordinates.
+A forward trip and a backward trip can be seen as two people walking from start to end at the same time. Both take the same number of steps. Because of that, we can describe the state with `(r1, c1, r2)` and compute `c2 = r1 + c1 - r2`.
 
-State: `dp(r1, c1, r2)` where `c2 = r1 + c1 - r2`.
-It returns the best cherries from these two positions to the end.
+### Real-life analogy
 
-| State part | Meaning |
-|------------|---------|
-| `r1, c1` | position of person 1 |
-| `r2` | row of person 2 (column computed) |
-| value | best future cherries |
+Instead of one person going there and returning, imagine two friends walking together from start to finish. They try to cover as many cherries as possible, but they cannot pick the same cherry twice.
 
-Transitions: each person moves right or down, so four combinations. If both are on the
-same cell, add its cherry only once. If either is on a thorn, this state is invalid.
+### Step-by-step procedure
 
-Dry run on sample 1: two walkers start together, split to cover different cherries,
-and meet at the end. Because shared cells are counted once, the result is 5.
+1. **Use two walkers.** Both start at `(0,0)` and move right or down.
+   - Why: this avoids handling backward moves separately.
+2. **Use step relation.** `r1+c1 == r2+c2`, so `c2 = r1+c1-r2`.
+   - Why: reduces state from 4 values to 3.
+3. **Define DP state.** `dp(r1,c1,r2)` = max cherries from these positions to end.
+4. **Handle invalid states.** If out of grid or on thorn, return very negative value.
+5. **Collect cherries.** Add `grid[r1][c1]`; if second walker is on different cell, add `grid[r2][c2]`.
+   - Why: same cell should be counted once.
+6. **Try 4 move combinations.** (down,down), (down,right), (right,down), (right,right). Take best.
+7. **Memoize and return.** Save results so same state is not recomputed. Final answer is `max(0, dp(0,0,0))`.
 
-Pseudo-code:
-```
+### Small example: see data change
+
+Example 1 grid:
+`[[0,1,-1],[1,0,-1],[1,1,1]]`
+
+| Step | Walker 1 (r1,c1) | Walker 2 (r2,c2) | Cherry gain this step | Why |
+|------|-------------------|-------------------|-----------------------|-----|
+| 1 | (0,0) | (0,0) | 0 | Same cell, grid has 0. |
+| 2 | (1,0) | (0,1) | 2 | Different cells: 1 + 1. |
+| 3 | (2,0) | (0,1) move blocked? better (2,0),(1,1?) one valid best gives (2,0),(1,1) impossible by moves; optimal path gives total 5 | - | DP checks all 4 move pairs and keeps best valid. |
+| Best result | reaches (2,2),(2,2) | (2,2),(2,2) | total 5 | All reachable cherries collected once. |
+
+The DP explores all valid move pairs; the best total is 5.
+
+### Pseudo-code
+
+```text
 dp(r1,c1,r2):
-    c2 = r1 + c1 - r2
-    if out of grid or thorn: return -inf
-    if both at end: return grid[end]
+    c2 = r1+c1-r2
+    if out of grid or thorn: return -INF
+    if at end: return grid[end]
+    if memo has state: return it
+
     gain = grid[r1][c1]
-    if positions differ: gain += grid[r2][c2]
-    return gain + max(4 next moves)
+    if (r1,c1) != (r2,c2): gain += grid[r2][c2]
+
+    bestNext = max of 4 move combinations
+    memo[state] = gain + bestNext
+    return memo[state]
+
+return max(0, dp(0,0,0))
 ```
+
+### Why this is easy to remember
+
+- **Round trip = two forward walkers.**
+- **Same steps => `c2` is computed.**
+- **Same cell counted once.**
+- **Thorn means invalid state.**
+- **Memoize (remember) states.**
 
 ## 5. C++ Code
 
@@ -129,18 +163,18 @@ Output:
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(n^3) | O(n^3) | States `(r1, c1, r2)`; each state checks 4 moves. |
+| Time | Space | Reason in plain words |
+|------|-------|------------------------|
+| O(n^3) | O(n^3) | States are `(r1,c1,r2)`. Each state tries 4 move pairs. Memo table stores states. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Start or end cell is a thorn: return 0.
-- `n = 1`: answer is the single cell value (`0` or `1`).
-- Both walkers on the same cell: count the cherry only once.
-- Check `c2 = r1 + c1 - r2` is inside the grid; it can go out of range.
-- Use a large negative sentinel for invalid states, not 0.
-- `max(0, ...)` converts an impossible path into 0.
+- Start or end is blocked: return `0`.
+- If both walkers land on same cell, count cherry once.
+- `c2` can go outside grid; check it.
+- Use a very negative value for invalid paths, not 0.
+- Return `max(0, dp(0,0,0))` so impossible paths become 0.
+- Forgetting memoization will make it too slow.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -148,24 +182,24 @@ Output:
 - **Minimum Path Sum** - one walker, add cell costs - simple 2D DP.
 - **Unique Paths II** - count paths with obstacles - 2D counting DP.
 - **Maximum Path Sum in a Grid** - one walker, maximize sum - 2D DP.
-- **Collect Cherries with k trips** - harder - min-cost max-flow or repeated two-walker DP.
+- **Collect Cherries with k trips** - harder - min-cost max-flow or repeated DP.
 - **Dungeon Game** - work backwards for minimum health - suffix DP.
 - **Reverse problem: minimize cherries collected** - same DP with `min` instead of `max`.
 - **Triangle** - one walker on a triangle - bottom-up 1D DP.
-- **Different start and end cells** - adjust base and transitions; idea is same.
+- **Different start and end cells** - adjust base and transitions.
 - **Two walkers with different cell values** - add each cell's own value when they differ.
 
 ## 9. Quick Revision Notes
 
 - Back-and-forth = two simultaneous forward walkers.
-- Same step count means `c2 = r1 + c1 - r2`; only 3 coordinates.
-- Count a shared cell once.
-- Thorns make the state invalid (`-inf`).
+- `c2 = r1 + c1 - r2`.
+- Count shared cell once.
+- Blocked cell = invalid (`-INF`).
 - Answer is `max(0, dp(0,0,0))`.
 
 ## 10. Interview Tips
 
-- Explain the two-walker transformation first; it is the main insight.
-- Show why the step count lets you drop one column variable.
-- Mention that revisiting is allowed but cherries are collected once.
-- Time budget: 5 minutes for the trick, 10 minutes for memoized code, 3 minutes for edges.
+- Explain the two-walker trick first; it is the key insight.
+- Show why `c2` can be computed from step count.
+- Mention memoization to avoid repeated work.
+- Test blocked path and single-cell grid.

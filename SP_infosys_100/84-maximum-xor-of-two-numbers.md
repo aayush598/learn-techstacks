@@ -1,14 +1,20 @@
 # 84. Maximum XOR of Two Numbers (Trie)
 
-**Difficulty:** Medium | **Pattern:** Bit Trie (Binary Trie) | **One-line idea:** Insert binary forms in a Trie and for each number greedily pick opposite bit to maximize XOR.
+**Difficulty:** Medium | **Pattern:** Bit Trie (Binary Trie) | **One-line idea:** Store numbers as bits and, for each number, try to pick the opposite bit at every high position.
 
 ## 1. Problem (simple words)
 
-You are given an array of non-negative integers `nums`. Pick two numbers `a` and `b` and compute `a XOR b`.
-Return the maximum XOR value you can get.
+We are given a list of numbers. We can pick any two numbers and compute XOR (a bit operation: same bits give 0, different bits give 1). We want the biggest possible XOR result.
 
-Input: integer array, `n` up to `10^5`, values up to `2^31-1`.
-Output: maximum XOR integer.
+**Real-life example:** Imagine two switches for each bit position: ON or OFF. XOR gives a point when switches are different. To get maximum points, you want differences at the most important positions first.
+
+**What we need to return:** The maximum XOR value from any pair in the array.
+
+**Input/constraints in plain words:**
+- Input is an array `nums` of non-negative integers.
+- Array can have up to `10^5` numbers.
+- Values can be up to `2^31 - 1`.
+- Checking all pairs is too slow.
 
 ## 2. Sample Input / Output
 
@@ -28,36 +34,68 @@ Explanation: 3 XOR 4 = 7.
 
 ## 3. Brute Force Idea
 
-Try every pair `(i, j)` and compute XOR. Keep maximum.
-
-Time O(n^2), space O(1). With `n=10^5`, O(n^2) is too slow.
+Try every pair of numbers and compute their XOR. Keep the biggest one. This is easy, but with `10^5` numbers there are too many pairs, so it will be too slow.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **Bit Trie (Trie over bits)**.
+### The simple idea
+In XOR, different bits give 1. High bits matter more than low bits (bit 31 is more valuable than bit 0). So for each number, we greedily try to find another number that has the opposite bit at high positions. A bit Trie (a tree where each level stores bit 0 or 1) helps us find this quickly.
 
-Intuition:
-- XOR is 1 when bits are different. To maximize XOR, we want different bits at highest positions.
-- For a number, check bits from most significant to least significant.
-- Store previous numbers in a Trie by bits. For each bit, try to go to opposite branch first.
+### Real-life analogy
+Think of comparing two ID badges bit by bit from most important digit to least important. At each step, you prefer the badge that differs from yours on that important digit.
 
-### Bit Trie structure
-Each node has two children: bit 0 and bit 1.
-Insert number: for bit from 31 down to 0, follow/create that bit.
-Query number: for each bit, if opposite bit exists, take it and add that bit value to answer; else take same bit.
+### Step-by-step procedure
+1. **Create a bit Trie.** Each node can have two children: `0` and `1`.
+2. **Insert numbers as 32-bit paths.** For each number, go from bit 31 down to bit 0 and create/follow that bit.
+3. **Query for best partner.** For a number, at each bit try to go to opposite child first (`1` if current is `0`).
+4. **If opposite exists, add that bit value to answer.** It means we got a 1 in XOR at this important position.
+5. **If opposite missing, follow same bit.** We cannot get difference here.
+6. **Do query then insert.** For each number, query against previous numbers, then insert current number.
 
-Dry run sample 2, numbers `[1,2,3,4]` (3-bit view):
-- 1=`001`,2=`010`,3=`011`,4=`100`.
-- Query 4=`100`: best opposite path gives 3=`011`, XOR=`111`=7.
+### Small example: see data change
 
-Pseudo-code:
+Example: `nums = [1,2,3,4]` (showing 3 bits for simplicity: 4=100, 3=011)
+
+| Step | Current number | Best opposite path found | XOR value | Max so far | What happened |
+|------|----------------|--------------------------|-----------|------------|---------------|
+| 1 | 1 (001) | - | - | 0 | Insert 1 |
+| 2 | 2 (010) | 1 (001) | 011 = 3 | 3 | Query then insert 2 |
+| 3 | 3 (011) | 2 or 1 gives small | 010 or 001 | 3 | No better pair |
+| 4 | 4 (100) | 3 (011) | 111 = 7 | 7 | Opposite bits at all 3 positions |
+
+Answer is `7`.
+
+### Pseudo-code
+
 ```text
-trie = empty
-ans = 0
-for num in nums:
-    ans = max(ans, query(trie,num))
-    insert(trie,num)
+create empty bit Trie
+maxXor = 0
+insert(nums[0])
+
+for each number from second onward:
+    maxXor = max(maxXor, queryBestXor(number))
+    insert(number)
+
+function queryBestXor(number):
+    node = root
+    value = 0
+    for bit from 31 down to 0:
+        b = bit of number
+        want = opposite of b
+        if node has want child:
+            value += 2^bit
+            node = node.want
+        else:
+            node = node.b
+    return value
 ```
+
+### Why this is easy to remember
+
+- **XOR likes difference.** Opposite bit is good.
+- **High bits first.** Big positions matter most.
+- **Trie stores bit paths.** Like a dictionary of binary forms.
+- **Query before insert.** Compare with numbers seen so far.
 
 ## 5. C++ Code
 
@@ -136,18 +174,18 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---------|-------|--------|
-| Time | O(n * B) | For each number, insert/query walks `B` bits (`B<=32`). |
-| Space | O(n * B) | Trie nodes for inserted bits in worst case. |
+| Measure | Value | Plain-language reason |
+|---------|-------|-----------------------|
+| Time | O(n * B) | For each number, we walk `B` bits (`B` is 32). This is much faster than checking all pairs. |
+| Space | O(n * B) | Trie can store bit paths for numbers. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Less than 2 numbers: answer is 0.
-- All numbers same: answer is 0.
-- Querying before inserting any number: handle first element.
-- Bit order must be high to low.
-- Not using fixed max bit for all numbers can give inconsistent paths.
+- **Less than 2 numbers:** answer is 0.
+- **All numbers same:** XOR of same numbers is 0.
+- **Querying empty Trie:** insert first number before querying others.
+- **Wrong bit order:** always go from high bit to low bit.
+- **Bit extraction bug:** use `(num >> b) & 1` carefully.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -163,14 +201,14 @@ int main() {
 
 ## 9. Quick Revision Notes
 
-- XOR wants opposite bits at high positions.
-- Bit Trie: insert bits 31..0, query tries opposite first.
-- Insert before or after query consistently; avoid empty query.
-- Works because highest bit decisions dominate.
+- XOR is best when bits are different.
+- Check bits from most important to least important.
+- Bit Trie gives fast opposite-bit lookup.
+- Insert and query in one pass.
 
 ## 10. Interview Tips
 
-- Explain greedy bit choice from most significant bit.
-- Mention O(n^2) brute force and why not enough.
-- Keep Trie simple with `zero/one` children.
-- Time budget: 3 min idea, 7 min code, 2 min complexity.
+- Start with brute force O(n^2) and why it fails.
+- Explain "high bit first" greedy choice.
+- Draw 3-bit Trie for small example.
+- Mention memory tradeoff: faster time, extra space.

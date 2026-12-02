@@ -1,17 +1,20 @@
 # 14. Longest Substring with At Most K Distinct Characters
 
-**Difficulty:** Medium | **Pattern:** Sliding Window + Hash Map | **One-line idea:** Grow the window to the right, and shrink from the left whenever it has more than K distinct characters.
+**Difficulty:** Medium | **Pattern:** Sliding Window + Hash Map | **One-line idea:** Grow the window to the right, and shrink from the left when it has too many different characters.
 
 ## 1. Problem (simple words)
 
-You are given a string `s` and an integer `k`.
-Find the length of the **longest substring** that contains **at most `k` distinct characters**.
+We have a string and a number `k`. We want the longest continuous part of the string that has at most `k` different characters.
 
-Input: string `s` and integer `k`.
-Output: one integer, the maximum length.
+**Real-life example:** You have a fruit basket that can hold at most `k` different fruit types. You walk along a row of fruits and want the longest row section you can take without having more than `k` types.
 
-Constraints: `1 <= len(s) <= 10^5`, `s` contains letters or ASCII characters,
-and `0 <= k <= 26` (or larger if the alphabet is bigger).
+**What we need to return:** The length of that longest valid substring (continuous part).
+
+**Input/constraints in plain words:**
+- `s` is the string.
+- `k` is the maximum number of different characters allowed.
+- String can be long (`10^5`).
+- `k` can be 0.
 
 ## 2. Sample Input / Output
 
@@ -45,56 +48,70 @@ Explanation: You cannot have any character, so the best is the empty substring.
 
 ## 3. Brute Force Idea
 
-For every start `i`, extend the end `j` while the number of distinct characters is `<= k`.
-Update the best length.
-There are `O(n^2)` substrings, so time is `O(n^2)` and space is `O(alphabet)`.
-This is too slow for `10^5` characters.
+Try every start and end of a substring. Count how many different characters it has. If it has at most `k`, update answer. This checks many substrings and is too slow for long strings.
 
 ## 4. Optimal Approach (step by step)
 
-Name: **Sliding Window with a frequency map**.
+### The simple idea
 
-Keep a window `[left, right]` and a map `count` of character frequencies inside it.
-For each `right`:
+Use a sliding window (a moving start and end). Move right end to include characters. If the window has more than `k` different characters, move left end forward until it becomes valid again. A hash map keeps count of each character in the window.
 
-- Add `s[right]` to the window (`count[ch] += 1`).
-- While the window has more than `k` distinct characters:
-  - Remove `s[left]` from the window (`count` decreases).
-  - If its count becomes `0`, delete it from the map.
-  - Move `left` one step right.
-- Now the window is valid, so update `best = max(best, right - left + 1)`.
+### Real-life analogy
 
-Why it works: the window always represents a valid substring. When it becomes invalid,
-we shrink only from the left until it is valid again. Since `left` never moves backward,
-each index enters and leaves the window once.
+Imagine a train window showing a part of scenery. You widen it to the right. If you see too many different types of things for your rule, you move the left side forward until the view is allowed again.
 
-Dry run on sample 1, `s = "eceba"`, `k = 2`:
+### Step-by-step procedure
 
-| right | char | Window | Distinct | Action | Best |
-|-------|------|--------|----------|--------|------|
-| 0 | e | e | 1 | valid | 1 |
-| 1 | c | ec | 2 | valid | 2 |
-| 2 | e | ece | 2 | valid | 3 |
-| 3 | b | eceb | 3 | shrink to ceb | 3 |
-| 4 | a | ceba | 3 | shrink to eba | 3 |
+1. **Handle `k==0`.** If `k` is 0, answer is 0.
+2. **Set window pointers.** `left = 0`, `best = 0`, and an empty count map.
+3. **Move right pointer.** For each character `s[right]`, increase its count in the map.
+4. **Shrink if invalid.** While map size (number of different chars) is more than `k`, remove `s[left]` from window by decreasing its count. If count becomes 0, remove it from map. Move `left` right.
+5. **Update answer.** Now window is valid. Length is `right-left+1`. Update `best`.
+6. **Continue until end.** Return `best`.
 
-Answer `3`.
+### Small example: see data change
 
-Pseudo-code:
-```
+Example 1: `s = "eceba", k = 2`
+
+| Step | right | char | Window | Different chars | Action | Best |
+|------|-------|------|--------|-----------------|--------|------|
+| 1 | 0 | e | "e" | 1 | valid | 1 |
+| 2 | 1 | c | "ec" | 2 | valid | 2 |
+| 3 | 2 | e | "ece" | 2 | valid | 3 |
+| 4 | 3 | b | "eceb" | 3 | remove left chars until "ceb" | 3 |
+| 5 | 4 | a | "ceba" | 3 | remove left chars until "eba" | 3 |
+
+Answer is `3`.
+
+### Pseudo-code
+
+```text
+if k == 0: return 0
+
 left = 0
-count = {}
 best = 0
-for right, ch in enumerate(s):
-    count[ch] = count.get(ch, 0) + 1
-    while len(count) > k:
-        lc = s[left]
-        count[lc] -= 1
-        if count[lc] == 0:
-            del count[lc]
-        left += 1
-    best = max(best, right - left + 1)
+count = empty map
+
+for right from 0 to end of string:
+    add s[right] to count map
+
+    while number of keys in count > k:
+        decrease count of s[left]
+        if it becomes 0, remove key
+        left = left + 1
+
+    best = max(best, right-left+1)
+
+return best
 ```
+
+### Why this is easy to remember
+
+- Right side expands the window.
+- Left side shrinks only when too many different characters.
+- Map size tells how many different characters are inside.
+- Remove keys when count becomes zero.
+- Each character enters and leaves window once.
 
 ## 5. C++ Code
 
@@ -138,45 +155,44 @@ int main() {
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(n) | O(k) or O(alphabet) | Each character is added once and removed at most once; the map holds at most `k + 1` keys. |
+| Time | Space | Why |
+|------|-------|-----|
+| O(n) | O(k) or O(alphabet) | Right and left pointers move forward through the string. The map stores at most `k+1` different characters at a time. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- `k = 0`: return `0` immediately.
-- `k` larger than the number of distinct characters: the whole string is valid.
-- Empty string: the loop simply returns `0`.
-- Delete a key when its count becomes `0`; otherwise `count.size()` is wrong.
-- Shrink with `while`, not `if`, because several removals may be needed.
-- Window length is `right - left + 1`, a common off-by-one trap.
-- Case sensitivity: `'A'` and `'a'` are different characters.
+- `k == 0` should return 0.
+- Empty string should return 0.
+- Forgetting to erase a key when count becomes 0 makes map size wrong.
+- Use `while`, not `if`, for shrinking.
+- Window length is `right-left+1`.
+- Uppercase and lowercase may be treated as different characters.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Longest Substring Without Repeating Characters** - set `k = 1` but distinct count must be exact - use a set and shrink on duplicates.
-- **Exactly K Distinct Characters** - compute `atMost(k) - atMost(k-1)` for a clean count of exactly `k`.
-- **Fruit Into Baskets** - `k = 2` - the same sliding window with two fruit types.
-- **Longest Repeating Character Replacement** - allow `k` replacements - shrink when `window - maxFreq > k`.
-- **Minimum Window Substring** - find the smallest window containing a target - shrink while valid.
-- **Maximum Consecutive Ones III** - at most `k` zeros can flip - window over a binary array.
-- **Longest Subarray with Sum <= K (non-negative)** - numeric version - grow and shrink by sum.
-- **Reverse the problem:** shortest substring with at most `k` distinct - also sliding window, but shrink while valid and record when still valid.
-- **Constraint change:** huge alphabet - use a hash map instead of a fixed array.
-- **Longest Substring with At Most Two Distinct** - fix `k = 2`; often asked as the "fruit" story.
+- **Longest Substring Without Repeating Characters** - like `k` distinct but no repeats.
+- **Exactly K Distinct Characters** - use `atMost(k) - atMost(k-1)`.
+- **Fruit Into Baskets** - same as at most 2 distinct types.
+- **Longest Repeating Character Replacement** - window with replacement rule.
+- **Minimum Window Substring** - smallest window containing required chars.
+- **Maximum Consecutive Ones III** - at most k zeros in binary array.
+- **Longest Subarray with Sum <= K (non-negative)** - numeric sliding window.
+- **Reverse the problem:** shortest substring with at most k distinct is a different goal.
+- **Constraint change:** large alphabet means use hash map, not fixed array.
+- **Longest Substring with At Most Two Distinct** - special case `k=2`.
 
 ## 9. Quick Revision Notes
 
-- Window `[left, right]`, map of character counts.
-- Add right character, shrink left while `distinct > k`.
-- Delete keys when their count hits zero.
-- Update answer after the window is valid.
-- Length formula: `right - left + 1`.
-- Each index is visited at most twice, so overall `O(n)`.
+- Window has `[left, right]`.
+- Add right char to map.
+- Shrink while different chars > k.
+- Erase map key when count hits 0.
+- Update best after window becomes valid.
+- O(n) because pointers only move forward.
 
 ## 10. Interview Tips
 
-- State clearly that the window always stays valid after shrinking.
-- Explain the `while` loop with a case that needs two removals.
-- Mention that the map size is at most `k + 1`, which keeps memory small.
-- Test `k = 0`, empty string, and one repeated character.
+- Explain what "distinct" means with the sample.
+- Say why `while` is needed when shrinking.
+- Mention the `k==0` case.
+- Walk through one shrink step clearly.

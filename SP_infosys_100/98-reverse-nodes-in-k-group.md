@@ -1,20 +1,16 @@
 # 98. Reverse Nodes in K-Group
 
-**Difficulty:** Hard | **Pattern:** Linked-list pointer manipulation | **One-line idea:** Reverse one group of k nodes at a time, then stitch the reversed group back with saved pointers.
-
 ## 1. Problem (simple words)
 
-You are given the head of a singly linked list and an integer `k`.
-Reverse the nodes in groups of size `k`, from the head towards the tail.
-If the last group has fewer than `k` nodes, leave it unchanged.
-Do not change the values inside nodes; change the links (next pointers) only.
+You are given a linked list (a chain of nodes where each node points to the next) and a number `k`. Reverse the nodes in groups of `k`. If the last group has fewer than `k` nodes, leave it as it is.
 
-Input: `head` (linked list) and `k >= 1`.
-Output: the new head of the list.
-Constraints: `n` up to `5000` nodes; `1 <= k <= n`.
-
-For this note we also provide `buildList(values)` to make a list from a vector, and
-`toList(head)` to print it back.
+- **Real-life example:** Imagine people standing in a line wearing number cards. You ask every group of 3 people to turn around as a group, but if the last group has only 1 or 2 people, they stay in place.
+- **What we need to return:** The new head (first node) of the changed list.
+- **Input/constraints in plain words:**
+  - `head` is the first node of a singly linked list.
+  - `k >= 1`.
+  - You should change links (pointers), not just copy values.
+  - The list can have up to 5000 nodes.
 
 ## 2. Sample Input / Output
 
@@ -22,73 +18,96 @@ Example 1
 ```
 Input: head = [1,2,3,4,5], k = 2
 Output: [2,1,4,3,5]
-Explanation: Two groups of two are reversed; the leftover node 5 stays.
+Explanation: Two groups of two are reversed; leftover 5 stays.
 ```
 
 Example 2
 ```
 Input: head = [1,2,3,4,5], k = 3
 Output: [3,2,1,4,5]
-Explanation: The first three nodes flip; two nodes remain, so they stay.
+Explanation: First three reverse; last two stay because only 2 nodes remain.
 ```
 
 Example 3
 ```
 Input: head = [1,2,3,4,5], k = 1
 Output: [1,2,3,4,5]
-Explanation: A group of one is already reversed.
+Explanation: Group of 1 means no change.
 ```
 
 Example 4
 ```
 Input: head = [1,2,3,4,5], k = 5
 Output: [5,4,3,2,1]
-Explanation: The whole list is one group, so it reverses completely.
+Explanation: Whole list is one group.
 ```
 
 ## 3. Brute Force Idea
 
-Copy node values into an array, reverse each block of k values in the array, then copy
-the values back into the nodes. This is O(n) time and O(n) extra space, and it changes
-values instead of links. The interview expects O(1) extra space with pointer rewiring.
+Copy all values to an array, reverse every block of k in the array, then write values back to nodes. This is easy but uses extra array space and does not show pointer skill. The better way reverses links in place using O(1) extra space.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **dummy node + group-by-group reversal**.
+### The simple idea
 
-Intuition: keep a pointer `group_prev` at the node just before the current group.
-Look k steps ahead first. If you cannot find k nodes, stop and return.
-Otherwise reverse exactly k links with the standard three-pointer reversal, then reconnect.
+Process the list one group at a time. For each group, first check if k nodes exist. If yes, reverse those k links. Then connect the previous part to the new group front, and connect the new group end to the next part. Repeat.
 
-Important saved pointers:
-- `kth`: last node of the group before reversal; it becomes the group head after reversal.
-- `group_next`: node after the group; the new group tail must point to it.
-- `group_prev`: node before the group; its `next` must point to the new group head.
+### Real-life analogy
 
-Steps:
-1. `dummy.next = head`, `group_prev = &dummy`. If `k <= 1`, return `head`.
-2. Move `kth` k steps from `group_prev`. If it reaches `nullptr`, return `dummy.next`.
-3. `group_next = kth->next`.
-4. Reverse from `group_prev->next` until `cur == group_next`, with `prev = group_next` at start.
-5. Old first node (`group_prev->next`) is now the tail; save it as `new_tail`.
-6. Set `group_prev->next = kth`, then `group_prev = new_tail`; repeat from step 2.
+Think of a train with linked coaches. To reverse 3 coaches, you detach that block, flip the connections inside the block, then reconnect the front of the block to the previous coach and the back of the block to the next coach.
 
-Dry run for `[1,2,3,4,5]`, `k = 2`:
-- Group 1: kth is 2, group_next is 3. Reverse 1 -> 2 gives `2 -> 1 -> 3`.
-  Dummy points to 2; group_prev becomes 1.
-- Group 2: from 1, kth is 4, group_next is 5. Reverse 3 -> 4 gives `4 -> 3 -> 5`.
-  Node 1 points to 4; group_prev becomes 3.
-- Group 3: from 3 we reach 5 then `nullptr`, only one node left, so stop. Result `[2,1,4,3,5]`.
+### Step-by-step procedure
 
-Pseudo-code:
+1. **Use a dummy node.** Create a fake node before head. This makes head changes easy.
+2. **Find the k-th node.** From the node before the group, walk k steps. If you cannot, stop; remaining group is smaller than k.
+3. **Save important pointers.** Remember the node after the k-th node (`groupNext`) because the reversed group should finally point to it.
+4. **Reverse k links.** Use the normal linked-list reverse loop, but stop when you reach `groupNext`.
+5. **Reconnect.** The old first node of the group becomes the new tail. The old k-th node becomes the new head of this group. Connect `groupPrev.next` to k-th node.
+6. **Move forward.** Set `groupPrev` to the new tail and repeat.
+
+### Small example: see data change
+
+Example: `[1,2,3,4,5], k=2`
+
+| Step | Group checked | Before group links | After reversing group | Whole list now | What happened |
+|------|---------------|--------------------|-----------------------|----------------|---------------|
+| 1 | 1,2 | 1->2->3 | 2->1->3 | 2,1,3,4,5 | Reversed first pair |
+| 2 | 3,4 | 3->4->5 | 4->3->5 | 2,1,4,3,5 | Reversed second pair |
+| 3 | 5 only | 5->null | no change | 2,1,4,3,5 | Only 1 node left, stop |
+
+### Pseudo-code
+
 ```text
-dummy.next = head; prev_group = dummy
-while k nodes exist after prev_group:
-    kth = kth step; after = kth.next
-    reverse k links starting at prev_group.next, ending at after
-    prev_group.next = kth
-    prev_group = old first node of this group
+dummy.next = head
+groupPrev = dummy
+
+while true:
+    kth = find kth node after groupPrev
+    if kth does not exist: break
+
+    groupNext = kth.next
+    prev = groupNext
+    curr = groupPrev.next
+
+    while curr != groupNext:
+        nextNode = curr.next
+        curr.next = prev
+        prev = curr
+        curr = nextNode
+
+    newTail = groupPrev.next
+    groupPrev.next = kth
+    groupPrev = newTail
+
+return dummy.next
 ```
+
+### Why this is easy to remember
+
+- **Dummy node:** handles head change easily.
+- **Check k first:** never reverse an incomplete group.
+- **Reverse then reconnect:** reverse links inside, then stitch ends.
+- **Old first becomes tail:** after reversal, the group's first node moves to the end.
 
 ## 5. C++ Code
 
@@ -193,46 +212,42 @@ int main() {
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(n) | O(1) | Each node is visited a constant number of times; only a few pointers are kept. |
+| Measure | Value | Simple reason |
+|---------|-------|---------------|
+| Time | O(n) | Each node is visited and its link changed a constant number of times. |
+| Space | O(1) | We only use a few pointer variables. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Empty list: return `nullptr` immediately.
-- `k = 1`: no change; return the original head.
-- `k > n`: the first look-ahead fails, so return the unchanged list.
-- `k == n`: the whole list reverses; the new tail must point to `nullptr`.
-- Leftover group smaller than k must keep its original order.
-- Always check `kth == nullptr` inside the look-ahead loop, otherwise null dereference crashes.
-- Set `cur->next` before moving `cur`; losing `nxt` loses the rest of the list.
-- After reversing, `group_prev->next = kth` is essential; forgetting it breaks the chain.
-- Values may repeat; identity of nodes matters, only `next` pointers change.
+- **k == 1:** No change needed.
+- **k > list length:** Leave list unchanged.
+- **Last group smaller than k:** Do not reverse it.
+- **Losing next pointer:** Save `nextNode` before changing `curr.next`.
+- **Not reconnecting:** After reversal, connect previous group to new head and move `groupPrev` to new tail.
+- **Head changes:** Dummy node avoids special head handling.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Reverse the whole list** - k equals n; the same inner reversal loop with one group.
-- **Reverse nodes in even-length groups** - odd group sizes are left unchanged; check length first.
-- **Swap nodes in pairs** - k = 2; a special case with a simpler two-pointer swap.
-- **Reverse between positions m and n** - reverse only one segment; use a dummy and the same pointer walk.
-- **Reverse alternating k-groups** - reverse a group, skip the next group, then repeat.
-- **Reverse the problem: undo k-group reversal** - applying the same function again with the same k restores the list, since reversal is its own inverse.
-- **Constraint change: doubly linked list** - update both `next` and `prev` while reversing.
-- **Rotate a linked list by k places** - no groups; join tail to head, cut at `n - k`.
-- **Flatten a binary tree to a k-group reversed list** - build the list first, then apply this routine.
-- **Reverse k nodes from the tail end** - reverse whole list, apply k-group, reverse again.
+- **Reverse entire linked list** - reverse all nodes - same pointer reversal loop.
+- **Reverse between positions m and n** - reverse only one segment - find boundaries and reverse that part.
+- **Swap nodes in pairs** - k = 2 special case - simpler pair swap.
+- **Reverse alternating k-groups** - reverse one group, skip next - add a skip step after each reversal.
+- **Reverse even-length groups** - check group length first - reverse only when length is even.
+- **Reverse k nodes from tail** - can reverse list, do k-group, reverse again, depending on exact requirement.
+- **Doubly linked list reversal** - also update `prev` pointers.
+- **Rotate linked list by k** - different operation, but same careful pointer reconnecting skill.
 
 ## 9. Quick Revision Notes
 
-- Dummy node removes the special case of changing the head.
-- Look k nodes ahead before touching any pointer.
-- Start reversal with `prev = group_next`, so the tail links forward correctly.
-- After reversal: old first node is the new tail; old kth node is the new head.
-- Reconnect with `group_prev->next = kth`, then advance `group_prev` to the new tail.
+- Use a dummy node before head.
+- Check if k nodes exist before reversing.
+- Reverse links until `groupNext`.
+- Old first node becomes new tail of the group.
+- Reconnect: `groupPrev.next = kth`, then `groupPrev = newTail`.
 
 ## 10. Interview Tips
 
-- Draw three boxes and label `group_prev`, `kth`, `group_next` before writing code.
-- Say clearly that we change links, not values; that is the point of the question.
-- Emphasise O(1) extra space: the dummy node is one node, not a new list.
-- Time budget: about 20 minutes; practise the inner reversal loop until it is automatic.
+- Draw nodes and arrows on paper; pointer problems are easier visually.
+- Say "I will change links, not values".
+- Explain the dummy node and why it simplifies head changes.
+- Test with k=1, k=n, and a leftover group.

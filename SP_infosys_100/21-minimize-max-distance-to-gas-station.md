@@ -4,21 +4,18 @@
 
 ## 1. Problem (simple words)
 
-There is a number line with existing gas stations at given positions.
-You may add **`k` new stations** anywhere (positions can be fractional).
-After adding them, look at the distance between every two neighbouring stations.
-Choose the positions to **minimise the largest such distance**.
-Return that minimum possible maximum distance.
+You have gas stations on a road. The distance between two nearby stations can be big. You are allowed to add `k` new stations anywhere on the road. After adding them, look at every gap between two nearby stations. We want the biggest gap to be as small as possible.
 
-Input: `stations` (positions, sorted or not) and integer `k`.
-Output: a floating-point number, the smallest achievable maximum gap.
+**Real-life example:** Imagine water taps on a long street. You can add a few more taps. You want no person to be too far from the next tap.
 
-Constraints: `1 <= n <= 10^5`, `0 <= stations[i] <= 10^9`, `0 <= k <= 10^5`.
-Answers within `10^-6` of the true value are accepted.
+**What we need to return:** The smallest possible value of the biggest gap.
 
-This is the floating-point cousin of Split Array Largest Sum, Aggressive Cows,
-Painter's Partition, Allocate Books, and K-th Smallest Pair Distance; all use the
-same **binary search on the answer** template.
+**Input/constraints in plain words:**
+- `stations` is a list of station positions on a line.
+- `k` is how many new stations you can add.
+- New stations can be placed at decimal positions, like 4.5.
+- Stations are already on the road; we only add new ones.
+- A very small decimal error (like 0.000001) is accepted.
 
 ## 2. Sample Input / Output
 
@@ -26,75 +23,89 @@ Example 1:
 ```
 Input: stations = [1, 2, 3, 4, 5], k = 1
 Output: 1.0
-Explanation: One new station can split one gap, but the other gaps stay 1, so the max stays 1.
+Explanation: All gaps are already 1. Adding 1 station cannot make the biggest gap smaller than 1.
 ```
 
 Example 2:
 ```
 Input: stations = [1, 10], k = 1
 Output: 4.5
-Explanation: Put one station at 5.5 to split the gap of 9 into two equal parts of 4.5.
+Explanation: Put one station at 5.5. The gap of 9 becomes 4.5 and 4.5.
 ```
 
 Example 3:
 ```
 Input: stations = [1, 10], k = 2
 Output: 3.0
-Explanation: Place stations at 4 and 7, giving gaps 3, 3, 3.
+Explanation: Put stations at 4 and 7. Gaps become 3, 3, 3.
 ```
 
 ## 3. Brute Force Idea
 
-Try every possible placement of `k` stations (positions can be real numbers, so there
-are infinitely many choices) and compute the maximum gap.
-This is not feasible. Even a discrete search is exponential.
+Try every possible place to put the `k` new stations, then check the biggest gap. This does not work well because stations can be placed at decimal positions, so there are endless choices. Even trying many choices would be too slow.
 
 ## 4. Optimal Approach (step by step)
 
-Name: **Binary search on the answer + greedy counting** (shared pattern with
-Aggressive Cows, Split Array Largest Sum, Painter's Partition, Allocate Books,
-and K-th Smallest Pair Distance).
+### The simple idea
 
-Key idea: instead of choosing positions, fix a candidate maximum gap `d` and ask:
-**how many new stations are needed so that every gap is `<= d`?**
+Instead of choosing positions directly, guess a gap size `d`. Ask: "If I do not allow any gap bigger than `d`, how many new stations do I need?" If I need `k` or fewer, `d` is possible. If a small `d` is possible, a bigger `d` is also possible. So we can try middle values again and again to find the smallest possible `d`. This trying-middle-values method is called binary search on the answer (a way to quickly find a value by checking the middle).
 
-For an original gap of length `g`, splitting it into pieces of size at most `d`
-needs `ceil(g / d) - 1` new stations inside that gap.
-Sum this over all gaps. If the total needed is `<= k`, the guess `d` is feasible.
+### Real-life analogy
 
-Feasibility is monotonic: a larger `d` never needs more stations.
-So binary search `d` on a real range:
-- `lo = 0`, `hi = max gap between existing neighbouring stations`.
-- Repeat enough times (about 100) for precision:
-  - `mid = (lo + hi) / 2`.
-  - If `needed(mid) <= k`, set `hi = mid`.
-  - Else set `lo = mid`.
-- Return `hi`.
+Think of cutting a long rope into pieces. If every piece must be at most 3 meters, a very long rope needs more cuts. If you allow 10 meters, you need fewer cuts. We want the smallest allowed piece size that needs at most `k` cuts.
 
-Dry run on sample 2, `stations = [1,10]`, `k = 1`, gap `9`:
+### Step-by-step procedure
 
-| mid | ceil(9/mid)-1 | <= 1? | Range |
-|-----|----------------|-------|-------|
-| 4.5 | 1 | Yes | hi=4.5 |
-| 2.25 | 3 | No | lo=2.25 |
-| 3.375 | 2 | No | lo=3.375 |
-| 4.21875 | 2 | No | lo=4.21875 |
+1. **Sort station positions.** We only care about gaps between neighbors.
+2. **Find the biggest current gap.** Call it `hi`. The answer is between `0` and `hi`.
+3. **Pick a middle gap `mid`.** This is our guess for the allowed maximum gap.
+4. **Count needed stations for `mid`.** For each original gap `g`, split it into pieces of size at most `mid`. The number of new stations inside this gap is `ceil(g / mid) - 1`. For example, gap 9 with `mid = 4.5` needs `ceil(9/4.5)-1 = 1`.
+5. **Decide the search direction.** If total needed stations `<= k`, `mid` is possible, so try smaller: `hi = mid`. Otherwise `mid` is too strict, so try bigger: `lo = mid`.
+6. **Repeat many times.** Because `mid` can be decimal, repeat about 100 times for good accuracy.
+7. **Return `hi`.** After enough repeats, `hi` is very close to the best answer.
 
-Answer `4.5`.
+### Small example: see data change
 
-Pseudo-code:
-```
-sort(stations)
-lo, hi = 0.0, max gap
-for _ in range(100):
+Example 2: `stations = [1, 10]`, `k = 1`, original gap `g = 9`.
+
+| Step | Current guess `mid` | Stations needed `ceil(9/mid)-1` | Needed <= 1? | What happened |
+|------|----------------------|----------------------------------|--------------|---------------|
+| 1 | 4.5 | 1 | Yes | Possible, try smaller: `hi = 4.5` |
+| 2 | 2.25 | 3 | No | Too strict, try bigger: `lo = 2.25` |
+| 3 | 3.375 | 2 | No | Still too strict: `lo = 3.375` |
+| 4 | 3.9375 | 2 | No | Still too strict: `lo = 3.9375` |
+| 5 | 4.21875 | 2 | No | Close, but still not enough: `lo = 4.21875` |
+| ... | ... | ... | ... | Keeps getting closer to 4.5 |
+| Final | ~4.5 | 1 | Yes | Answer is `4.5` |
+
+### Pseudo-code
+
+```text
+sort stations
+lo = 0
+hi = biggest gap between neighboring stations
+
+repeat 100 times:
     mid = (lo + hi) / 2
     needed = 0
-    for each gap g:
-        needed += ceil(g / mid) - 1
-    if needed <= k: hi = mid
-    else: lo = mid
+    for each gap g between neighbors:
+        needed = needed + ceil(g / mid) - 1
+        if needed > k: break
+
+    if needed <= k:
+        hi = mid        # mid is possible, try smaller
+    else:
+        lo = mid        # mid is too small, need bigger gap
+
 return hi
 ```
+
+### Why this is easy to remember
+
+- **Guess and check:** guess a gap, count stations needed.
+- **Bigger gap = easier:** if a gap limit works, any larger limit also works.
+- **Cut formula:** gap `g`, limit `d` needs `ceil(g/d)-1` new stations.
+- **Decimal search:** repeat many times instead of looking for an exact whole number.
 
 ## 5. C++ Code
 
@@ -151,45 +162,41 @@ Expected output:
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(n log n + n * 100) | O(1) extra | Sort once; each feasibility check scans all gaps, repeated a fixed 100 times. |
+| Time | Space | Why in plain words |
+|------|-------|--------------------|
+| O(n log n + n * 100) | O(1) extra | We sort once. Then we repeat about 100 guesses, and each guess checks every gap once. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- `k = 0`: the answer is the largest existing gap; the search handles it.
-- All stations at the same position: `hi = 0`, so return `0.0` to avoid division by zero.
-- Use `ceil(gap / mid) - 1`, not integer division, to avoid an off-by-one when `gap` is an exact multiple of `mid`.
-- Binary search on floating point needs a fixed iteration count or an epsilon. Use around 100 iterations for safe precision.
-- `mid` can be very small; `gap / mid` may be huge, so break early when `needed > k`.
-- Do not use integer division, because the answer can be fractional.
-- The number of needed stations can be large; use a 64-bit type in C++.
+- **`k = 0`:** you cannot add stations, so answer is the biggest existing gap.
+- **All stations at same position:** biggest gap is 0; return 0 to avoid dividing by zero.
+- **Use `ceil(g/mid)-1`:** do not use normal whole-number division. Exact multiples need careful handling.
+- **Decimal search:** use about 100 rounds or a small error limit like `1e-6`.
+- **Big counts:** needed stations can be large, so use a 64-bit number in C++.
+- **Early break:** if `needed > k`, stop checking more gaps for this guess.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Aggressive Cows** - maximise the minimum distance - the same template with a placement check.
-- **Split Array Largest Sum** - minimise the maximum part sum - integer answer binary search.
-- **Painter's Partition / Allocate Books** - minimise the maximum workload - same greedy check.
-- **K-th Smallest Pair Distance** - count pairs within a distance - same "count under a threshold" idea.
-- **Capacity to Ship Packages Within D Days** - minimise capacity - count days needed.
-- **Koko Eating Bananas** - minimise eating speed - count hours needed.
-- **Minimum Speed to Arrive on Time** - real/integer speed - check arrival time.
-- **Cutting Ribbons / Koko variant** - maximise ribbon length - binary search length with a floor count.
-- **Reverse the problem:** maximise the minimum gap after adding stations - flip the check and search upward.
-- **Constraint change:** new stations must be at integer positions - use integer binary search instead of floating point.
+- **Aggressive Cows** - make the smallest distance as big as possible. Same guess-and-check idea.
+- **Split Array Largest Sum** - make the biggest part sum as small as possible. Same check pattern with whole numbers.
+- **Painter's Partition / Allocate Books** - make the biggest workload as small as possible. Same greedy check.
+- **K-th Smallest Pair Distance** - count pairs within a distance. Same "count under a limit" idea.
+- **Capacity to Ship Packages Within D Days** - find smallest ship capacity. Count days needed for a guess.
+- **Koko Eating Bananas** - find smallest eating speed. Count hours needed for a guess.
+- **Minimum Speed to Arrive on Time** - find smallest speed. Check arrival time for a guess.
+- **Cutting Ribbons** - make ribbon length as big as possible. Binary search with a count check.
 
 ## 9. Quick Revision Notes
 
-- Sort the stations; only adjacent gaps matter.
-- Binary search the answer `d` in `[0, max gap]`.
-- For a gap `g`, new stations needed = `ceil(g/d) - 1`.
-- Feasible when total needed `<= k`.
-- Use about 100 iterations for floating-point precision.
-- Return `hi` (or `lo`, they are almost equal).
+- Sort stations and look at neighbor gaps.
+- Guess a maximum gap `d`.
+- Needed stations for gap `g` is `ceil(g/d)-1`.
+- If total needed `<= k`, try smaller `d`; else try bigger `d`.
+- Repeat ~100 times for decimal answer.
 
 ## 10. Interview Tips
 
-- Say why only adjacent gaps matter and why the answer is monotonic.
-- Carefully explain the `ceil(g/d) - 1` formula with one gap example.
-- Mention precision: fixed iterations or `1e-6` stopping rule.
-- Test `k = 0`, equal positions, and a single gap with several stations.
+- Say: "I will guess an answer and write a check function."
+- Explain the `ceil(g/d)-1` formula with one small gap.
+- Mention decimal accuracy (100 rounds or `1e-6`).
+- Test `k=0`, same positions, and one big gap.

@@ -1,15 +1,21 @@
 # 64. Binary Tree Maximum Path Sum
 
-**Difficulty:** Hard | **Pattern:** Tree DFS + Postorder DP | **One-line idea:** For each node, compute best path through it, but return to parent only the best single-side gain.
+**Difficulty:** Hard | **Pattern:** Tree DFS + Postorder (bottom-up) | **One-line idea:** At every node, check the best path passing through it, but only return one side to the parent.
 
 ## 1. Problem (simple words)
-You are given the root of a binary tree. A path is any sequence of nodes where each pair is connected by an edge. A node can appear in the path only once. The path does not need to pass through the root.
 
-Return the maximum possible sum of node values along any path.
+You are given a binary tree (each node has at most 2 children). A path can start at any node and end at any node, as long as you move along connected edges and do not repeat a node. The path does not need to pass through the root.
 
-**Input:** root of binary tree.  
-**Output:** maximum path sum integer.  
-**Constraints:** number of nodes in `[1, 3*10^4]`, node values in `[-1000, 1000]`.
+Find the largest possible sum of node values on any such path.
+
+**Real-life example:** Imagine roads connecting villages in a tree shape. Each village gives profit or loss. You want the best road trip path with maximum total profit. You can start and stop anywhere, but you cannot visit a village twice.
+
+**What we need to return:** One number - the maximum path sum.
+
+**Input/constraints in plain words:**
+- `root` is the top node of the tree.
+- Tree can have 1 to 30,000 nodes.
+- Node values can be negative, like -1000.
 
 ## 2. Sample Input / Output
 
@@ -18,41 +24,77 @@ Return the maximum possible sum of node values along any path.
 Input:  root = [1,2,3]
 Output: 6
 ```
-**Explanation:** The best path is 2 -> 1 -> 3, sum = 6.
+**Explanation:** Best path is 2 -> 1 -> 3, sum = 2+1+3 = 6.
 
 ### Example 2
 ```
 Input:  root = [-10,9,20,null,null,15,7]
 Output: 42
 ```
-**Explanation:** The best path is 15 -> 20 -> 7, sum = 42. It does not go through root -10.
+**Explanation:** Best path is 15 -> 20 -> 7, sum = 42. It skips root -10 because -10 makes sum worse.
 
 ## 3. Brute Force Idea
-Consider every possible path in the tree and compute its sum. But paths can start/end anywhere and go up through parents. Enumerating all paths is complicated and expensive. A clean brute force is hard to implement correctly.
+
+Try every possible path in the tree and compute its sum. But paths can start and end anywhere, and can go up then down through a node. Listing all such paths is complicated and slow.
 
 ## 4. Optimal Approach (step by step)
-**Pattern:** Postorder DFS (bottom-up).
 
-**Intuition:** For each node, the best path passing through it can include left gain + node + right gain. But when returning to parent, path cannot split both ways, so return only node + max(left gain, right gain).
+### The simple idea
 
-**Why it works:** Postorder gives best gains from children first. Negative gains should be ignored (take 0). Global answer tracks best "through node" path.
+Use DFS (a way to visit nodes by going deep first). We process children before parent. For each node, the best path that passes through it is `left gain + node value + right gain`. But when we report to the parent, we can give only one side, because a path cannot split into two branches above.
 
-**Dry run (Example 2):**
-| Node | left gain | right gain | through node | return to parent |
-|------|-----------|------------|--------------|------------------|
-| 15 | 0 | 0 | 15 | 15 |
-| 7 | 0 | 0 | 7 | 7 |
-| 20 | 15 | 7 | 42 | 35 |
-| 9 | 0 | 0 | 9 | 9 |
-| -10 | 9 | 35 | 34 | 25 |
+### Real-life analogy
 
-Global maximum is 42.
+Think of a tree-shaped river system. At a junction, water can come from left and right and flow through the junction - that gives a full path through junction. But if you send water up to the parent junction, you can choose only one incoming branch, not both.
 
-**Steps:**
-- DFS returns max gain starting at node going down one side.
-- `left = max(0, dfs(node.left))`, `right = max(0, dfs(node.right))`.
-- Update global `ans = max(ans, node.val + left + right)`.
-- Return `node.val + max(left, right)`.
+### Step-by-step procedure
+
+1. **Start DFS from root.** Visit left child, right child, then current node (postorder/bottom-up).
+2. **Get child gains.** `leftGain = max(0, dfs(left))`. We take 0 if child gives negative sum, because adding negative makes path worse.
+3. **Get right gain.** Same as left: `rightGain = max(0, dfs(right))`.
+4. **Update global answer.** Best path passing through this node is `node.val + leftGain + rightGain`. Update `best` if this is larger.
+5. **Return one side to parent.** Parent can connect through this node on only one branch, so return `node.val + max(leftGain, rightGain)`.
+
+### Small example: see data change
+
+Example 2: `[-10,9,20,null,null,15,7]`
+
+| Step | Node | Left gain | Right gain | Path through node | Return to parent | Best so far |
+|------|------|-----------|------------|-------------------|------------------|-------------|
+| 1 | 15 | 0 | 0 | 15 | 15 | 15 |
+| 2 | 7 | 0 | 0 | 7 | 7 | 15 |
+| 3 | 20 | 15 | 7 | 15+20+7=42 | 20+15=35 | 42 |
+| 4 | 9 | 0 | 0 | 9 | 9 | 42 |
+| 5 | -10 | 9 | 35 | 9+(-10)+35=34 | -10+35=25 | 42 |
+
+Answer is `42`.
+
+### Pseudo-code
+
+```text
+best = very small number
+
+function dfs(node):
+    if node is empty: return 0
+
+    leftGain = max(0, dfs(node.left))
+    rightGain = max(0, dfs(node.right))
+
+    best = max(best, node.val + leftGain + rightGain)
+
+    return node.val + max(leftGain, rightGain)
+
+dfs(root)
+return best
+```
+
+### Why this is easy to remember
+
+- **Bottom-up:** children first, because parent needs their gains.
+- **Through node uses both sides:** left + node + right.
+- **Return to parent uses one side:** path cannot fork upward.
+- **Negative gain becomes 0:** ignore bad branches.
+- **Path can start anywhere:** do not force root.
 
 ## 5. C++ Code
 ```cpp
@@ -125,39 +167,41 @@ int main() {
 
 ## 6. Complexity
 
-| Type | Value | Reason |
-|------|-------|--------|
-| Time | O(n) | Each node is visited once in DFS. |
-| Space | O(h) | Recursion stack, where h is tree height (O(n) worst case skewed). |
+| Type | Value | Simple reason |
+|------|-------|---------------|
+| Time | O(n) | We visit every node once. |
+| Space | O(h) | DFS uses call stack. h is tree height; worst case skewed tree is O(n). |
 
 ## 7. Edge Cases & Common Mistakes
-- All values can be negative; answer should be the least negative single node, not 0.
-- Do not return `left + right + node.val` to parent; that makes an invalid path shape.
-- Ignore negative child gains by taking `max(0, gain)`.
-- Path can be a single node.
-- Missing null checks in DFS causes errors.
+
+- **All negative values:** answer is the least negative single node, not 0.
+- **Returning both sides to parent:** wrong. Parent path can take only one branch.
+- **Forgetting `max(0, gain)`:** negative child branch should be ignored.
+- **Single node tree:** path can be just that node.
+- **Not updating global best at every node:** best path may be anywhere.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Diameter of Binary Tree** - longest path by edges - DFS returns height, global uses left+right.
-- **Path Sum III** - count paths with target sum - prefix sums + DFS.
-- **Binary Tree Maximum Path Sum II (leaf-to-leaf)** - path must start/end at leaves - similar DFS but handle leaf cases carefully.
-- **Longest Univalue Path** - same value along path - DFS returns length for same-value chain.
-- **House Robber III** - cannot rob adjacent nodes - tree DP with rob/skip states.
-- **Sum of Distances in Tree** - sum distances from each node - two DFS passes.
-- **Maximum Sum BST in Binary Tree** - BST constraint inside binary tree - postorder validation + sum.
-- **Binary Tree Cameras** - minimum cameras to monitor - greedy tree DP states.
-- **Invert/Reverse perspective** - find minimum path sum - same DFS, track minimum and do not clamp to 0 if all negative logic changes.
+- **Diameter of Binary Tree** - longest path by number of edges; same split idea.
+- **Path Sum III** - count paths with a target sum; uses prefix sums.
+- **Longest Univalue Path** - path where nodes have same value.
+- **House Robber III** - choose nodes with no adjacent picks; tree DP states.
+- **Maximum Sum BST in Binary Tree** - combine BST check with sum.
+- **Binary Tree Cameras** - bottom-up decisions on tree.
+- **Sum of Distances in Tree** - two DFS passes over tree.
+- **Leaf-to-Leaf Maximum Path Sum** - path must start and end at leaves.
 
 ## 9. Quick Revision Notes
-- Tree path problems often use postorder DFS.
-- Global answer can use both children; return value can use only one side.
-- Clamp negative gains to 0 for maximum path sum (unless all-negative special handling needed; here node.val handles it).
-- "Path can start anywhere" means do not force root.
-- Diameter is the length version of this pattern.
+
+- Postorder DFS is common for tree path problems.
+- Global answer uses both children. Return value uses one child.
+- Clamp bad child gain to 0.
+- Best path does not have to include root.
+- This is the "path sum" version of diameter.
 
 ## 10. Interview Tips
-- Draw the split: through-node uses both sides, return uses one side.
-- Mention negative values early.
-- Explain why postorder is needed.
-- Time budget: 5 min reasoning, 8 min code, 2 min edge cases.
+
+- Draw a node with left and right gains and explain the split.
+- Say early: "Path can start and end anywhere."
+- Mention negative values and why `max(0, gain)` helps.
+- Test a case where best path does not pass through root.

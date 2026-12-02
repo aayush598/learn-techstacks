@@ -1,15 +1,18 @@
-# 44. Shortest Path Visiting All Nodes / TSP (Bitmask DP)
-
-**Difficulty:** Hard | **Pattern:** Bitmask DP (state compression) | **One-line idea:** Use a bitmask to remember which nodes are visited, and DP over (mask, last node).
+# 44. Shortest Path Visiting All Nodes
 
 ## 1. Problem (simple words)
 
-You get an undirected graph as an adjacency list with `n` nodes. You may start at any
-node. You may revisit nodes and edges. Find the minimum number of edges (steps) needed
-to visit every node at least once.
+You are given a graph (a network of points connected by lines). You can start at any point. You must visit every point at least once. You may visit points and lines again if needed. Find the smallest number of steps to visit all points.
 
-Input: `graph[i]` = list of neighbors of node `i`. Output: minimum steps.
-Constraints: `1 <= n <= 12`, so `2^n` masks are small enough.
+**Real-life example:** You are delivering parcels in a small neighborhood. You can start at any house. You must visit every house at least once. You can walk the same road again. What is the fewest roads you need to walk?
+
+**What we need to return:** The minimum number of steps (edge walks) to visit all nodes.
+
+**Input/constraints in plain words:**
+- `graph[i]` lists neighbors of node `i`.
+- The graph is undirected (if A connects to B, B connects to A).
+- `1 <= n <= 12` nodes. This small number is a big hint.
+- You can start anywhere and revisit nodes.
 
 ## 2. Sample Input / Output
 
@@ -36,40 +39,68 @@ Explanation: A single node is already visited; no steps needed.
 
 ## 3. Brute Force Idea
 
-Try every order of visiting nodes (all permutations) and compute the path length using
-shortest paths. That is `O(n! * n)`, which is too slow even for `n = 12`.
+Try every possible order to visit nodes. For each order, calculate the walking distance. There are many orders (`n!`), so this grows very fast. We need a way to track visited nodes smartly.
 
 ## 4. Optimal Approach (step by step)
 
-Two ideas combine here:
+### The simple idea
 
-**Idea 1 - bitmask:** In a number, bit `i` is 1 if node `i` is visited. A mask of `n`
-bits represents the set of visited nodes. There are `2^n` masks.
+Use a bitmask (a number whose bits act like on/off checkboxes) to remember which nodes are visited. Bit `i` is 1 if node `i` is visited. Then use DP (save best answer for each state) where state is `(visitedMask, currentNode)`. Since revisiting is allowed, moving from one node to another costs their shortest path distance.
 
-**Idea 2 - shortest distances:** Revisiting is allowed, so the cost to go from node `i`
-to node `j` is the shortest path distance between them. Compute all-pairs distances with
-BFS from every node (all edges have weight 1).
+### Real-life analogy
 
-Then this becomes the **Traveling Salesman Problem (TSP)** on the distance matrix:
-`dp[mask][i]` = minimum steps to visit exactly the set `mask` and end at node `i`.
+Think of a checklist with one box per house. A bitmask is that checklist packed into one number. You also remember which house you are standing at now. From there, you try going to an unchecked house by the shortest road.
 
-Base: `dp[1 << i][i] = 0` for every start node `i`.
-Transition: from `(mask, i)`, go to an unvisited node `j`:
+### Step-by-step procedure
+
+1. **Find shortest distance between every pair of nodes.** Because each edge has cost 1, run BFS (breadth-first search, exploring nearby nodes level by level) from each node.
+2. **Create DP table `dp[mask][i]`.** It means: minimum steps to visit nodes in `mask` and end at node `i`. Fill with a very big value.
+3. **Set start states.** For each node `i`, `dp[1<<i][i] = 0`. This means "start at `i`, only `i` visited, 0 steps".
+4. **Try moving to unvisited nodes.** For state `(mask, i)`, try every node `j` not in mask. New mask is `mask | (1<<j)`. New cost is `dp[mask][i] + dist[i][j]`.
+5. **Keep the better cost.** If new cost is smaller, save it in `dp[newMask][j]`.
+6. **Answer is min over `dp[fullMask][i]`.** `fullMask` means all nodes visited.
+
+### Small example: see data change
+
+Example 1: star graph, center `0`, leaves `1,2,3`. Distance between leaves is 2, center-leaf is 1.
+
+| Step | Visited mask (nodes) | End node | Cost | What happened |
+|------|----------------------|----------|------|---------------|
+| 1 | only node 1 | 1 | 0 | start at node 1 |
+| 2 | nodes 0,1 | 0 | 1 | move 1 -> 0 |
+| 3 | nodes 0,1,2 | 2 | 2 | move 0 -> 2 |
+| 4 | nodes 0,1,2 | 0 | 3 | another path ends at 0 |
+| 5 | all 0,1,2,3 | 3 | 4 | from end 2 go to 3 (cost 2+2), or end 0 go to 3 (cost 3+1) |
+
+Best answer for all visited is 4.
+
+### Pseudo-code
+
+```text
+dist = shortest distance between every pair (BFS from each node)
+
+dp[mask][i] = infinity
+for each node i:
+    dp[1<<i][i] = 0
+
+for mask from 0 to full:
+    for i in nodes:
+        if dp[mask][i] is infinity: continue
+        for j in nodes:
+            if j already visited in mask: continue
+            newMask = mask | (1<<j)
+            newCost = dp[mask][i] + dist[i][j]
+            dp[newMask][j] = min(dp[newMask][j], newCost)
+
+answer = min(dp[full][i] for all i)
 ```
-dp[mask | (1 << j)][j] = min(
-    dp[mask | (1 << j)][j],
-    dp[mask][i] + dist[i][j]
-)
-```
-Answer: `min over i of dp[(1 << n) - 1][i]`.
 
-Why it works: any walk visiting all nodes can be shortened to an order of first visits,
-and between those visits we use the shortest path. TSP tries all orders.
+### Why this is easy to remember
 
-Dry run on example 1 (star with center 0 and leaves 1,2,3):
-- Distances: leaf to leaf is 2 (through 0), center to leaf is 1.
-- Order 1, 0, 2, 3 costs `1 + 1 + 2 = 4`.
-- TSP DP finds this minimum.
+- **Bitmask = visited checklist in one number.**
+- **State = (visited set, where I am now).**
+- **BFS gives shortest road between any two nodes.**
+- **`n <= 12` is the hint** that bitmask DP is fast enough.
 
 ## 5. C++ Code
 
@@ -142,20 +173,17 @@ Output:
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(n * 2^n * n + n*(n+E)) | O(n * 2^n) | BFS for distances, then TSP over all masks and last nodes. |
-
-For `n = 12`, `n * 2^n * n` is about 590k transitions, which is fast.
+| Time | Space | Why in simple words |
+|------|-------|---------------------|
+| O(n * 2^n * n + n*(n+E)) | O(n * 2^n) | BFS finds pair distances. Then we try all masks and all node pairs. With `n<=12`, this is small enough. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- `n = 1`: answer 0.
-- Disconnected graph: some nodes are unreachable. The classic problem guarantees a connected graph.
-- Start can be any node; initialize every single-bit mask to 0.
-- Use a large `INF` for unreachable distances.
-- Do not forget `dist[i][i] = 0`.
-- Mask bit `i` means node `i` is already visited.
+- **Single node:** answer is 0.
+- **Not starting at every node:** you can start anywhere, so initialize all `dp[1<<i][i]=0`.
+- **Forgetting revisits are allowed:** use shortest path distances, not only direct edges.
+- **Bit operations wrong:** `mask & (1<<j)` checks visited; `mask | (1<<j)` adds node `j`.
+- **Big infinity value:** use a safe large number to avoid overflow when adding.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -172,15 +200,15 @@ For `n = 12`, `n * 2^n * n` is about 590k transitions, which is fast.
 
 ## 9. Quick Revision Notes
 
-- Bitmask stores the visited set; `1 << i` is node `i`.
-- `dp[mask][i]` = min steps to reach set `mask` ending at `i`.
-- Initialize `dp[1<<i][i] = 0` for all starts.
-- Add `dist[i][j]` when moving to unvisited `j`.
-- Answer is the minimum over `dp[full][i]`.
+- Bitmask tracks visited nodes; `n<=12` is the hint.
+- State: `(mask, currentNode)`.
+- Start anywhere: `dp[1<<i][i]=0`.
+- Move to unvisited `j` using shortest distance.
+- Answer: min of full mask over all end nodes.
 
 ## 10. Interview Tips
 
-- Explain the bitmask idea first, then the TSP transitions.
-- Say why all-pairs shortest distances handle revisits correctly.
-- Mention that `n <= 12` is the signal for `O(2^n * n^2)` DP.
-- Time budget: 5 minutes for modeling, 10 minutes for BFS and DP, 3 minutes for edges.
+- Say early: "n is small, so bitmask DP fits."
+- Explain bitmask as a checklist in one integer.
+- Mention BFS for pair distances because revisiting is allowed.
+- Walk through one mask transition to show understanding.

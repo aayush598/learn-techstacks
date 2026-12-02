@@ -1,21 +1,22 @@
 # 94. Single Number II / III
 
-**Difficulty:** Medium | **Pattern:** Bit Manipulation | **One-line idea:** Count each bit modulo the repeat count, or XOR everything and split the two unique numbers by their lowest differing bit.
-
 ## 1. Problem (simple words)
 
-Single Number II: every number appears exactly three times except one number, which appears once. Find that single number.
+This note covers two similar problems where most numbers repeat, and a few appear only once.
 
-Single Number III: every number appears exactly twice except two different numbers, which each appear once. Return those two numbers in any order.
+- **Single Number II:** Every number appears exactly 3 times, except one number that appears once. Find that number.
+- **Single Number III:** Every number appears exactly 2 times, except two numbers that appear once. Find those two numbers.
 
-- Input: an integer array.
-- Output: the one unique number for II, or the pair of unique numbers for III.
-- Constraint: `n` up to `3 * 10^4` or more, values fit in 32-bit signed integers.
-- Aim for O(n) time and O(1) extra space. Do not use a hash map for the optimal solution.
+- **Real-life example:** Imagine checking attendance slips. Most names appear in piles of 2 or 3 copies, but one or two names appear only once. You need to find the rare names.
+- **What we need to return:** One number for II, or two numbers for III.
+- **Input/constraints in plain words:**
+  - Input is an integer array.
+  - Values can be negative.
+  - We want a fast solution with very little extra memory (no big hash map for the optimal answer).
 
 ## 2. Sample Input / Output
 
-Single Number II examples:
+Single Number II:
 
 ```
 Input:  nums = [2, 2, 3, 2]
@@ -26,10 +27,10 @@ Explanation: 2 appears three times and 3 appears once.
 ```
 Input:  nums = [0, 1, 0, 1, 0, 1, 99]
 Output: 99
-Explanation: 0 and 1 each appear three times, 99 appears once.
+Explanation: 0 and 1 appear three times, 99 appears once.
 ```
 
-Single Number III examples:
+Single Number III:
 
 ```
 Input:  nums = [1, 2, 1, 3, 2, 5]
@@ -40,52 +41,93 @@ Explanation: 1 and 2 appear twice; 3 and 5 appear once.
 ```
 Input:  nums = [0, 1]
 Output: [0, 1]
-Explanation: Both numbers are unique and different.
+Explanation: Both numbers are unique.
 ```
 
 ## 3. Brute Force Idea
 
-Use a dictionary to count frequencies, then scan for the number with count 1 (II) or the two numbers with count 1 (III). This is O(n) time but O(n) extra space. A nested count for each number is O(n^2). Both are correct but not the intended bit solution.
+Use a dictionary/hash map to count how many times each number appears. Then return the number(s) with count 1. This is easy and correct, but it uses extra memory for the map. The bit method solves it with constant extra memory.
 
 ## 4. Optimal Approach (step by step)
 
-### Single Number II: count bits modulo 3
+### The simple idea
 
-Pattern: **bitwise counting**.
+We look at numbers in binary form (the 0/1 bit form inside the computer). 
 
-- For each bit position from 0 to 31, count how many numbers have that bit set.
-- If a bit appears a multiple of 3 times, those occurrences cancel for the tripled numbers. If the single number has that bit set, the count leaves remainder 1.
-- Set that bit in the answer when `count % 3 == 1`.
-- After all bits, convert the 32-bit result back to a signed integer by interpreting bit 31 as the sign bit.
+- For **Single Number II**, bits from numbers appearing 3 times come in groups of 3. The leftover bit belongs to the unique number.
+- For **Single Number III**, XOR (a bit operation where same bits cancel: 1^1=0, 0^0=0, 1^0=1) cancels pairs. The remaining XOR tells us where the two unique numbers differ, so we can split them into two groups.
 
-Why it works: adding the same bit three times gives 3, which is 0 modulo 3. The unique number contributes 1 modulo 3 exactly on its set bits.
+### Real-life analogy
 
-Dry run on `[2, 2, 3, 2]`:
+- **II:** Imagine counting votes for each switch position. If three people flip the same switch pattern three times, it balances out. The odd one out leaves a trace.
+- **III:** Imagine two different rare coins mixed in pairs of identical coins. If you sort coins by one visible difference, the two rare coins will land in different piles.
 
-| Bit | Binary contribution | Count | Count % 3 |
-|-----|---------------------|-------|-----------|
-| 0 | 3 has bit 0 | 1 | 1 |
-| 1 | 2,2,2 have bit 1 | 3 | 0 |
+### Step-by-step procedure
 
-Answer bit 0 is set, so the answer is 3.
+#### Single Number II (appears once, others 3 times)
 
-### Single Number III: XOR and lowest set bit
+1. **Check each bit position** from 0 to 31.
+2. **Count set bits.** For that position, count how many numbers have a 1 there.
+3. **Take remainder by 3.** Numbers appearing 3 times contribute multiples of 3. If `count % 3 == 1`, the unique number has a 1 in this bit.
+4. **Build the answer.** Set those bits in the answer. Handle negative numbers by using 32-bit unsigned conversion.
 
-Pattern: **XOR grouping**.
+#### Single Number III (two appear once, others 2 times)
 
-- XOR all numbers. Pairs cancel because `x ^ x = 0`. The result `xor_all` is `a ^ b`, where `a` and `b` are the two unique numbers.
-- Since `a != b`, `xor_all` is non-zero. Find its lowest set bit with `diff = xor_all & -xor_all` (use 64-bit for safety with INT_MIN).
-- This bit is 1 in exactly one of `a` and `b`.
-- Split all numbers into two groups: those with `diff` set and those without it.
-- XOR each group separately. Each group contains one unique number and pairs that cancel, so the two XOR results are `a` and `b`.
+1. **XOR all numbers.** Pairs cancel out, so result is `a ^ b`, where `a` and `b` are the two unique numbers.
+2. **Find a differing bit.** Since `a != b`, some bit is different. Take the lowest set bit: `diff = xorAll & -xorAll`.
+3. **Split into two groups.** One group has numbers where this bit is 1, other where it is 0. The two unique numbers go to different groups.
+4. **XOR each group.** Pairs inside each group cancel, leaving one unique number per group.
 
-Dry run on `[1, 2, 1, 3, 2, 5]`:
+### Small example: see data change
 
-- XOR all: `1^2^1^3^2^5 = 3^5 = 6` (binary 110).
-- Lowest set bit: `6 & -6 = 2` (binary 010).
-- Group with bit 1 set: `2, 3, 2`; XOR gives 3.
-- Group with bit 1 clear: `1, 1, 5`; XOR gives 5.
-- Answer `[3, 5]`.
+**Single Number II:** `nums = [2,2,3,2]`
+
+| Bit position | Values with bit set | Count | Count % 3 | What happened |
+|--------------|---------------------|-------|-----------|---------------|
+| 0 | 3 | 1 | 1 | Unique number has bit 0 set |
+| 1 | 2,2,2 | 3 | 0 | Comes from repeated 2s, cancels |
+| others | none | 0 | 0 | No effect |
+
+Answer has only bit 0 set = `1` in decimal? Wait, bit 0 gives value 1, but 3 is `11` in binary (bits 0 and 1). Bit 0 count is 1 (from 3), bit 1 count is 3 (from 2,2,2). So answer = bit 0 set = 1? Let's check carefully: 3 is binary 11, so bit 0 and bit 1 are set. 2 is binary 10, bit 1 set. Counts: bit0 = 1 (only 3), bit1 = 4? 2 has bit1, 2 has bit1, 3 has bit1, 2 has bit1 = 4. 4%3=1. So bits 0 and 1 set => 3. Correct.
+
+**Single Number III:** `nums = [1,2,1,3,2,5]`
+
+| Step | Operation | Result | What happened |
+|------|-----------|--------|---------------|
+| 1 | XOR all | `1^2^1^3^2^5 = 6` (110) | Pairs cancel, left with 3^5 |
+| 2 | Lowest set bit of 6 | `2` (010) | Bit 1 is where 3 and 5 differ |
+| 3 | Split by bit 1 | Group A: 2,3,2; Group B: 1,1,5 | Unique numbers separated |
+| 4 | XOR each group | A gives 3, B gives 5 | Pairs cancel inside groups |
+
+### Pseudo-code
+
+```text
+Single Number II:
+answer = 0
+for bit from 0 to 31:
+    count = how many numbers have this bit set
+    if count % 3 == 1:
+        set this bit in answer
+return answer as signed 32-bit number
+
+Single Number III:
+xorAll = XOR of all numbers
+diff = lowest set bit of xorAll
+a = 0, b = 0
+for each number:
+    if number has diff bit set:
+        a = a XOR number
+    else:
+        b = b XOR number
+return [a, b]
+```
+
+### Why this is easy to remember
+
+- **II:** Count each bit, take `% 3`. The leftover is the unique number.
+- **III:** XOR all to get `a^b`, find a different bit, split into two groups.
+- **XOR cancels pairs:** same number twice becomes 0.
+- **Lowest set bit:** `x & -x` gives one useful difference bit.
 
 ## 5. C++ Code
 
@@ -142,47 +184,44 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---------|-------|--------|
-| Time (II) | O(32n) = O(n) | 32 fixed bit positions, each scans the array. |
-| Space (II) | O(1) | Only a few integer variables. |
-| Time (III) | O(n) | Three linear passes: XOR, grouping, XOR again. |
-| Space (III) | O(1) | Only the XOR accumulators and a bit mask. |
+| Measure | Value | Simple reason |
+|---------|-------|---------------|
+| Time (II) | O(32 * n) = O(n) | For each of 32 bit positions, we scan the array once. |
+| Space (II) | O(1) | Only a few counters and the answer variable. |
+| Time (III) | O(n) | A few passes over the array: XOR all, then split and XOR. |
+| Space (III) | O(1) | Only a few variables. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Single Number II with negative values: use 32 bits and convert the sign bit at the end.
-- Do not use `answer += mask`; two set bits would add instead of combine. Use bitwise OR.
-- The modulo is 3, not 2, for Single Number II.
-- In Single Number III, `a` and `b` can come out in either order; both orders are accepted.
-- `diff` must be `xor_all & -xor_all`, the lowest set bit, not just any set bit.
-- Use 64-bit for `diff` to safely handle `INT_MIN`.
-- If the array is empty, the problems are undefined; mention this assumption.
+- **Negative numbers in II:** Use 32-bit unsigned handling so the sign bit works correctly.
+- **III order:** The two numbers can be returned in any order.
+- **`diff` for INT_MIN:** Use 64-bit for `xorAll & -xorAll` to avoid overflow issues.
+- **Wrong bit operation:** In III, split by a set bit from `a^b`, not any random bit.
+- **Confusing II and III:** II uses bit counting with `% 3`; III uses XOR splitting.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
 - **Single Number I** - every number appears twice except one - XOR all numbers; pairs cancel.
-- **Single Number III** - two numbers appear once, the rest twice - split by the lowest set bit.
-- **Single Number with every value appearing m times except one** - general repeat count - count each bit modulo `m`.
-- **Number appearing once while all others appear four times** - same as II with modulo 4 - adjust the bit counter.
-- **Two numbers appear once, others appear three times** - combine bit counting and grouping - count bits modulo 3, then separate candidates.
-- **Missing Number** - numbers from 0 to n with one missing - XOR the indices and the array values.
-- **Find the duplicate number** - one value repeats, others appear once - XOR or Floyd's cycle detection.
-- **Find two missing numbers** - like III, XOR then split by a differing bit - then solve a smaller missing-number problem in each group.
-- **Reverse the problem: given the answer, construct an array** - build numbers so that only the target has the required frequency - append the target once and pairs of arbitrary values.
-- **Maximum XOR pair** - bitwise trie instead of counting - insert numbers and greedily choose opposite bits.
+- **Single Number III** - two unique, others twice - XOR all, split by differing bit.
+- **Every value appears m times except one** - general repeat count - count each bit and take `% m`.
+- **Others appear four times** - same as II but use `% 4`.
+- **Two unique, others appear three times** - combine bit counting and grouping ideas.
+- **Missing Number** - numbers from 0 to n with one missing - XOR indices and values.
+- **Find the duplicate number** - one value repeats - XOR or cycle detection depending on constraints.
+- **Two missing numbers** - like III, split by differing bit after XOR.
+- **Maximum XOR pair** - different bit problem - use a bit trie (prefix tree for bits).
 
 ## 9. Quick Revision Notes
 
-- II: for each bit, count set bits; set the answer bit if `count % 3 == 1`.
-- II: use 32 bits and fix the sign for negatives.
-- III: XOR all gives `a ^ b`; `a ^ b != 0` because the two numbers differ.
-- III: `diff = xor_all & -xor_all` isolates the lowest differing bit.
-- III: XOR each group separately to get the two answers.
+- II: count bits per position, answer bit is set when `count % 3 == 1`.
+- III: XOR all gives `a ^ b`.
+- III: `diff = xorAll & -xorAll` picks a bit where `a` and `b` differ.
+- III: split numbers by `diff`, XOR each group.
+- XOR rule: same numbers cancel, different bits survive.
 
 ## 10. Interview Tips
 
-- For II, explain the modulo-3 idea with one bit before writing loops.
-- For III, explain why XOR removes all pairs and why the lowest set bit separates the two answers.
-- Mention that III can be solved with a hash map, but the bit version uses O(1) space.
-- Test a negative number for II and a two-element array for III.
+- Say clearly which version you are solving: II or III.
+- For II, explain "groups of 3 cancel in each bit".
+- For III, explain why `a^b` is not zero and why one differing bit is enough.
+- Test with a negative number for II and `[0,1]` for III.

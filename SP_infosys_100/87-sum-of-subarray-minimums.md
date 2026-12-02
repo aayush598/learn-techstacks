@@ -1,16 +1,20 @@
 # 87. Sum of Subarray Minimums
 
-**Difficulty:** Medium | **Pattern:** Monotonic Stack + Contribution Technique | **One-line idea:** For each element, count subarrays where it is the minimum, then add `value * count`.
+**Difficulty:** Medium | **Pattern:** Monotonic Stack + Contribution Technique | **One-line idea:** For each number, count how many subarrays pick it as the minimum, then add its share.
 
 ## 1. Problem (simple words)
 
-You get an array of integers. Look at every continuous subarray. For each subarray, take its minimum value. Add all those minimums together. Return the total.
+We are given an array of numbers. A subarray is a continuous piece of the array. For every subarray, take its smallest number. Add all those smallest numbers together.
 
-- Input: an array `arr` of `n` integers.
-- Output: one integer, the sum of the minimum of every subarray.
-- Constraints: `n` up to `10^5`, values can repeat. An O(n^2) loop over all subarrays is too slow.
+**Real-life example:** Imagine many groups of people standing in a line. In each group, the shortest person decides the group's "minimum height". We want the total of all those minimum heights from every possible group.
 
-Example: `arr = [3, 1, 2]` has 6 subarrays: `[3], [3,1], [3,1,2], [1], [1,2], [2]`. Their minimums are `3, 1, 1, 1, 1, 2`, so the answer is 9.
+**What we need to return:** One number: the sum of minimums of all subarrays.
+
+**Input/constraints in plain words:**
+- Input is an array `arr`.
+- `arr` can have up to `10^5` elements.
+- Values can repeat.
+- Checking every subarray one by one is too slow.
 
 ## 2. Sample Input / Output
 
@@ -18,57 +22,75 @@ Example 1
 ```
 Input:  arr = [3, 1, 2]
 Output: 9
-Explanation: The six subarray minimums are 3, 1, 1, 1, 1, 2 and they add to 9.
+Explanation: Subarrays are [3],[1],[2],[3,1],[1,2],[3,1,2] with minimums 3,1,2,1,1,1. Total = 9.
 ```
 
 Example 2
 ```
-Input:  arr = [1, 2, 3, 4]
-Output: 20
-Explanation: Length 1 gives 1+2+3+4=10, length 2 gives 1+2+3=6, length 3 gives 1+2=3, and length 4 gives 1, total 20.
-```
-
-Example 3
-```
-Input:  arr = [1, 1, 1]
-Output: 6
-Explanation: Three single-element subarrays give 1 each and two longer subarrays give 1 each.
+Input:  arr = [11, 81, 94, 43, 3]
+Output: 444
+Explanation: Adding the minimum of every continuous subarray gives 444.
 ```
 
 ## 3. Brute Force Idea
 
-Run two loops: choose a start `i`, then extend the end `j`, and keep the running minimum. Add that minimum to the answer. This is O(n^2) time and O(1) extra space. For `n = 10^5` it performs about 5 billion steps, so it will fail.
+Pick every start index and every end index, keep the minimum while extending, and add it. This checks all subarrays, so time is O(n^2). For `n = 10^5`, that is too much.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **monotonic stack + contribution**.
+### The simple idea
+Instead of looking at subarrays, look at each number and ask: "In how many subarrays am I the minimum?" If a number appears as minimum in `count` subarrays, its contribution is `number * count`. A monotonic stack (a stack that keeps values in increasing or decreasing order) helps find this count fast.
 
-Instead of visiting subarrays, visit elements. Ask: "In how many subarrays is `arr[i]` the chosen minimum?" Multiply that count by `arr[i]` and add it.
+### Real-life analogy
+Imagine you are the shortest person in some photo groups. To count your groups, see how far you can stretch left and right before a shorter-or-equal person blocks you. Your total groups are left choices times right choices.
 
-To make each element win exactly once, use a fixed rule for ties:
+### Step-by-step procedure
+1. **Find previous smaller-or-equal on left (`prev`).** For `arr[i]`, `prev[i]` is nearest left index with value `<= arr[i]`. If none, use `-1`.
+2. **Find next smaller on right (`next`).** `next[i]` is nearest right index with value `< arr[i]`. If none, use `n`.
+3. **Use one strict and one non-strict rule.** This avoids counting the same subarray twice when values are equal.
+4. **Count subarrays where `arr[i]` is minimum.** Left choices = `i - prev[i]`. Right choices = `next[i] - i`. Count = left * right.
+5. **Add contribution.** `ans += arr[i] * count`.
+6. **Use 64-bit numbers for sum/count.** Counts can become large.
 
-- For `arr[i]`, find `prev[i]`: the nearest index on the left with value `<= arr[i]`.
-- Find `next[i]`: the nearest index on the right with value `< arr[i]`.
-- Then `arr[i]` is the chosen minimum for every subarray that starts in `(prev[i], i]` and ends in `[i, next[i])`.
-- Count = `(i - prev[i]) * (next[i] - i)`.
-- Contribution = `arr[i] * count`.
+### Small example: see data change
 
-One side uses `<=` and the other uses `<`. This breaks ties so two equal values never both claim the same subarray.
+Example: `arr = [3, 1, 2]`
 
-How to find the two arrays in O(n):
+| Step | i | arr[i] | prev index | next index | Left choices | Right choices | Count | Contribution |
+|------|---|--------|------------|------------|--------------|---------------|-------|--------------|
+| 1 | 0 | 3 | -1 | 1 | 1 | 1 | 1 | 3 |
+| 2 | 1 | 1 | -1 | 3 | 2 | 2 | 4 | 4 |
+| 3 | 2 | 2 | 1 | 3 | 1 | 1 | 1 | 2 |
 
-- Left to right: keep a stack of indices with increasing values. While `arr[stack[-1]] > arr[i]`, pop. The new top is `prev[i]`.
-- Right to left: while `arr[stack[-1]] >= arr[i]`, pop. The new top is `next[i]`.
+Total = `3 + 4 + 2 = 9`.
 
-Dry run on `[3, 1, 2]`:
+### Pseudo-code
 
-| i | arr[i] | prev[i] | next[i] | count | contribution |
-|---|--------|---------|---------|-------|--------------|
-| 0 | 3 | -1 | 1 | (0+1)*(1-0)=1 | 3 |
-| 1 | 1 | -1 | 3 | (1+1)*(3-1)=4 | 4 |
-| 2 | 2 | 1 | 3 | (2-1)*(3-2)=1 | 2 |
+```text
+for each i from left to right:
+    pop stack while stack top > arr[i]
+    prev[i] = stack top or -1
+    push i
 
-Total = 3 + 4 + 2 = 9.
+clear stack
+for each i from right to left:
+    pop stack while stack top >= arr[i]
+    next[i] = stack top or n
+    push i
+
+ans = 0
+for each i:
+    count = (i - prev[i]) * (next[i] - i)
+    ans += arr[i] * count
+return ans
+```
+
+### Why this is easy to remember
+
+- **Each number gets its own share.** Contribution = value * count.
+- **Left boundary and right boundary.** Two walls decide how far minimum stays.
+- **One side uses `<=`, other uses `<`.** This handles duplicates safely.
+- **Stack gives nearest smaller quickly.** No repeated scanning.
 
 ## 5. C++ Code
 
@@ -118,19 +140,18 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---------|-------|--------|
-| Time | O(n) | Each index is pushed and popped at most once in each pass. |
-| Space | O(n) | Two arrays and one stack hold indices. |
+| Measure | Value | Plain-language reason |
+|---------|-------|-----------------------|
+| Time | O(n) | Each index is pushed and popped from stack only a few times. |
+| Space | O(n) | We keep `prev`, `next`, and a stack. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Empty array: return 0.
-- One element: answer is that element.
-- Equal values: keep `>` on one side and `>=` on the other; using the same sign twice double-counts.
-- Negative values: the formula still works; do not skip them.
-- Very large answers: use `long long` in C++.
-- Use `n` as the sentinel for `next`, and `-1` for `previous`, so counts are correct at the borders.
+- **Duplicates:** use `>` on one side and `>=` on other, otherwise you double-count.
+- **Empty array:** return 0.
+- **Large answer:** use 64-bit for count and apply modulo if problem asks.
+- **Wrong boundary:** use `-1` for left and `n` for right when none exists.
+- **Stack stores indexes, not values.** Indexes help compute distance.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -146,15 +167,14 @@ int main() {
 
 ## 9. Quick Revision Notes
 
-- Contribution = `value * (i - prev) * (next - i)`.
-- Left pass pops `>`; right pass pops `>=` to break ties once.
-- Borders: `prev = -1`, `next = n`.
-- Stack stores indices, not values.
-- Two linear passes, then one summing pass: O(n) overall.
+- Contribution formula: `arr[i] * (i-prev[i]) * (next[i]-i)`.
+- Use monotonic stack to find previous/next boundaries.
+- Handle duplicates with one strict, one non-strict comparison.
+- Use 64-bit for counts.
 
 ## 10. Interview Tips
 
-- Start by saying you will count contributions per element, not enumerate subarrays.
-- Explain the tie rule out loud; it is the part interviewers check most.
-- Draw the table of `prev`, `next`, and count for `[3,1,2]` before coding.
-- Finish by checking the duplicate case `[1,1,1]` to prove the tie rule.
+- Say "count contribution per element" instead of "check all subarrays".
+- Explain duplicate rule clearly; interviewers often ask this.
+- Draw the left/right boundary for one element.
+- Mention O(n) because each element enters/leaves stack once.

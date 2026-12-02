@@ -1,24 +1,26 @@
 # 30. Partition Equal Subset Sum / Min Subset Sum Difference
 
-**Difficulty:** Medium | **Pattern:** 0/1 Subset-Sum Knapsack | **One-line idea:** a boolean knapsack over possible subset sums; for equal partition, check whether sum/2 is reachable.
+**Difficulty:** Medium | **Pattern:** 0/1 Subset-Sum Knapsack (pick or skip) | **One-line idea:** Check which sums are possible using each number once; for equal partition, see if half total is possible.
 
 ## 1. Problem (simple words)
 
 ### Main problem: Partition Equal Subset Sum
 
-Given an array of positive integers `nums`, decide if it can be split into two subsets whose sums are equal.
+You have a list of positive numbers. Can you split them into two groups so both groups have the same total sum? Each number must go into exactly one group.
 
-Each element goes into exactly one of the two subsets.
+**Real-life example:** You have bags of candies with different counts. You want to give two friends equal total candies without opening any bag.
 
-- Input: integer array nums.
-- Output: true if an equal partition exists, else false.
-- Constraints: n up to about 200, values up to about 100, so total sum up to about 20000.
+**What we need to return:** `true` if equal split is possible, else `false`.
 
-If the total sum is odd, equal halves are impossible immediately.
+**Input/constraints in plain words:**
+- `nums` is an array of positive integers.
+- Array size can be up to about 200.
+- Values can be up to about 100.
+- Total sum can be up to about 20000.
 
 ### Second problem: Minimum Subset Sum Difference
 
-Split the array into two subsets so that the absolute difference of their sums is as small as possible. Return that minimum difference. A complete solution for this is in Section 8.
+Split the array into two groups so their sums are as close as possible. Return the smallest difference. (Code is in Section 8.)
 
 ## 2. Sample Input / Output
 
@@ -27,7 +29,7 @@ Example 1 (equal partition):
 ```text
 Input: nums = [1, 5, 11, 5]
 Output: true
-Explanation: Total is 22. Subset [11] and subset [1, 5, 5] both sum to 11.
+Explanation: Total 22, half 11. Groups [11] and [1,5,5].
 ```
 
 Example 2 (equal partition):
@@ -35,7 +37,7 @@ Example 2 (equal partition):
 ```text
 Input: nums = [1, 2, 3, 5]
 Output: false
-Explanation: Total is 11, which is odd, so equal halves are impossible.
+Explanation: Total 11 is odd, cannot split equally.
 ```
 
 Example 3 (equal partition):
@@ -43,7 +45,7 @@ Example 3 (equal partition):
 ```text
 Input: nums = [2, 2, 3, 5]
 Output: false
-Explanation: Total is 12 and half is 6, but no subset sums to 6.
+Explanation: Total 12, half 6, but no subset makes 6.
 ```
 
 Example 4 (minimum difference):
@@ -51,59 +53,66 @@ Example 4 (minimum difference):
 ```text
 Input: nums = [1, 6, 11, 5]
 Output: 1
-Explanation: Total is 23. The best subset sums to 11, so the difference is 23 - 2*11 = 1.
+Explanation: Best split gives sums 11 and 12, difference 1.
 ```
 
 ## 3. Brute Force Idea
 
-For the equal partition, try every subset and check whether its sum is half of the total. There are 2^n subsets, which is too slow for n = 200. For the minimum difference, the same problem appears: try every subset and track the best difference. Again O(2^n).
+Try every subset and check its sum. There are 2^n subsets, which is too many. For 200 numbers, brute force is impossible. We need to remember which sums are possible.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: 0/1 subset-sum knapsack. The "weight" of each item is its value, and the "capacity" is the target sum.
+### The simple idea
 
-### Equal partition
+This is a 0/1 knapsack style problem (pick or skip each item once). Make a boolean array `dp` where `dp[s]` means "can we make sum `s`?" For equal partition, target is `total/2`.
 
-1. Compute `total = sum(nums)`. If `total` is odd, return false.
-2. Set `target = total / 2`. We need a subset that sums exactly to target.
-3. Create a boolean array `dp` of size `target + 1`. `dp[s]` is true if sum s can be made.
-4. `dp[0] = true`, because the empty subset makes sum 0.
-5. For each number `num`:
-   - Traverse sums from `target` down to `num`.
-   - If `dp[s - num]` is true, then `dp[s]` becomes true.
-   - Traversing downward is required so each number is used at most once.
-6. Return `dp[target]`.
+### Real-life analogy
 
-Why it works: this is the classic 0/1 knapsack. Each item can be taken or skipped. The backward scan prevents using the same item twice in one update.
+Think of a weighing scale. You have fixed weights (numbers). You want to know if you can make exactly half of total weight on one side. You try adding each weight, but each weight can be used only once.
 
-Dry run on nums = [1, 5, 11, 5], target = 11:
+### Step-by-step procedure
 
-| After item | Reachable sums (up to 11) |
-|------------|---------------------------|
-| start | 0 |
-| 1 | 0, 1 |
-| 5 | 0, 1, 5, 6 |
-| 11 | 0, 1, 5, 6, 11 |
-| 5 | 0, 1, 5, 6, 10, 11 |
+1. **Find total sum.** If total is odd, return false.
+2. **Set target.** `target = total / 2`.
+3. **Make dp array.** `dp[0] = true`, others false.
+4. **Process each number.** For number `num`, go from `target` down to `num`.
+5. **Update possible sums.** If `dp[s-num]` is true, set `dp[s] = true`. Going backward makes sure we use `num` only once.
+6. **Return `dp[target]`.**
 
-`dp[11]` is true, so the answer is true.
+### Small example: see data change
 
-### Minimum subset sum difference
+Example 1: `nums=[1,5,11,5]`, `total=22`, `target=11`.
 
-Let `total = sum(nums)` and `half = total / 2`. Run the same subset-sum DP up to `half`. Find the largest reachable sum `s <= half`. The other subset has sum `total - s`, so the difference is `total - 2*s`. Smaller difference means `s` as close to half as possible.
+| Step | Number processed | Possible sums (up to 11) | What happened |
+|------|------------------|--------------------------|---------------|
+| 1 | start | {0} | Empty group makes sum 0 |
+| 2 | 1 | {0,1} | Can make 1 |
+| 3 | 5 | {0,1,5,6} | Add 5 to old sums |
+| 4 | 11 | {0,1,5,6,11} | Target 11 becomes possible |
+| 5 | 5 | {0,1,5,6,10,11} | More sums possible, 11 still possible |
 
-Pseudo-code:
+### Pseudo-code
 
 ```text
 total = sum(nums)
 if total is odd: return false
 target = total / 2
+
 dp[0] = true
 for num in nums:
   for s from target down to num:
-    dp[s] = dp[s] or dp[s - num]
+    if dp[s-num] is true:
+      dp[s] = true
+
 return dp[target]
 ```
+
+### Why this is easy to remember
+
+- **Odd total = impossible.**
+- **Half is the target.**
+- **dp[s] means sum possible.**
+- **Loop backward for 0/1 choice.** Each number used once.
 
 ## 5. C++ Code
 
@@ -148,31 +157,26 @@ false
 true
 ```
 
-The empty array is considered splittable into two empty subsets, so the answer is true. If your judge defines it differently, handle the empty case at the start.
+The empty array is treated as splittable into two empty groups. If your problem says otherwise, handle it separately.
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(n * target) | O(target) | Each item scans the sums up to target once. target is at most total/2. |
-
-For the minimum difference, the time is also O(n * total/2) and the space is O(total/2).
+| Time | Space | Why in plain words |
+|------|-------|--------------------|
+| O(n * target) | O(target) | For each number, we scan possible sums once. We keep one 1D array. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Odd total: immediately false for equal partition.
-- Empty array: total 0, target 0, `dp[0]` is true. Decide the expected answer per problem statement.
-- Zeros in the array: they do not change reachable sums, but they still count as elements. The DP is unaffected.
-- Negative numbers: the standard subset-sum DP assumes non-negative values. If negatives are allowed, shift values or use a different formulation.
-- Always scan sums backward in 0/1 knapsack. A forward scan allows reusing the same item multiple times, which is a different problem.
-- Loop bound `s >= num` stops at `num` inclusive. Do not go below `num`.
-- For minimum difference, scan from half downward and take the first reachable s.
-- The difference formula is `total - 2*s`, not `total - s`.
-- In C++, `total` can be large in other variants; use an appropriate integer type.
+- **Odd total:** immediately false.
+- **Empty array:** usually true; confirm problem statement.
+- **Backward loop is required:** forward loop reuses same number many times.
+- **Loop bound:** go down to `num`, not below.
+- **Negative numbers:** this simple DP assumes non-negative numbers.
+- **Minimum difference formula:** `total - 2*s`, not `total - s`.
 
-## 8. Pattern Family / Variations
+## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Minimum Subset Sum Difference** - minimize `total - 2*s` over reachable `s <= total/2` - reuse the same DP and scan downward from half for the first reachable sum. Complete code:
+- **Minimum Subset Sum Difference** - find closest sum to half. Complete code:
 
 ```cpp
 #include <bits/stdc++.h>
@@ -206,28 +210,26 @@ int main() {
 }
 ```
 
-- **Subset Sum equals target** - the direct template, return `dp[target]` - same code without the even check.
-- **Target Sum (count ways)** - assign plus or minus to reach a target - transform to subset sum and count with additions instead of booleans.
-- **Partition to K Equal Sum Subsets** - split into k equal parts - backtracking with sorting and pruning, or bitmask DP for small n.
-- **Last Stone Weight II** - smash stones and minimize the remaining weight - exactly the minimum subset difference.
-- **Count subsets with a given sum** - replace boolean OR with `dp[s] += dp[s-num]` - remember the base `dp[0] = 1`.
-- **Minimum number of coins / items to reach a sum** - use min instead of OR - 0/1 if each item is used once, unbounded if repeats are allowed.
-- **Reverse the problem: find an array with a given partition answer** - construct numbers whose reachable sums include the target - usually a constructive exercise; balance the two sides.
-- **Partition with a limit on subset size** - add a dimension for count - state `(sum, count)`.
-- **Multi-dimensional knapsack** - each item has two weights - add another capacity dimension.
+- **Subset Sum equals target** - same DP, return whether target is reachable.
+- **Target Sum (plus/minus signs)** - convert to subset sum counting.
+- **Partition to K Equal Sum Subsets** - harder; backtracking or bitmask DP.
+- **Last Stone Weight II** - same as minimum subset difference.
+- **Count subsets with given sum** - change boolean to count.
+- **Knapsack 0/1** - same pick/skip pattern with value and weight.
+- **Coin Change** - related DP, but coins can be reused in unbounded version.
+- **Partition with equal sum and equal size** - add size dimension.
 
 ## 9. Quick Revision Notes
 
-- Equal partition: total must be even, target = total/2.
-- `dp[s]` = can we make sum s using some processed items.
-- `dp[0] = true`; scan sums backward for 0/1 items.
-- Answer equal partition: `dp[target]`.
-- Minimum difference: largest reachable `s <= total/2`, answer `total - 2*s`.
-- Time O(n * target), space O(target).
+- Equal partition: total even, target = total/2.
+- `dp[s]` = sum `s` possible.
+- Backward loop = use each number once.
+- Answer: `dp[target]`.
+- Min difference: `total - 2*s` for closest reachable `s <= half`.
 
 ## 10. Interview Tips
 
-- Say the reduction first: equal partition is subset sum with target total/2.
-- Explain why the backward scan prevents reuse. This is a favorite follow-up.
-- Mention the odd-sum early exit before any DP.
-- Time budget: about 10 minutes for equal partition, 3 more minutes for minimum difference. Test empty, odd total, and zeros.
+- Start with odd-total check.
+- Explain why backward loop matters.
+- Mention minimum subset difference as direct follow-up.
+- Test odd total, empty array, and normal case.

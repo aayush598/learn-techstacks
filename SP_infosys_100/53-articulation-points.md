@@ -1,16 +1,20 @@
 # 53. Articulation Points
 
-**Difficulty:** Hard | **Pattern:** DFS low-link (Tarjan) | **One-line idea:** A vertex is an articulation point if removing it increases the number of connected components.
-
 ## 1. Problem (simple words)
 
-You have an undirected graph with `n` vertices and `e` edges. An **articulation point**
-(cut vertex) is a vertex whose removal (together with its edges) splits the graph into more
-connected pieces.
+You have an undirected graph (connections go both ways). An **articulation point** is a node that, if removed, breaks the graph into more pieces.
 
-Input: `n`, and `edges`, a list of `[u, v]` pairs.
-Output: all articulation points (any order).
-Constraints: `n` up to about 10^5, edges up to about 10^5.
+Your job is to find all such nodes.
+
+**Real-life example:** Think of a city road network. An articulation point is like a single important junction. If it closes, some areas cannot reach others.
+
+**What we need to return:** The list of articulation points.
+
+**Input/constraints in plain words:**
+- `n` vertices and a list of edges `[u, v]`.
+- Graph is undirected.
+- `n` and edges can be large (around 100000).
+- A node can be an articulation point even if it is not a bridge endpoint.
 
 ## 2. Sample Input / Output
 
@@ -37,56 +41,70 @@ Explanation: A triangle stays connected after removing any single vertex.
 
 ## 3. Brute Force Idea
 
-For each vertex, remove it, count connected components with DFS, and compare to the original
-count. Cost O(V * (V + E)), too slow for large graphs.
+Remove one node at a time, then check how many connected parts remain. If parts increase, that node is an articulation point. Doing a full graph check for every node is too slow.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **Tarjan's low-link DFS for cut vertices.** Same `disc` and `low` arrays as bridges,
-but the test changes slightly.
+### The simple idea
+Use the same DFS time idea as bridges. For a node, look at its DFS children. If a child cannot reach back to an ancestor of the current node, then removing the current node disconnects that child side. The root node has a special rule.
 
-Why it works: during DFS, take a tree edge `u -> v`. If `low[v] >= disc[u]`, then v's subtree
-cannot reach any ancestor of u, so removing u disconnects v's subtree. The strictness changed
-from `>` to `>=` because u itself is removed here.
+### Real-life analogy
+Imagine a tour guide leading groups through rooms. If a group can only return to the main hall by passing through the guide's current room, that room is critical. Remove it, and that group gets stuck.
 
-Special rule for the DFS root: the root has no ancestor, so the rule does not apply. The root
-is an articulation point only if it has **two or more** DFS children.
+### Step-by-step procedure
+1. **Build the graph** as an adjacency list (for each node, list its neighbors).
+2. **Track `disc` and `low`.** `disc[u]` is visit time, `low[u]` is earliest visit time reachable from `u`'s DFS subtree.
+3. **DFS visit.** Set `disc[u]=low[u]=timer++`, and count DFS children.
+4. **For an unvisited neighbor `v`:** DFS into it, then set `low[u]=min(low[u], low[v])`.
+5. **Articulation rule for non-root:** if `parent != -1` and `low[v] >= disc[u]`, mark `u`. `>=` means child cannot reach above `u`.
+6. **Root rule:** if `parent == -1` and `children > 1`, mark root. Two DFS children mean removing root separates them.
+7. **Back edge:** if `v` is visited and not parent, `low[u]=min(low[u], disc[v])`.
 
-Dry run on sample 1 (`0-1-2-0`, plus `1-3-4`):
-- DFS from 0: disc[0]=1, 1: disc=2, 2: disc=3, back edge 2->0 => low[2]=1.
-- Back at 1: low[1]=1, `low[2]=1 >= disc[1]=2`? No. So 2 is not articulating from 1.
-- 1 explores 3: disc[3]=4, 4: disc=5, low[4]=5 => `5 >= 4`, so 3 is articulation.
-- Back at 1: `low[3]=4 >= disc[1]=2`, so 1 is articulation.
-- Back at 0 (root): children count = 1, so 0 is not articulation.
-- Answer: `[1, 3]`.
+### Small example: see data change
 
-Steps:
-1. Build the adjacency list. Use `timer`.
-2. DFS(u, parent):
-   - set `disc[u] = low[u] = timer`, children = 0.
-   - for each neighbor v:
-     - if v == parent: skip.
-     - if unvisited: recurse, children += 1, `low[u] = min(low[u], low[v])`.
-       - if parent != -1 and `low[v] >= disc[u]`: mark u.
-       - else if parent == -1 and children > 1: mark u.
-     - else: `low[u] = min(low[u], disc[v])`.
-3. Collect marked vertices.
+Example 1: `0-1-2-0` and `1-3-4`
 
-Pseudo-code:
-```
-dfs(u,parent):
-    disc[u]=low[u]=timer++
-    children=0
-    for v in adj[u]:
-        if v==parent: continue
-        if not disc[v]:
-            children+=1; dfs(v,u)
-            low[u]=min(low[u],low[v])
-            if parent!=-1 and low[v]>=disc[u]: mark u
+| Step | Node / event | disc | low | Children/Check | Marked? | Why |
+|------|---------------|------|-----|----------------|---------|-----|
+| 1 | Visit 0 (root) | 1 | 1 | children=0 | No | Root rule checked later |
+| 2 | Visit 1 | 2 | 2 | child of 0 | - | DFS deeper |
+| 3 | Visit 2 | 3 | 1 after back edge to 0 | back edge | No | Cycle gives back route |
+| 4 | Back to 1 | 2 | 1 | `low[2]>=disc[1]? 1>=2` No | No | 2 can reach 0 |
+| 5 | Visit 3 | 4 | 4 | child of 1 | - | DFS deeper |
+| 6 | Visit 4 | 5 | 5 | child of 3 | - | leaf side |
+| 7 | Back to 3 | 4 | 4 | `low[4]>=disc[3]? 5>=4` Yes | **3** | 4 cannot reach above 3 |
+| 8 | Back to 1 | 2 | 1 | `low[3]>=disc[1]? 4>=2` Yes | **1** | 3-side cannot reach above 1 |
+| 9 | Back to 0 | 1 | 1 | root children=1 | No | Root has only one DFS child |
+
+Answer: `[1,3]`.
+
+### Pseudo-code
+```text
+disc=0, low=0, timer=0, mark all not articulation
+
+function dfs(u, parent):
+    disc[u]=low[u]=++timer
+    children = 0
+    for v in neighbors[u]:
+        if v == parent: continue
+        if disc[v] == 0:
+            children++
+            dfs(v, u)
+            low[u] = min(low[u], low[v])
+            if parent != -1 and low[v] >= disc[u]: mark u
         else:
-            low[u]=min(low[u],disc[v])
-    if parent==-1 and children>1: mark u
+            low[u] = min(low[u], disc[v])
+    if parent == -1 and children > 1: mark u
+
+run dfs for all unvisited nodes
+return marked nodes
 ```
+
+### Why this is easy to remember
+- **Same as bridges, but node removal.** Use `>=` instead of `>`.
+- **Root is special.** Root is critical only with more than one DFS child.
+- **low means back reach.** If child cannot reach above you, you are important.
+- **Mark once.** A node may satisfy condition multiple times; marking once is enough.
 
 ## 5. C++ Code
 
@@ -162,18 +180,17 @@ Output:
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(V + E) | O(V + E) | Single DFS over all vertices and edges; adjacency list storage. |
+| Time | Space | Why |
+|------|-------|-----|
+| `O(V + E)` | `O(V + E)` | One DFS pass over nodes and edges. We store graph, disc, low, and mark arrays. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Root with only one DFS child is NOT an articulation point.
-- Disconnected graph: run DFS from every unvisited node.
-- `low[v] >= disc[u]` uses `>=` for vertices, but `>` for bridges.
-- Parallel edges: skipping `v == parent` may drop a valid second edge; use edge ids.
-- Deep recursion on long paths: increase stack or write iterative DFS if needed.
-- Isolated vertices are not articulation points.
+- **Root rule missed:** root with one child is not articulation point.
+- **Used `>` instead of `>=`:** for articulation points, equality matters.
+- **Disconnected graph:** start DFS from every unvisited node.
+- **Marking duplicates:** same node can be detected again; keep a boolean mark.
+- **Parallel edges:** may need edge IDs in some implementations.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -189,15 +206,15 @@ Output:
 
 ## 9. Quick Revision Notes
 
-- Vertex rule: `low[child] >= disc[u]`.
-- Bridge rule: `low[child] > disc[u]`.
-- Root rule: articulation if `children > 1`.
-- Back edge: `low[u] = min(low[u], disc[v])`.
-- Run DFS on all components.
+- Articulation point = removing node splits graph.
+- Non-root: `low[child] >= disc[node]`.
+- Root: more than 1 DFS child.
+- Bridges use `>`, articulation points use `>=`.
+- One DFS gives answer.
 
 ## 10. Interview Tips
 
-- Contrast the bridge and articulation tests; interviewers love that question.
-- State the root special case early so you do not forget it.
-- Mention parallel edges and recursion depth.
-- Time budget: about 30 minutes.
+- Compare with bridges clearly; interviewers often ask both.
+- Explain the root special case with a small example.
+- Say "cannot reach above me" to explain `low[v] >= disc[u]`.
+- Mention time complexity `O(V+E)`.

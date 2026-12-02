@@ -1,13 +1,19 @@
 # 82. Longest Palindromic Substring (Manacher)
 
-**Difficulty:** Hard | **Pattern:** Manacher's Algorithm | **One-line idea:** Expand palindromes around centers in linear time by reusing mirror palindrome information.
+**Difficulty:** Hard | **Pattern:** Manacher's Algorithm | **One-line idea:** Reuse mirror palindrome information to find the longest palindrome in one pass.
 
 ## 1. Problem (simple words)
 
-You are given a string `s`. Find the longest substring that reads the same forward and backward.
+We are given a string. We need the longest part inside it that reads the same from left to right and right to left.
 
-Input: string `s`, length `n` can be up to `10^4` or `10^5`.
-Output: longest palindromic substring. If many answers, any one is fine.
+**Real-life example:** Words like "level" or "madam" look the same in a mirror. We want the longest mirror-like piece inside the given text.
+
+**What we need to return:** The longest palindromic substring. If there are many, any one is fine.
+
+**Input/constraints in plain words:**
+- Input is a string `s`.
+- `s` can be thousands of characters long.
+- We should avoid checking every substring again and again.
 
 ## 2. Sample Input / Output
 
@@ -27,46 +33,70 @@ Explanation: Both characters form the longest palindrome.
 
 ## 3. Brute Force Idea
 
-Try every possible substring and check if it is palindrome. There are O(n^2) substrings and checking each is O(n), total O(n^3).
-
-A better brute force is expand around center: for each center expand left/right while equal. O(n^2) time, O(1) space. Good, but Manacher does O(n).
+Check every possible substring and test if it is a palindrome. That is slow because there are many substrings. A better simple idea is to expand around each center, which is O(n^2). That is okay for small strings, but Manacher's algorithm is faster: O(n).
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **Manacher's Algorithm**.
+### The simple idea
+A palindrome has a mirror. If we already know a big palindrome, the right side can copy information from the left side. Manacher uses this mirror trick so it does not expand from scratch every time. We also add `#` between letters so odd and even palindromes look the same.
 
-### Problem with odd/even centers
-Palindromes can be odd length ("aba") or even length ("bb"). To handle both uniformly, transform string:
-`s = "abba"` -> `t = "^#a#b#b#a#$"`
-Add `^` and `$` sentinels to avoid bounds checks. `#` between chars makes every palindrome odd in transformed string.
+### Real-life analogy
+Imagine folding a paper exactly at the center of a word. The left and right sides match like a mirror. If you already checked the left fold, you can guess the right fold before checking carefully.
 
-### Manacher idea (clear explanation)
-Maintain:
-- `p[i]` = radius of palindrome centered at `i` in transformed string. Actual palindrome length in original string is `p[i]`.
-- `center` and `right` = center and right boundary of the rightmost known palindrome.
+### Step-by-step procedure
+1. **Transform the string.** Change `"abba"` to `^#a#b#b#a#$`. The `#` makes every palindrome have an odd center. `^` and `$` are safe guards at ends.
+2. **Keep a radius array `p`.** `p[i]` means how far palindrome at center `i` can expand.
+3. **Keep current rightmost palindrome.** Store its `center` and `right` boundary.
+4. **Use mirror first.** For index `i`, mirror is `2*center - i`. If `i` is inside `right`, start with `p[i] = min(right-i, p[mirror])`.
+5. **Expand carefully.** Try to expand more while left and right characters match.
+6. **Update rightmost boundary.** If this palindrome goes farther right, update `center` and `right`.
+7. **Convert back to original string.** The biggest `p[i]` gives start index `(centerIndex - maxLen - 1) / 2`.
 
-For each position `i`:
-1. `mirror = 2*center - i`.
-2. If `i < right`, we can initialize `p[i] = min(right-i, p[mirror])` because mirror side inside current palindrome gives known info.
-3. Try to expand beyond that: while `t[i+p[i]+1] == t[i-p[i]-1]`, `p[i]++`.
-4. If `i + p[i] > right`, update `center=i, right=i+p[i]`.
+### Small example: see data change
 
-This is O(n) because `right` only moves forward.
+Example: `s = "babad"` becomes `t = ^ # b # a # b # a # d # $`
 
-### Reusable Manacher template
+| Step | i in `t` | Char | Mirror used? | Radius `p[i]` after expand | What happened |
+|------|----------|------|--------------|----------------------------|---------------|
+| 1 | 2 | b | No | 1 | "b" palindrome |
+| 2 | 4 | a | No | 1 | "a" palindrome |
+| 3 | 6 | b | Yes/inside right | 3 | Found "bab" in transformed form |
+| 4 | 8 | a | Yes | 3 | Found "aba" in transformed form |
+| 5 | 10 | d | Yes/limited | 1 | "d" palindrome |
+
+Best radius is 3, so original palindrome length is 3: `"bab"` or `"aba"`.
+
+### Pseudo-code
 
 ```text
-t = '^#' + '#'.join(s) + '#$'
-p = [0]*len(t)
-center = right = 0
-for i in range(1, len(t)-1):
-    if i < right: p[i] = min(right-i, p[2*center-i])
-    while t[i+p[i]+1] == t[i-p[i]-1]: p[i] += 1
-    if i+p[i] > right: center, right = i, i+p[i]
-max center gives start=(center-p[center]-1)//2
+function longestPalindrome(s):
+    t = "^#" + join each char with "#" + "#$"
+    p = array filled with 0
+    center = 0, right = 0
+
+    for i from 1 to end-1:
+        mirror = 2*center - i
+        if i < right:
+            p[i] = min(right-i, p[mirror])
+
+        while t[i + p[i] + 1] == t[i - p[i] - 1]:
+            p[i] = p[i] + 1
+
+        if i + p[i] > right:
+            center = i
+            right = i + p[i]
+
+    find i with maximum p[i]
+    start = (bestCenter - bestLen - 1) / 2
+    return s[start ... start+bestLen-1]
 ```
 
-Dry run `"babad"` -> transformed has max radius at center for "bab" or "aba", length 3.
+### Why this is easy to remember
+
+- **Add `#`** so odd/even cases become one case.
+- **Mirror first, expand second.** Do not redo known work.
+- **`right` only moves forward.** That is why it is fast.
+- **`p[i]` is the original palindrome length.** Nice shortcut.
 
 ## 5. C++ Code
 
@@ -125,19 +155,19 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---------|-------|--------|
-| Time | O(n) | Each expansion increases `right`; `right` never moves left. |
-| Space | O(n) | Transformed string and radius array. |
+| Measure | Value | Plain-language reason |
+|---------|-------|-----------------------|
+| Time | O(n) | The right boundary moves forward and never goes back, so expansions are limited. |
+| Space | O(n) | We store transformed string and radius array. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Empty string: return empty.
-- Single char: return that char.
-- All same chars: whole string is palindrome.
-- Forgetting sentinels `^$` causes bounds bugs.
-- Wrong start index conversion: use `(centerIndex-maxLen-1)/2`.
-- Not initializing `p[i]` from mirror when inside right boundary.
+- **Empty string:** return `""`.
+- **Single character:** return that character.
+- **Even palindromes like "bb":** transform with `#` handles them.
+- **Missing sentinels `^$`:** can cause out-of-bounds checks.
+- **Wrong index conversion:** use `(centerIndex - maxLen - 1) / 2`.
+- **Forgetting mirror initialization:** makes code slower or wrong.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -153,14 +183,14 @@ int main() {
 
 ## 9. Quick Revision Notes
 
-- Transform with `#` to unify odd/even cases.
-- `p[i]` is radius in transformed string and also original palindrome length.
-- Reuse mirror: `p[i]=min(right-i, p[mirror])`.
-- `right` boundary moves forward only, giving O(n).
+- Transform string with `#` to handle odd/even together.
+- `p[i]` tells palindrome radius in transformed string.
+- Use mirror value when inside right boundary.
+- Convert best center back to original index.
 
 ## 10. Interview Tips
 
-- Start with expand-around-center O(n^2), then show Manacher optimization.
-- Draw transformed string and mirror example; it makes the idea clear.
-- Be careful with index conversion back to original string.
-- Time budget: 5 min idea, 8 min code, 2 min edge cases.
+- First mention simple center expansion O(n^2), then Manacher as O(n) improvement.
+- Draw transformed string; it makes the logic visible.
+- Say clearly what `center`, `right`, and `p[i]` mean.
+- Test with `"babad"` and `"cbbd"`.

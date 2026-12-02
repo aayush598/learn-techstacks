@@ -1,14 +1,20 @@
 # 73. Merge K Sorted Lists
 
-**Difficulty:** Hard | **Pattern:** Min-heap (k-way merge) | **One-line idea:** Keep current head of every list in a min-heap and always pop the smallest node.
-
 ## 1. Problem (simple words)
 
-You have `k` sorted linked lists. Merge them into one sorted linked list.
+You have `k` linked lists. A linked list is like a chain of nodes, where each node points to the next one. Each list is already sorted from smallest to largest.
 
-Input: `lists` (array of heads, some may be null).
-Output: head of merged sorted list.
-Constraints: total nodes `N <= 10^5`, `k <= 10^4`.
+Your job is to merge all these lists into one single sorted linked list.
+
+**Real-life example:** Imagine `k` queues at counters, each already sorted by token number. You want to combine them into one sorted line by always picking the person with the smallest token among the front people.
+
+**What we need to return:** The head (first node) of the merged sorted linked list.
+
+**Input/constraints in plain words:**
+- `lists` is an array of `k` linked list heads.
+- Some lists can be empty.
+- Total number of nodes across all lists can be large (up to `100,000`).
+- Values can be negative.
 
 ## 2. Sample Input / Output
 
@@ -32,15 +38,70 @@ Output: [-3,-2,-1,-1]
 
 ## 3. Brute Force Idea
 
-Collect all values, sort, rebuild list: $O(N\log N)$. Or merge one-by-one: $O(Nk)$. Heap gives $O(N\log k)$.
+One simple way: take all values from all lists, put them in one array, sort the array, and build a new linked list. This works in $O(N \log N)$.
+Another simple way: merge list 1 with list 2, then merge result with list 3, and so on. This can become slow: $O(Nk)$.
+We can do better by always picking the smallest current front node efficiently.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **k-way merge using min-heap**.
+### The simple idea
+Look only at the front node of each list. Among these front nodes, pick the smallest one and attach it to the answer. Then move forward in the list that node came from. A min-heap (a special structure that always gives the smallest item quickly) makes this fast.
 
-- Push `(val, index, node)` for each non-empty list head.
-- `index` is tie-breaker (avoids comparing nodes).
-- Pop smallest, append to result, push its `next`.
+### Real-life analogy
+You have `k` sorted stacks of exam papers, each stack sorted by score. You always look at the top paper of every stack, pick the smallest score, put it in the final pile, and expose the next paper from that stack.
+
+### Step-by-step procedure
+1. **Create a min-heap.** A min-heap is a container where the smallest value comes out first.
+2. **Push the first node of each non-empty list into the heap.** Now the heap has the current candidates.
+3. **Create a dummy start node.** This is a fake first node to make attaching easy. `tail` points to the last node in our answer.
+4. **Repeat while heap is not empty:**
+   - Take out the node with the smallest value.
+   - Attach it to `tail.next`, then move `tail` forward.
+   - If that node has a next node in its original list, push that next node into the heap.
+5. **Finish the list.** Set `tail.next = null` and return `dummy.next`.
+
+### Small example: see data change
+
+Example: `lists = [[1,4,5],[1,3,4],[2,6]]`
+
+| Step | Heap picks (smallest) | Attached to answer | Pushed into heap next | Answer so far |
+|---:|---:|---:|---:|---|
+| Start | - | - | 1(L1), 1(L2), 2(L3) | [] |
+| 1 | 1 (L1) | 1 | 4 (L1) | [1] |
+| 2 | 1 (L2) | 1 | 3 (L2) | [1,1] |
+| 3 | 2 (L3) | 2 | 6 (L3) | [1,1,2] |
+| 4 | 3 (L2) | 3 | 4 (L2) | [1,1,2,3] |
+| 5 | 4 (L1) | 4 | 5 (L1) | [1,1,2,3,4] |
+| 6 | 4 (L2) | 4 | none | [1,1,2,3,4,4] |
+| 7 | 5 (L1) | 5 | none | [1,1,2,3,4,4,5] |
+| 8 | 6 (L3) | 6 | none | [1,1,2,3,4,4,5,6] |
+
+### Pseudo-code
+
+```text
+create empty min-heap
+for each list head:
+    if head is not null: push (head.val, head)
+
+dummy = new node(0)
+tail = dummy
+
+while heap is not empty:
+    node = heap.pop smallest
+    tail.next = node
+    tail = node
+    if node.next is not null:
+        push (node.next.val, node.next)
+
+tail.next = null
+return dummy.next
+```
+
+### Why this is easy to remember
+- **Only front nodes matter.** Each list is already sorted, so the smallest unseen value is at the front.
+- **Heap = smallest-first machine.** It always gives the next smallest quickly.
+- **Pop, attach, push next.** This is the whole loop.
+- **Dummy node keeps code clean.** No special case for first node.
 
 ## 5. C++ Code
 
@@ -129,16 +190,16 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
+| Measure | Value | Simple reason |
 |---|---:|---|
-| Time | $O(N \log k)$ | Each of $N$ nodes pushed/popped once; heap size <= k. |
-| Space | $O(k)$ | Heap holds one node per list. |
+| Time | $O(N \log k)$ | There are $N$ nodes total. Each node goes into and out of the heap once, and heap operations cost $\log k$. |
+| Space | $O(k)$ | The heap holds at most one node from each of the $k$ lists at a time. |
 
 ## 7. Edge Cases & Common Mistakes
-- Empty lists or lists of only null.
-- Forgetting to push `node->next`.
-- Merging one-by-one gives $O(Nk)$.
-- Negative values are fine.
+- **Empty input.** `lists` can be empty, or contain empty lists.
+- **Forgetting to push next node.** After popping a node, you must push `node.next` if it exists.
+- **Merging one by one.** It works but is much slower for large `k`.
+- **Negative values.** The same logic works; min-heap still picks the smallest.
 
 ## 8. Pattern Family / Variations
 - Merge Two Sorted Lists
@@ -148,11 +209,13 @@ int main() {
 - Sort an almost sorted (k-sorted) array
 
 ## 9. Quick Revision Notes
-- Heap holds current head of each list.
-- Pop smallest, attach, push next.
-- Time $O(N\log k)$, space $O(k)$.
+- Put one front node from each list into a min-heap.
+- Pop smallest, attach to answer, push its next.
+- Heap size stays at most `k`.
+- Time $O(N \log k)$.
 
 ## 10. Interview Tips
-- Explain $O(N\log k)$ vs alternatives.
-- Mention tie-breaker if comparing nodes by value+index.
-- Divide-and-conquer is another good answer.
+- Explain why heap gives $O(N \log k)$, better than $O(Nk)$.
+- Mention the dummy node trick for clean linked list building.
+- Say "k-way merge" - merging k sorted sources at once.
+- You can also mention divide-and-conquer merging as another good approach.

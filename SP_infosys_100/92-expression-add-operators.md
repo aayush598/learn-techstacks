@@ -1,15 +1,17 @@
 # 92. Expression Add Operators
 
-**Difficulty:** Hard | **Pattern:** Backtracking + Expression Evaluation | **One-line idea:** Split the digit string at every position, choose an operator, and carry the last term so multiplication keeps its precedence.
-
 ## 1. Problem (simple words)
 
-You get a string `num` made of digits and an integer `target`. Put `+`, `-`, or `*` between some digits (not between every digit necessarily, because you may join digits into a bigger number) so that the expression equals `target`. Return all valid expressions.
+You are given a string of digits, like `"123"`, and a target number, like `6`. You need to put `+`, `-`, or `*` between digits so the final math result equals the target. You can also join digits together to make a bigger number, like `"12"`.
 
-- Input: string `num` of digits and integer `target`.
-- Output: a list of expression strings. Each expression must use all digits in their original order.
-- Rules: a number cannot have a leading zero unless it is exactly `"0"`. For example `"05"` is not allowed.
-- Constraint: `num` length up to 10, so at most `3^(n-1)` operator choices per split. Backtracking is fine.
+- **Real-life example:** Imagine you have number cards in a fixed order on a table. You can place operator cards between them to make an equation that reaches a target score.
+- **What we need to return:** All valid expression strings that evaluate to the target.
+- **Input/constraints in plain words:**
+  - `num` is a string of digits.
+  - `target` is an integer.
+  - Use all digits in the same order.
+  - Allowed operators are `+`, `-`, `*`.
+  - A number cannot start with `0` unless the number is just `"0"`.
 
 ## 2. Sample Input / Output
 
@@ -24,44 +26,94 @@ Example 2
 ```
 Input:  num = "232", target = 8
 Output: ["2+3*2", "2*3+2"]
-Explanation: Both evaluate to 8; note multiplication happens first.
+Explanation: Both evaluate to 8; multiplication happens before addition.
 ```
 
 Example 3
 ```
 Input:  num = "105", target = 5
 Output: ["1*0+5", "10-5"]
-Explanation: 1*0+5 = 5 and 10-5 = 5. The split "1" and "05" is invalid.
+Explanation: 1*0+5 = 5 and 10-5 = 5. "05" is not allowed.
 ```
 
 Example 4
 ```
 Input:  num = "00", target = 0
 Output: ["0+0", "0-0", "0*0"]
-Explanation: Each single zero is valid, but "00" as one number is not.
+Explanation: Each single "0" is valid, but "00" as one number is not.
 ```
 
 ## 3. Brute Force Idea
 
-Generate every way to split the digits into numbers, then every way to put the three operators between those numbers, and evaluate each expression with a parser. If there are `n` digits, there are `2^(n-1)` splits and up to `3^(n-1)` operator patterns, so the work explodes. It also re-evaluates shared prefixes many times.
+Try every way to split the digits and every way to put operators between parts. Then calculate each expression and keep the ones equal to target. This creates too many expressions and repeats a lot of work. It is slow because choices grow quickly as the string gets longer.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **DFS backtracking with running value and last term**.
+### The simple idea
 
-- Build the expression from left to right. At position `pos`, choose the end of the next number, so the number is `num[pos:end]`.
-- If the number has more than one digit and starts with `'0'`, stop extending it, because any longer number would have a leading zero.
-- The first number becomes the starting value and the starting `last` term.
-- For a later number `x`:
-  - `+`: new value = `value + x`, new `last` = `x`.
-  - `-`: new value = `value - x`, new `last` = `-x`.
-  - `*`: multiplication must bind to the previous term. Undo the previous term and add the multiplied term:
-    - new value = `value - last + last * x`
-    - new `last` = `last * x`
-- When `pos == num.size()`, add the expression to the answer if `value == target`.
-- Return all answers.
+We build the expression from left to right. At each position, we decide how many digits to take for the next number. Then we try adding `+`, `-`, or `*` before it (except for the first number). For multiplication, we remember the last number added/subtracted so we can fix the calculation.
 
-Why it works: `last` is the value of the most recent term as it currently contributes. For `2+3*2`, after `2+3`, value is 5 and last is 3. Applying `*2` gives `5 - 3 + 3*2 = 8`, which correctly treats `3*2` as one term.
+### Real-life analogy
+
+Think of writing a calculator equation one piece at a time. When you add `*2` at the end, it should multiply only the last number, not the whole result so far. So you keep the last piece separate in your mind.
+
+### Step-by-step procedure
+
+1. **Start at position 0.** Pick the first number by taking 1 digit, 2 digits, etc., as long as it does not have a bad leading zero.
+2. **Save current result and last piece.** Keep `value` as the total value so far, and `last` as the last term (the last number's effect). For the first number, both are that number.
+3. **Try operators for next numbers.** For each next number `x`:
+   - `+x`: new value = `value + x`, new last = `x`.
+   - `-x`: new value = `value - x`, new last = `-x`.
+   - `*x`: remove old last effect and multiply it: new value = `value - last + last * x`, new last = `last * x`.
+4. **Stop bad leading zeros.** If a number part starts with `'0'` and has more than one digit, do not extend it further.
+5. **Check at the end.** When you have used all digits, if `value == target`, save the expression.
+
+### Small example: see data change
+
+Example: `num = "232"`, `target = 8`
+
+| Step | Expression built | Current value | Last term | What happened |
+|------|------------------|---------------|-----------|---------------|
+| 1 | `2` | 2 | 2 | First number chosen |
+| 2 | `2+3` | 5 | 3 | Added 3 |
+| 3 | `2+3*2` | 8 | 6 | Did `5 - 3 + 3*2 = 8`, multiplication fixed |
+| 4 | `2+3*2` | 8 | 6 | All digits used and value is 8, save it |
+
+Another valid path gives `2*3+2 = 8`.
+
+### Pseudo-code
+
+```text
+answers = empty list
+
+function dfs(position, expression, value, last):
+    if position is at end of num:
+        if value == target:
+            save expression
+        return
+
+    for end from position+1 to end of num:
+        part = digits from position to end-1
+        if part has leading zero and length > 1:
+            break
+        number = value of part
+
+        if position == 0:
+            dfs(end, part, number, number)
+        else:
+            dfs(end, expression + "+" + part, value + number, number)
+            dfs(end, expression + "-" + part, value - number, -number)
+            dfs(end, expression + "*" + part, value - last + last*number, last*number)
+
+start dfs from position 0
+```
+
+### Why this is easy to remember
+
+- **Build left to right:** choose the next number chunk.
+- **Remember `last`:** multiplication needs the last term, not the whole value.
+- **Multiply fix:** `value - last + last * x`.
+- **Leading zero rule:** `"0"` is okay, `"05"` is not.
 
 ## 5. C++ Code
 
@@ -124,45 +176,41 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---------|-------|--------|
-| Time | O(4^n) roughly | Each gap has 4 choices: join, `+`, `-`, `*`; building strings adds length cost. |
-| Space | O(n) recursion plus output | Depth is the number of digits; answers store full strings. |
+| Measure | Value | Simple reason |
+|---------|-------|---------------|
+| Time | About O(4^n) | At each gap we can join digits or place `+`, `-`, `*`; many paths are explored. |
+| Space | O(n) recursion + output | Recursion goes as deep as the number of digits; answers also take space. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Leading zeros: break the loop as soon as a multi-digit part starts with `'0'`. Do not just skip that one end.
-- Single digit `"0"` is valid.
-- The first number has no operator before it; handle it separately.
-- `last` for subtraction is `-number`, not `number`.
-- Multiplication uses `value - last + last * number`; forgetting to undo `last` is the classic bug.
-- Empty input string: return an empty list.
-- Duplicate expressions cannot happen because each split and operator choice is unique.
-- Very large numbers: use `long long`.
+- **Leading zero:** `"05"` is invalid. If a part starts with `'0'` and is longer than 1, break.
+- **Multiplication bug:** Forgetting `value - last + last * x` gives wrong answers.
+- **First number:** The first number has no operator before it.
+- **Negative target or large values:** Use 64-bit integers (`long long`).
+- **Single digit:** `num="5", target=5` should return `["5"]`.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Target Sum (only `+` and `-`)** - no multiplication or joining - use DFS or subset-sum DP over signed values.
-- **24 Game** - four numbers and `+ - * /` with parentheses - backtracking over pairs and results.
-- **Basic Calculator** - the reverse direction: evaluate a finished expression - stack or recursive descent parser.
-- **Insert only one operator** - choose one gap and one operator - simple O(n) scan instead of full DFS.
-- **Count expressions instead of listing them** - return the number of valid expressions - same DFS with a counter.
-- **Constraint change: no multiplication** - remove the `last` logic and keep only `value` and the expression string.
-- **Constraint change: digits may be rearranged** - sort or permute the digits first - deduplicate results with a set.
-- **Expression with exponentiation** - `^` binds tighter than `*` - carry more than one previous term or parse with the correct precedence.
-- **Reverse the problem: given a target number, build the digit string** - constraint changed from search to construction - generate all short expressions and group them by target.
+- **Target Sum (only `+` and `-`)** - no multiplication or joining - simpler DFS or counting method.
+- **24 Game** - four numbers and `+ - * /` with parentheses - try combining pairs in different ways.
+- **Basic Calculator** - evaluate a finished expression - use a stack or careful parsing.
+- **Count expressions instead of listing them** - return only the number - same DFS but add to a counter.
+- **No multiplication allowed** - remove the `last` trick and keep only `+` and `-`.
+- **Digits may be rearranged** - first create permutations, then build expressions; avoid duplicates.
+- **Expression with division or power** - operator rules change - handle operator priority carefully.
+- **Build expression for a target** - reverse thinking from search to construction - generate and group expressions by value.
 
 ## 9. Quick Revision Notes
 
-- Track `(pos, expression, value, last)`.
-- First number: value = last = number.
-- `+` adds, `-` adds negative, `*` does `value - last + last * x`.
-- Reject multi-digit parts starting with `0` by breaking the loop.
-- Add to answers only when all digits are used and value equals target.
+- Track: position, expression string, current value, last term.
+- First number starts the expression.
+- `+` and `-` are easy; `*` needs `value - last + last * x`.
+- Break on bad leading zeros.
+- Save expression only when all digits are used and value matches target.
 
 ## 10. Interview Tips
 
-- Explain `last` with `2+3*2`; that single example proves you understand precedence.
-- Say why joining digits is a fourth choice at every gap.
-- Mention the leading-zero rule and show the `break`, not `continue`.
-- Test `"105"`, `"00"`, and a single digit before declaring done.
+- Explain multiplication with the `2+3*2` example; it shows you understand the tricky part.
+- Mention the leading-zero rule clearly.
+- Say you use backtracking (try choices and come back).
+- Test with `"105"` and `"00"` because they catch common bugs.

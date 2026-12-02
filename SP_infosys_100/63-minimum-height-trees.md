@@ -1,15 +1,22 @@
 # 63. Minimum Height Trees
 
-**Difficulty:** Medium | **Pattern:** Tree Centroid / Topological Leaf Trimming | **One-line idea:** Repeatedly remove leaf nodes; the last 1 or 2 nodes left are the roots of minimum height trees.
+**Difficulty:** Medium | **Pattern:** Tree Centroid / Leaf Trimming | **One-line idea:** Keep removing outer leaf nodes layer by layer; the last 1 or 2 nodes are the best roots.
 
 ## 1. Problem (simple words)
-You are given a tree with `n` nodes labeled `0` to `n-1` and `n-1` undirected edges. A tree has no cycle and is connected.
 
-If you choose any node as root, the tree gets some height (longest path from root down to a leaf). Return all root labels that give minimum height.
+You are given a tree with `n` nodes labeled `0` to `n-1`. A tree is connected and has no cycle (no loop).
 
-**Input:** `n`, `edges`.  
-**Output:** list of root labels with minimum height trees.  
-**Constraints:** `1 <= n <= 2 * 10^4`, edges form a valid tree.
+If you pick one node as the root, the tree gets a height. Height means the longest path from that root down to a leaf (a node with only one connection in that rooted view). You need to find which root choices give the smallest height.
+
+**Real-life example:** Imagine a group of cities connected like a tree. You want to place an emergency center so the farthest city is as close as possible. The best place is near the middle, not at an edge.
+
+**What we need to return:** A list of all node labels that can be roots of minimum height trees.
+
+**Input/constraints in plain words:**
+- `n` is the number of nodes.
+- `edges` has `n-1` connections.
+- The graph is always a valid tree.
+- `n` can be up to 20,000.
 
 ## 2. Sample Input / Output
 
@@ -18,37 +25,79 @@ If you choose any node as root, the tree gets some height (longest path from roo
 Input:  n = 4, edges = [[1,0],[1,2],[1,3]]
 Output: [1]
 ```
-**Explanation:** If root is 1, height is 1. If root is 0,2, or 3, height becomes 2. So answer is [1].
+**Explanation:** If root is 1, height is 1. If root is 0,2, or 3, height becomes 2.
 
 ### Example 2
 ```
 Input:  n = 6, edges = [[3,0],[3,1],[3,2],[3,4],[5,4]]
 Output: [3,4]
 ```
-**Explanation:** Trees rooted at 3 or 4 have minimum height 2. Other roots give larger height.
+**Explanation:** Roots 3 and 4 give minimum height. Other roots make the tree taller.
 
 ## 3. Brute Force Idea
-Try every node as root. For each root, run BFS/DFS to compute tree height. Each BFS is O(n), and doing it for all nodes is O(n^2), which may pass for small n but is not ideal. Better is to find tree centers directly.
+
+Try every node as root. For each root, run BFS/DFS (ways to walk through a graph) to compute height. If we do this for all nodes, it takes around O(n^2). It works for small trees but is slower than needed.
 
 ## 4. Optimal Approach (step by step)
-**Pattern:** Trim leaves layer by layer (topological-like BFS).
 
-**Intuition:** Leaves are farthest from the center. Removing outer leaves moves us toward the middle. The center of a tree gives minimum height. A tree has either 1 center or 2 centers.
+### The simple idea
 
-**Why it works:** Minimum height root lies at the middle of the longest path in the tree. Removing all current leaves repeatedly shrinks the tree from outside. The remaining 1 or 2 nodes are the centroids.
+Leaves are on the outside. The best root is in the center of the tree. So we remove leaves layer by layer, like peeling an onion. The last 1 or 2 nodes left are the centers.
 
-**Dry run (Example 2):**
-| Round | Current leaves | Remaining nodes |
-|-------|----------------|-----------------|
-| 0 | [0,1,2,5] | [3,4] |
-| 1 | stop, size <= 2 | answer [3,4] |
+### Real-life analogy
 
-**Steps:**
-- Handle `n <= 1`.
-- Build adjacency list and degree array.
-- Push all nodes with degree 1 (leaves) into queue.
-- While remaining nodes > 2: remove current leaf layer, reduce neighbors' degrees, add new leaves.
-- Remaining nodes are answer.
+Think of trimming the outer dry leaves of a cabbage. You remove one outer layer at a time. What remains at the end is the core. That core is the best place to keep the tree balanced.
+
+### Step-by-step procedure
+
+1. **Handle tiny tree.** If `n <= 1`, answer is `[0]`.
+2. **Build neighbor map and degree.** Degree means how many connections a node has. Make a list of neighbors for every node.
+3. **Collect first leaves.** Any node with degree 1 is a leaf. Put all leaves in a queue (a line where first in comes out first).
+4. **Trim layer by layer.** While remaining nodes are more than 2, remove the current leaf layer. For each removed leaf, reduce its neighbor's degree. If a neighbor becomes degree 1, it becomes a new leaf.
+5. **Stop at center.** When 2 or fewer nodes remain, they cannot be trimmed further as outer layers.
+6. **Return remaining nodes.** These 1 or 2 nodes are the minimum height tree roots.
+
+### Small example: see data change
+
+Example 2: `n=6, edges=[[3,0],[3,1],[3,2],[3,4],[5,4]]`
+
+| Step | Current leaf layer | Action | Remaining nodes count | New leaves |
+|------|---------------------|--------|-----------------------|------------|
+| 0 | [0,1,2,5] | Initial leaves (degree 1) | 6 | - |
+| 1 | [0,1,2,5] | Remove all 4 leaves | 2 | [3,4] become centers |
+| 2 | - | Remaining <= 2, stop | 2 | Answer: [3,4] |
+
+We removed outer nodes first. The middle nodes `[3,4]` stayed.
+
+### Pseudo-code
+
+```text
+if n <= 1: return [0]
+
+build graph and degree for each node
+put all nodes with degree == 1 into queue
+remaining = n
+
+while remaining > 2:
+    leafCount = size of queue
+    remaining = remaining - leafCount
+    repeat leafCount times:
+        leaf = queue.pop()
+        for neighbor in graph[leaf]:
+            degree[neighbor] -= 1
+            if degree[neighbor] == 1:
+                queue.push(neighbor)
+
+return all nodes still in queue
+```
+
+### Why this is easy to remember
+
+- **Leaves are farthest out** -> remove them first.
+- **Peel layer by layer** -> like onion peeling.
+- **Tree center is answer** -> 1 or 2 nodes only.
+- **Degree 1 means leaf** -> easy to detect.
+- **Stop when remaining <= 2** -> center found.
 
 ## 5. C++ Code
 ```cpp
@@ -121,39 +170,41 @@ int main() {
 
 ## 6. Complexity
 
-| Type | Value | Reason |
-|------|-------|--------|
-| Time | O(n) | Each node and edge is processed a constant number of times during leaf trimming. |
-| Space | O(n) | Adjacency list, degree array, and queue store tree nodes. |
+| Type | Value | Simple reason |
+|------|-------|---------------|
+| Time | O(n) | Every node and edge is handled only a few times during trimming. |
+| Space | O(n) | We store graph, degree array, and queue. |
 
 ## 7. Edge Cases & Common Mistakes
-- `n == 1`, `edges == []` should return `[0]`.
-- Do not remove leaves one by one without layer count; you must trim by layers.
-- A tree can have 2 centers, not just 1.
-- Forgetting to decrease `remaining` by current leaf layer size.
-- Building directed tree is unnecessary; input is undirected.
+
+- **`n == 1`:** answer should be `[0]`.
+- **Removing leaves without layer size:** you must remove one full layer at a time.
+- **Expecting only one answer:** a tree can have 1 or 2 centers.
+- **Forgetting to reduce remaining count:** the loop condition depends on it.
+- **Treating as directed graph:** edges go both ways.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Tree Diameter** - longest path in tree - two BFS/DFS or tree DP.
-- **Course Schedule** - remove nodes with indegree 0 - topological sort by trimming.
-- **Longest Path in DAG** - longest path with directions - topo sort + DP.
-- **Find Center of Star Graph** - center connected to all - simple degree/count check.
-- **Collect Coins in a Tree** - collect all coins with minimum edges - trim leaves without coins, then trim distance-2.
-- **Minimum Fuel Cost to Report to Capital** - tree traversal with capacity - DFS aggregation.
-- **Count Subtrees With Max Distance Between Cities** - distance constraints in subtree - tree bitmask/DFS.
-- **Leaf-Similar Trees** - compare leaf value sequence - DFS collecting leaves.
-- **Delete Leaves With a Given Value** - repeatedly remove target leaves - postorder DFS, bottom-up cleanup.
+- **Tree Diameter** - longest path in a tree; centers lie in the middle of it.
+- **Course Schedule / Topological Sort** - remove nodes with no incoming edges layer by layer.
+- **Find Center of Star Graph** - center has most connections; simple special case.
+- **Collect Coins in a Tree** - trim useless leaves before solving.
+- **Minimum Fuel Cost to Report to Capital** - aggregate values from leaves upward.
+- **Delete Leaves With a Given Value** - remove target leaves repeatedly.
+- **Leaf-Similar Trees** - compare leaf sequences of two trees.
+- **Count Subtrees With Conditions** - postorder checks from bottom to top.
 
 ## 9. Quick Revision Notes
-- Minimum height tree roots are tree centroids.
-- Trim leaf layers until 1 or 2 nodes remain.
-- Tree has at most two centroids.
-- This is similar to topological trimming, but on undirected tree using degrees.
-- Layer trimming gives O(n).
+
+- Minimum height roots are tree centers.
+- Peel leaf layers until 1 or 2 nodes remain.
+- Degree 1 means a leaf.
+- A tree has at most two centers.
+- This runs in O(n), better than trying every root.
 
 ## 10. Interview Tips
-- Mention brute force O(n^2) first, then optimize to O(n).
-- Explain the "peel onion" intuition clearly.
-- State the 1-or-2-centers fact.
-- Time budget: 3 min intuition, 8 min code, 2 min edge cases.
+
+- Mention brute force O(n^2) first, then give O(n) trimming.
+- Use the "peel the onion" analogy; it is easy to remember.
+- Say clearly: "A tree can have 1 or 2 centroids."
+- Explain why you process leaves in layers, not one by one.

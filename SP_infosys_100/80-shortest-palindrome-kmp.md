@@ -1,13 +1,17 @@
 # 80. Shortest Palindrome (KMP)
 
-**Difficulty:** Hard | **Pattern:** KMP Prefix Function | **One-line idea:** Build `s + '#' + reverse(s)` and use KMP prefix array to find longest palindromic prefix.
-
 ## 1. Problem (simple words)
 
-You are given a string `s`. You can add characters only in front of `s`.
-Return the shortest palindrome you can make.
+You are given a string `s`. You can add characters **only in front** of `s`. You want to make the shortest possible palindrome (a string that reads the same forward and backward).
 
-Input: string `s`. Output: shortest palindromic string formed by adding chars at front.
+**Real-life example:** Imagine a word written on paper. You can only tape letters to the left side. You want to use the fewest letters to make the whole word read the same from both ends.
+
+**What we need to return:** The shortest palindrome string formed by adding characters at the front.
+
+**Input/constraints in plain words:**
+- `s` is a string.
+- You can only add characters at the beginning, not at the end.
+- `s` can be empty.
 
 ## 2. Sample Input / Output
 
@@ -15,43 +19,84 @@ Example 1
 ```
 Input:  s = "aacecaaa"
 Output: "aaacecaaa"
-Explanation: Add "a" in front to make the whole string a palindrome.
 ```
+Explanation: Add "a" in front.
 
 Example 2
 ```
 Input:  s = "abcd"
 Output: "dcbabcd"
-Explanation: Add "dcb" in front. You cannot do shorter than 3 added chars.
 ```
+Explanation: Add "dcb" in front.
 
 ## 3. Brute Force Idea
 
-Try removing characters from the end until the prefix becomes a palindrome.
-For string of length `n`, checking palindrome is O(n), and we may try many prefixes: worst O(n^2).
+Check the string: is it already a palindrome? If not, remove one character from the end and check again. Keep going until the remaining prefix is a palindrome. Then add the removed characters in reverse order to the front.
+This works, but checking palindromes again and again can take $O(n^2)$ time.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **KMP (Knuth-Morris-Pratt) prefix function / LPS array**.
+### The simple idea
+We need the longest prefix (starting part) of `s` that is already a palindrome. If we know that length, the rest of the string is what we must mirror to the front.
+We use the KMP prefix function (a method that finds where a pattern repeats as prefix and suffix). We build `temp = s + "#" + reverse(s)` and compute prefix values. The last value tells us the longest palindromic prefix length.
 
-### KMP prefix function
-For a string `p`, `lps[i]` is the length of the longest proper prefix of `p[0..i]` that is also a suffix of `p[0..i]`.
+### Real-life analogy
+Imagine holding a mirror at the front of the word. You want to find how much of the beginning already matches its mirrored form. The unmatched tail at the end is what you need to copy, reverse, and paste at the front.
 
-How to compute:
-- `lps[0]=0`, `len_pref=0`.
-- For each `i` from 1:
-  - while mismatch and `len_pref>0`, set `len_pref = lps[len_pref-1]`.
-  - if match, `len_pref++`.
-  - `lps[i]=len_pref`.
+### Step-by-step procedure
+1. **Reverse the string.** Let `rev = reverse(s)`.
+2. **Build a combined string.** `temp = s + "#" + rev`. The `#` is a separator that does not appear in the strings and prevents false matches across the boundary.
+3. **Build KMP prefix table (LPS array).** For each position, LPS tells the length of longest proper prefix that is also a suffix in that prefix of `temp`.
+4. **Read last LPS value.** `palPrefixLen = lps.back()`. This is the length of the longest prefix of `s` that is a palindrome.
+5. **Build answer.** Take the part of `rev` that is not matched: `rev.substr(0, n - palPrefixLen)`, then add original `s`.
 
-### How it solves Shortest Palindrome
-We want longest prefix of `s` that is a palindrome.
-Let `rev = reverse(s)`. Build:
-`temp = s + "#" + rev`
+### Small example: see data change
 
-The KMP prefix value at last index of `temp` tells how much of `s` prefix matches `rev` suffix. That equals the longest palindromic prefix length of `s`.
+Example: `s = "aacecaaa"`, `rev = "aaacecaa"`, `temp = "aacecaaa#aaacecaa"`
 
-Answer = `rev.substr(0, n - pal_prefix_len) + s`.
+| Step | Key value | Result | What happened |
+|---:|---|---|---|
+| 1 | `rev` | `"aaacecaa"` | Reversed the string. |
+| 2 | `temp` | `"aacecaaa#aaacecaa"` | Joined with `#` separator. |
+| 3 | last LPS | `7` | First 7 chars of `s` already form a palindrome prefix `"aacecaa"`. |
+| 4 | missing part | `rev.substr(0, 8-7)="a"` | Only 1 char is missing at front. |
+| 5 | answer | `"aaacecaaa"` | Added missing part before `s`. |
+
+Another example: `s = "abcd"`, last LPS is 1 (`"a"`), missing is `"dcb"`, answer `"dcbabcd"`.
+
+### Pseudo-code
+
+```text
+if s is empty: return s
+rev = reverse(s)
+temp = s + "#" + rev
+lps = buildKMPPrefixTable(temp)
+palPrefixLen = lps[last]
+addPart = rev[0 : len(s)-palPrefixLen]
+return addPart + s
+
+function buildKMPPrefixTable(pattern):
+    lps = array of zeros
+    length = 0
+    i = 1
+    while i < pattern length:
+        if pattern[i] == pattern[length]:
+            length++
+            lps[i] = length
+            i++
+        else if length != 0:
+            length = lps[length-1]
+        else:
+            lps[i] = 0
+            i++
+    return lps
+```
+
+### Why this is easy to remember
+- **Find palindromic prefix, add the rest in front.** The whole problem becomes "how much already matches?"
+- **`s + # + reverse(s)` is the trick.** KMP last value gives the match length.
+- **`#` is important.** It stops false matches across boundary.
+- **KMP table is reusable knowledge.** Same LPS idea appears in string matching problems.
 
 ## 5. C++ Code
 
@@ -107,17 +152,16 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---------|-------|--------|
-| Time | O(n) | Building reverse, temp string, and KMP LPS are linear. |
-| Space | O(n) | Temp string and LPS array. |
+| Measure | Value | Simple reason |
+|---|---:|---|
+| Time | $O(n)$ | Reversing, building temp, and building LPS all take linear time. |
+| Space | $O(n)$ | We store `temp` and the LPS array. |
 
 ## 7. Edge Cases & Common Mistakes
-
-- Empty string: return empty string.
-- Already a palindrome: return same string.
-- Missing `#` separator: can cause false matches across boundary.
-- Off-by-one when taking `rev.substr(0, n-pal_prefix_len)`.
+- **Empty string.** Return empty string.
+- **Already a palindrome.** Return same string.
+- **Missing separator `#`.** Without it, KMP can match across boundary and give wrong length.
+- **Wrong substring length.** Use `n - palPrefixLen` characters from reversed string.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -132,15 +176,13 @@ int main() {
 - **Z-algorithm alternative** - same problem solvable by Z on `s+'#'+rev` - compare prefix matches.
 
 ## 9. Quick Revision Notes
-
-- KMP LPS: longest proper prefix == suffix for each prefix.
-- Shortest Palindrome template: `temp=s+'#'+reverse(s)`, answer adds missing reverse prefix.
-- `pal_prefix_len = lps.back()`.
-- Separator `#` is mandatory.
+- Build `temp = s + "#" + reverse(s)`.
+- Last LPS value = longest palindromic prefix length.
+- Add missing reverse prefix to front of `s`.
+- Do not forget the `#` separator.
 
 ## 10. Interview Tips
-
-- First explain brute force O(n^2), then motivate KMP.
-- Write LPS clearly; interviewers care about the while-loop fallback.
-- Mention KMP template is reusable for pattern matching too.
-- Time budget: 4 min explain LPS, 6 min solve problem, 3 min code.
+- Start with brute force $O(n^2)$, then improve to KMP.
+- Explain the LPS array in one sentence: longest proper prefix which is also suffix.
+- Clearly explain why `#` is needed.
+- Walk through a sample where answer is the same string (already palindrome).

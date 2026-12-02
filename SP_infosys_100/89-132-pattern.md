@@ -1,76 +1,92 @@
 # 89. 132 Pattern
 
-**Difficulty:** Medium | **Pattern:** Monotonic Stack from Right | **One-line idea:** Scan from the right and remember the best middle value already seen.
+**Difficulty:** Medium | **Pattern:** Monotonic Stack from Right | **One-line idea:** Scan from right to left, keep the best "middle" value, and find a smaller value on its left.
 
 ## 1. Problem (simple words)
 
-Given an array `nums`, find three indices `i < j < k` such that `nums[i] < nums[k] < nums[j]`. The values must follow the shape small, large, medium, hence the name 132.
+We need three numbers in the array, in order, that look like pattern `1-3-2`: small, big, middle. The indexes must be `i < j < k`, and values must be `nums[i] < nums[k] < nums[j]`.
 
-- Input: an array of integers. Output: `true` if such a triple exists, otherwise `false`.
-- Constraint: `n` up to `10^5`. Three nested loops are O(n^3) and too slow.
+**Real-life example:** Imagine three people standing in a line by height order in positions: a short person, then a tall person, then a medium person. We want to know if this shape appears.
 
-For `[3, 1, 4, 2]`, choose `i=1` (value 1), `j=2` (value 4), `k=3` (value 2). Since `1 < 2 < 4`, the answer is true.
+**What we need to return:** `true` if such a pattern exists, otherwise `false`.
+
+**Input/constraints in plain words:**
+- Input is an integer array `nums`.
+- Array can have up to `10^5` elements.
+- Three nested loops are too slow.
 
 ## 2. Sample Input / Output
 
 Example 1
 ```
-Input:  nums = [3, 1, 4, 2]
-Output: true
-Explanation: indices (1, 2, 3) give values 1, 4, 2 and 1 < 2 < 4.
+Input:  nums = [1, 2, 3, 4]
+Output: false
+Explanation: The array keeps going up, so there is no middle value after a big value.
 ```
 
 Example 2
 ```
-Input:  nums = [1, 2, 3, 4]
-Output: false
-Explanation: Values only increase, so no value can sit between two others in the 132 order.
-```
-
-Example 3
-```
-Input:  nums = [3, 5, 0, 3, 4]
+Input:  nums = [3, 1, 4, 2]
 Output: true
-Explanation: indices (0, 1, 4) give 3, 5, 4 and 3 < 4 < 5.
-```
-
-Example 4
-```
-Input:  nums = [1, 0, 1, -4, -3]
-Output: false
-Explanation: No decreasing pair is followed by a value that fits in the middle.
+Explanation: Pick values 1, 4, 2 at indices 1, 2, 3. This is small, big, middle.
 ```
 
 ## 3. Brute Force Idea
 
-Try every `j`, then look for a smaller value to its left and a value between that and `nums[j]` to its right. This is O(n^3) in the simple version, or O(n^2) with a clever inner scan. Both are too slow for `10^5`.
+Try every possible triplet `(i, j, k)` and check the condition. That is O(n^3), very slow. Even O(n^2) is often not enough for `10^5`. We need a one-pass style trick.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **monotonic decreasing stack, scanned right to left**.
+### The simple idea
+Scan from right to left. Keep a stack for possible "3" (big value) candidates. When we pop from stack, popped value can become "2" (middle value). We keep the biggest valid "2" as `third`. If current value is smaller than `third`, we found "1".
 
-While scanning from the right, the stack holds candidate values for `nums[j]`. The stack is decreasing from bottom to top, so its top is the smallest candidate. We also keep `third`, the largest valid `nums[k]` discovered so far.
+### Real-life analogy
+Imagine looking back from the end of a line. You remember a good middle-height person (`third`). When you see someone even shorter on the left, you have found the full 1-3-2 shape.
 
-Steps:
+### Step-by-step procedure
+1. **Set `third = -infinity`.** This means no middle candidate yet.
+2. **Scan array from right to left.** Current value is candidate for `1`.
+3. **Check success.** If `current < third`, return `true` because we already have a valid `3` and `2`.
+4. **Update `third` by popping stack.** While stack top is less than current, pop it into `third`. Current becomes a bigger `3` candidate.
+5. **Push current into stack.** It may act as `3` for elements on its left.
+6. **If loop ends, return false.**
 
-- Set `third` to minus infinity. Keep an empty stack.
-- Walk `value = nums[i]` from the last index down to 0:
-  - If `value < third`: a valid `nums[j]` was already found to the left of the popped `k`, and the current `value` can be `nums[i]`. Return `true`.
-  - While the stack is not empty and `stack.back() < value`: the popped value is smaller than `value`, so it can be `nums[k]` while `value` becomes a new `nums[j]` on its left. Set `third` to the popped value.
-  - Push `value` as a new candidate for `nums[j]`.
-- If the scan ends, return `false`.
+### Small example: see data change
 
-Why it works: a value is popped only when a bigger value appears on its left, which can be `j`. So the popped value is a valid `k`. When a later (further left) value is smaller than `third`, it can be `i`. Popping from a decreasing stack produces increasing `third` values, so we always keep the largest valid `k`.
+Example: `nums = [3, 1, 4, 2]`, scan right to left
 
-Dry run on `[3, 1, 4, 2]`:
+| Step | i | value | Stack before | Action | `third` after | What happened |
+|------|---|-------|--------------|--------|---------------|---------------|
+| 1 | 3 | 2 | [] | push 2 | -∞ | 2 can be a future "2"/candidate |
+| 2 | 2 | 4 | [2] | pop 2 to `third`, push 4 | 2 | 4 is bigger "3", 2 becomes "2" |
+| 3 | 1 | 1 | [4] | 1 < 2 is true | 2 | Found pattern: 1 < 2 < 4 |
+| 4 | - | - | - | return true | - | Answer found |
 
-| Step | value | Stack before | Action | third | Found? |
-|------|-------|--------------|--------|-------|--------|
-| i=3 | 2 | [] | push 2 | -inf | no |
-| i=2 | 4 | [2] | pop 2, push 4 | 2 | no |
-| i=1 | 1 | [4] | 1 < 2 | 2 | yes |
+### Pseudo-code
 
-The triple is `i=1` (value 1), `j=2` (value 4), `k=3` (value 2).
+```text
+third = very small number
+stack = empty
+
+for i from right to left:
+    x = nums[i]
+    if x < third:
+        return true
+
+    while stack not empty and stack.top < x:
+        third = stack.pop()   # this becomes "2"
+
+    stack.push(x)             # this is a "3" candidate
+
+return false
+```
+
+### Why this is easy to remember
+
+- **Right to left scan.** We want a `3` then `2` on the right.
+- **Stack holds `3` candidates.** Bigger current value creates a `2`.
+- **`third` is the best `2`.** Biggest valid middle value is most useful.
+- **Current < third means success.** Found the `1`.
 
 ## 5. C++ Code
 
@@ -109,43 +125,41 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---------|-------|--------|
-| Time | O(n) | Each value is pushed and popped at most once. |
-| Space | O(n) | Stack can hold all values in the worst case. |
+| Measure | Value | Plain-language reason |
+|---------|-------|-----------------------|
+| Time | O(n) | Each element is pushed and popped from stack at most once. |
+| Space | O(n) | Stack can hold elements in worst case. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Fewer than 3 elements: always `false`.
-- Equal values do not form a strict pattern; the `<` comparisons handle this.
-- Negative values are fine; using `LLONG_MIN` as the initial `third` is safe.
-- The comparison must be `third < value < stack.back()`, not `value < third`.
-- Pop while the top is **smaller** than the current value; this is a decreasing stack.
-- Update `third` on every pop, so the largest possible `k` is kept.
+- **Less than 3 numbers:** cannot form pattern, return false.
+- **Using wrong comparison:** pattern needs strict `nums[i] < nums[k] < nums[j]`.
+- **Confusing `third`:** `third` is the "2" value, not index.
+- **Scanning left to right:** this stack trick is easiest right to left.
+- **Integer size:** use 64-bit for `third` initial value if needed.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **132 Pattern with non-strict inequality** - allow `a[i] <= a[k] <= a[j]` - change the comparisons to `<=`.
-- **123 Pattern (increasing triplet)** - need `a[i] < a[j] < a[k]` - keep two smallest values seen from the left.
-- **Count all 132 triplets** - return the number, not a boolean - use a Fenwick tree to count values between two bounds.
-- **Find the indices of one 132 triple** - return positions instead of `true` - store `(index, value)` pairs in the stack.
-- **Reverse the pattern: 213** - need `a[j] < a[i] < a[k]` - scan from left with a stack of larger candidates.
-- **Circular 132 pattern** - the triple may wrap around the end - double the array and limit the span to `n`.
-- **Constraint change: n up to 10^6** - memory matters - store indices instead of values where possible.
-- **Next Greater Element** - same decreasing stack idea, one side only - pop smaller values and report the first greater one.
-- **Find unsorted subarray to sort** - find the smallest and largest values that break order - one pass with a stack.
+- **Next Greater Element** - find next larger to right - monotonic stack.
+- **Next Smaller Element** - find next smaller - monotonic stack with opposite comparison.
+- **Daily Temperatures** - next warmer day - stack of indices.
+- **Largest Rectangle in Histogram** - previous/next smaller - monotonic stack boundaries.
+- **Trapping Rain Water** - boundaries hold water - stack/two pointers.
+- **132 Pattern count** - count all such triplets - harder, often Fenwick/tree techniques.
+- **Increasing Triplet Subsequence** - 1-2-3 pattern - greedy two minimums.
+- **Stock span / price span** - previous greater - monotonic stack.
+- **Remove K Digits** - keep smallest number - monotonic increasing stack.
 
 ## 9. Quick Revision Notes
 
-- Scan right to left with a decreasing stack of `j` candidates.
-- Popped values become `third`, the best `k` so far.
-- Success test: `third < current < stack.back()`.
-- Initialize `third = -inf`.
-- One push and one pop per element gives O(n).
+- Pattern is `1 < 3? no, values: nums[i] < nums[k] < nums[j]`.
+- Scan right to left with a stack.
+- Popped value becomes `third` (the "2").
+- If current < third, answer is true.
 
 ## 10. Interview Tips
 
-- Say the three roles out loud: `i` is current, `j` is stack top, `k` is `third`.
-- Draw the stack on `[3,1,4,2]` before writing the condition.
-- Emphasise that we keep the largest valid `k`, not the first one.
-- Check `[1,2,3,4]` and `[3,5,0,3,4]` after coding.
+- Name the roles: `1`, `3`, `2` clearly.
+- Explain why right-to-left makes `third` valid.
+- Walk through sample `[3,1,4,2]` on paper.
+- Mention O(n^3) brute force first, then optimize.

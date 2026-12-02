@@ -1,18 +1,20 @@
 # 20. Median in a Row-wise Sorted Matrix
 
-**Difficulty:** Hard | **Pattern:** Binary Search on Value + Binary Search per Row | **One-line idea:** Guess a value, count how many numbers are `<=` it in every row, and binary search for the middle position.
+**Difficulty:** Hard | **Pattern:** Binary Search on Value + Binary Search per Row | **One-line idea:** Guess a value, count how many numbers in all rows are <= that value, and find the middle one.
 
 ## 1. Problem (simple words)
 
-You are given a matrix with `R` rows and `C` columns.
-**Each row is sorted** in ascending order, but the columns are **not** necessarily sorted.
-Find the **median** of all `R * C` elements.
+We have a matrix where each row is sorted from small to big. The columns are not fully sorted like problem 18. We want the median, which means the middle value when all numbers are seen in sorted order.
 
-Input: a matrix `matrix` where every row is sorted.
-Output: one integer, the median value.
+**Real-life example:** You have several sorted lists of test scores from different classes. You want the middle score overall without merging all lists into one big list.
 
-Constraints: `1 <= R, C <= 500`, `R * C` is **odd** (so the median is a single value),
-and `-10^9 <= matrix[i][j] <= 10^9`.
+**What we need to return:** The median value.
+
+**Input/constraints in plain words:**
+- Matrix has `R` rows and `C` columns.
+- Each row is sorted.
+- Total number of elements is usually odd, so one middle value exists.
+- Values can be negative.
 
 ## 2. Sample Input / Output
 
@@ -39,51 +41,66 @@ Explanation: With one row, the median is the middle element.
 
 ## 3. Brute Force Idea
 
-Copy all `R * C` values into a list, sort it, and return the middle element.
-Time is `O(R*C log(R*C))` and space is `O(R*C)`.
-For a `500 x 500` matrix this is still okay, but the sorted rows are not used.
-The binary search method avoids storing and sorting all values.
+Take all `R*C` values, put them in one array, sort it, and return middle element. This is simple and works for small matrices, but it does extra work and uses extra memory.
 
 ## 4. Optimal Approach (step by step)
 
-Name: **Binary search on the value + count per row**.
+### The simple idea
 
-The median is the `need = (R*C)//2 + 1`-th smallest element (because the total is odd).
-The answer lies between the smallest value (`min` of first column) and the largest
-value (`max` of last column).
+The median is the value at position `need = (R*C)/2 + 1` in sorted order. Guess a value `mid`. Count how many numbers in the whole matrix are <= `mid`. Since each row is sorted, we can count in each row quickly using `upper_bound` (find first position greater than `mid`). If total count is at least `need`, median is `mid` or smaller. Otherwise bigger.
 
-For a guessed value `mid`, count how many elements are `<= mid`:
-- In each sorted row, use `upper_bound(row.begin(), row.end(), mid)`, which gives the number of elements
-  `<= mid` in that row.
-- Sum these counts over all rows.
+### Real-life analogy
 
-If the total count is at least `need`, then the median is `<= mid`, so move the high
-bound down. Otherwise move the low bound up. The final low is the median.
+You guess a score and ask every class: "How many students scored <= this?" Add them up. If enough students, your guess is high enough. If not, guess higher.
 
-Why it works: the count function only grows as `mid` grows. The smallest value whose
-count reaches `need` is exactly the `need`-th smallest value, which is the median.
+### Step-by-step procedure
 
-Dry run on sample 1:
+1. **Find needed position.** `need = (R*C)/2 + 1`.
+2. **Set value range.** `lo` is smallest of first elements in rows, `hi` is largest of last elements in rows.
+3. **Guess mid.** 
+4. **Count <= mid in every row.** For each row, `upper_bound` gives how many elements are <= mid. Add all row counts.
+5. **Binary search decision.** If count >= need, `hi = mid`. Else `lo = mid + 1`.
+6. **Return `lo`.**
 
-- `need = 5`, low = 1, high = 9.
-- `mid = 5`: counts per row are `upper_bound([1,3,5],5)=3`,
-  `upper_bound([2,6,9],5)=1`, `upper_bound([3,6,9],5)=1`. Total = 5 >= 5. `high = 5`.
-- `mid = 3`: counts are 2, 1, 1 -> total 4 < 5. `low = 4`.
-- `mid = 4`: counts are 2, 1, 1 -> total 4 < 5. `low = 5`.
-- Now `low == high == 5`. Answer `5`.
+### Small example: see data change
 
-Pseudo-code:
-```
-need = (R*C)//2 + 1
-lo = min(row[0] for row in matrix)
-hi = max(row[-1] for row in matrix)
+Example 1, `need=5`
+
+| Step | lo | hi | mid | Row counts <= mid | Total count | Decision | New range |
+|------|----|----|-----|-------------------|-------------|----------|-----------|
+| 1 | 1 | 9 | 5 | [3,1,1] | 5 | enough | hi=5 |
+| 2 | 1 | 5 | 3 | [2,1,1] | 4 | too few | lo=4 |
+| 3 | 4 | 5 | 4 | [2,1,1] | 4 | too few | lo=5 |
+| 4 | 5 | 5 | - | - | - | stop | answer=5 |
+
+### Pseudo-code
+
+```text
+need = (R*C)/2 + 1
+lo = min of row first elements
+hi = max of row last elements
+
 while lo < hi:
-    mid = (lo + hi)//2
-    count = sum(upper_bound(row, mid) for row in matrix)
-    if count >= need: hi = mid
-    else: lo = mid + 1
+    mid = (lo + hi) / 2
+    count = 0
+    for each row:
+        count += number of elements <= mid in row
+
+    if count >= need:
+        hi = mid
+    else:
+        lo = mid + 1
+
 return lo
 ```
+
+### Why this is easy to remember
+
+- Median means middle position.
+- Binary search on value range.
+- Each row is sorted, so use upper_bound.
+- Count enough means go lower.
+- Count too small means go higher.
 
 ## 5. C++ Code
 
@@ -129,46 +146,44 @@ int main() {
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(R * log C * log(max - min)) | O(1) | Each count uses `upper_bound` on every row; value binary search takes `log(range)` steps. |
+| Time | Space | Why |
+|------|-------|-----|
+| O(R * log C * log(max-min)) | O(1) | For each guessed value, we do `upper_bound` in every row (`log C`). Value binary search adds `log(max-min)`. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- The problem normally guarantees `R * C` is odd. If it is even, define the median as
-  the average of the two middle values; the code above returns the upper middle.
-- `lo` must start at the minimum of the first column, not at `0`, to handle negatives.
-- `hi` must start at the maximum of the last column, not at the matrix maximum blindly.
-- Use `upper_bound` to count `<= mid`; `lower_bound` counts `< mid` and is wrong here.
-- Do not binary search on indices; the matrix is not globally sorted.
-- Rows may have different lengths only if the problem allows it; handle with care.
-- In C++, use 64-bit types if values can be large.
+- Matrix total size is usually odd; if even, define which middle to return.
+- `lo` should come from row first elements, `hi` from row last elements.
+- Use `upper_bound` for `<= mid`.
+- Do not confuse with problem 18 where columns are also sorted.
+- Negative numbers are possible.
+- Return `lo` when search ends.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Kth Smallest Element in a Sorted Matrix** - rows and columns both sorted - use a staircase count in `O(n)`.
-- **Median in a Row-wise Sorted Matrix** - this problem - binary search value plus per-row binary search.
-- **Median of Two Sorted Arrays** - two arrays only - binary search the partition.
-- **Kth Smallest Pair Distance** - binary search a distance and count pairs - another value binary search.
-- **Find Kth Smallest Sum of a Matrix with Sorted Rows** - pick one element per row - heap or binary search.
-- **Median of a Data Stream** - values arrive over time - two heaps.
-- **Kth Largest Element in an Array** - quickselect or heap - no row sorting needed.
-- **Reverse the problem:** find the k-th largest element - use `(R*C - k + 1)`-th smallest.
-- **Constraint change:** columns also sorted - the faster staircase count applies.
-- **Constraint change:** even number of elements - return the average of the two middle values.
+- **Kth Smallest Element in a Sorted Matrix** - rows and columns sorted - staircase count is faster.
+- **Median in a Row-wise Sorted Matrix** - this problem.
+- **Median of Two Sorted Arrays** - binary search partition.
+- **Kth Smallest Pair Distance** - value binary search + counting.
+- **Find Kth Smallest Sum of a Matrix with Sorted Rows** - heap/value search.
+- **Median of a Data Stream** - two heaps.
+- **Kth Largest Element in an Array** - quickselect/heap.
+- **Reverse the problem:** k-th largest uses converted position.
+- **Constraint change:** if columns also sorted, use staircase method.
+- **Constraint change:** even count means average or lower/upper middle depending on problem.
 
 ## 9. Quick Revision Notes
 
-- Median position: `need = (R*C)//2 + 1`.
-- Search range: `min(first column)` to `max(last column)`.
-- Count `<= mid` in each row with `upper_bound`.
-- If count `>= need`, the answer is at most `mid`.
-- Return `lo` when `lo == hi`.
-- Complexity: `O(R log C log(range))`.
+- `need = (R*C)/2 + 1`.
+- Binary search on value range.
+- Count per row using `upper_bound`.
+- `count >= need` => go lower.
+- `count < need` => go higher.
+- Works when only rows are sorted.
 
 ## 10. Interview Tips
 
-- Explain that only rows are sorted, so a staircase walk on columns does not apply.
-- Show the count function on one row to make `upper_bound` clear.
-- Mention the odd-size assumption and how to handle even sizes.
-- Test a single row and a matrix with negative numbers.
+- Say clearly: rows sorted, columns not necessarily sorted.
+- Explain why `upper_bound` counts elements <= mid.
+- Mention the odd total size assumption.
+- Test one row and negative values.

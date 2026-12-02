@@ -1,20 +1,17 @@
 # 96. nCr mod p (modular inverse)
 
-**Difficulty:** Medium | **Pattern:** Modular arithmetic / Fermat's Little Theorem / Factorial precomputation | **One-line idea:** Compute combinations modulo a prime by precomputing factorials and using modular inverses for division.
-
 ## 1. Problem (simple words)
-You are given integers `n`, `r`, and a prime number `p`.
-- `nCr` means the number of ways to choose `r` items from `n` items when order does not matter.
-- Formula: `nCr = n! / (r! * (n-r)!)`.
 
-The value can be very large, so return `nCr mod p`.
+You are given `n`, `r`, and a prime number `p`. `nCr` means: how many ways can you choose `r` items from `n` items when order does not matter. The formula is `nCr = n! / (r! * (n-r)!)`.
 
-We need an efficient way because normal division does not work directly with modulo.
+Because `nCr` can become very huge, we return the answer modulo `p` (the remainder after dividing by `p`).
 
-Constraints (typical):
-- `0 <= r <= n <= 10^6` for precomputation solutions
-- `p` is prime, often `10^9 + 7`
-- Answer should be in range `[0, p-1]`
+- **Real-life example:** You have 5 different fruits and want to choose 2 for a snack. The number of choices is 5C2 = 10. If numbers were huge, we would report only the remainder after dividing by `p`.
+- **What we need to return:** `nCr mod p`.
+- **Input/constraints in plain words:**
+  - `0 <= r <= n`.
+  - `p` is a prime number (like 10^9+7).
+  - Normal division does not work directly with modulo, so we need a special trick.
 
 ## 2. Sample Input / Output
 
@@ -40,77 +37,65 @@ Output: 159835829
 Explanation: The real `nCr` is huge, but modulo `p` keeps the answer in integer range.
 
 ## 3. Brute Force Idea
-Compute `nCr` using the multiplicative formula:
-- `C(n,r) = n*(n-1)*...*(n-r+1) / r!`
 
-This avoids huge factorials a bit, but normal division is a problem when we want answer mod `p` after every step. If we compute exact big integers, numbers become very large. If we take mod during multiplication, we cannot divide by `r!` normally.
-
-Time: `O(r)` for one query with exact big integer arithmetic cost. Space: `O(1)`.
-It is not the clean modular method we want for large `n` and repeated queries.
+Compute factorials and divide: `n! / (r! * (n-r)!)`. But factorials grow extremely fast and do not fit in normal integer types. Also, after taking modulo, you cannot do normal division. So direct brute force is not practical.
 
 ## 4. Optimal Approach (step by step)
-**Pattern:** Factorials + modular inverse. For prime `p`, use **Fermat's Little Theorem**.
 
-### Key idea: modular division
-In normal numbers, dividing by `x` means multiplying by `1/x`.
-In modulo arithmetic, we multiply by the **modular inverse** of `x`.
+### The simple idea
 
-The modular inverse of `x` mod `p` is a number `inv(x)` such that:
-```text
-x * inv(x) ≡ 1 (mod p)
-```
-Then:
-```text
-a / b mod p  =>  a * inv(b) mod p
-```
+In normal math, dividing by `x` is same as multiplying by `1/x`. In modulo math, we multiply by a special number called the modular inverse (a number that acts like "1/x" under modulo). When `p` is prime, Fermat's Little Theorem gives us that inverse.
 
-### Fermat's Little Theorem
-If `p` is prime and `x` is not divisible by `p`, then:
-```text
-x^(p-1) ≡ 1 (mod p)
-```
-Divide both sides by `x` (in modular sense):
-```text
-x^(p-2) ≡ x^(-1) (mod p)
-```
-So the modular inverse of `x` is:
-```text
-inv(x) = pow(x, p-2, p)
-```
+### Real-life analogy
 
-### Precompute factorial method
-For many queries, or large `n`, precompute factorials up to `n`:
-- `fact[i] = i! mod p`
-- `invFact[n] = inverse(fact[n]) = (n!)^(p-2) mod p`
-- fill `invFact[i-1] = invFact[i] * i mod p`
+Imagine you are in a clock arithmetic world (like hours on a clock). Division is not obvious there. But if you can find a "reverse multiplier" that undoes multiplication, you can divide by multiplying with that reverse number.
 
-Then:
-```text
-nCr mod p = fact[n] * invFact[r] % p * invFact[n-r] % p
-```
+### Step-by-step procedure
 
-### Why invFact can be filled backward
-We know:
-```text
-invFact[i] = inverse(i!)
-invFact[i-1] = inverse((i-1)!) = inverse(i! / i) = inverse(i!) * i
-```
-So one inverse of `n!` gives all inverse factorials downward.
+1. **Understand modular inverse.** The inverse of `x` mod `p` is a number `inv(x)` such that `x * inv(x) % p == 1`.
+2. **Use Fermat's Little Theorem.** If `p` is prime and `x` is not divisible by `p`, then `x^(p-2) % p` is the inverse of `x`.
+3. **Precompute factorials.** Build `fact[i] = i! % p` for all `i` from 0 to `n`.
+4. **Precompute inverse factorials.** Compute inverse of `fact[n]` using power `p-2`. Then fill backwards: `invFact[i-1] = invFact[i] * i % p`.
+5. **Answer query.** `nCr % p = fact[n] * invFact[r] % p * invFact[n-r] % p`.
 
-### Dry run (n = 5, r = 2, p = 1000000007)
-- `fact = [1,1,2,6,24,120]`
-- `invFact[5] = inverse(120)`
-- backward fill gives `invFact[2]=inverse(2)`, `invFact[3]=inverse(6)`
-- answer = `fact[5] * invFact[2] % p * invFact[3] % p = 120 * inv(2) * inv(6) mod p = 10`
+### Small example: see data change
+
+Example: `n = 5, r = 2, p = 13` (small prime for clarity)
+
+| Step | Value | What happened |
+|------|-------|---------------|
+| 1 | `fact[5] = 120 % 13 = 3` | 5! mod 13 |
+| 2 | `fact[2] = 2 % 13 = 2` | 2! mod 13 |
+| 3 | `fact[3] = 6 % 13 = 6` | 3! mod 13 |
+| 4 | `inv(fact[2]) = inv(2) mod 13 = 7` | because 2*7=14, 14%13=1 |
+| 5 | `inv(fact[3]) = inv(6) mod 13 = 11` | because 6*11=66, 66%13=1 |
+| 6 | `ans = 3 * 7 % 13 * 11 % 13 = 3` | same as 120%13 = 3 |
 
 ### Pseudo-code
+
 ```text
-build fact[0..n]
+function modPow(base, exp, mod):
+    result = 1
+    while exp > 0:
+        if exp is odd: result = result * base % mod
+        base = base * base % mod
+        exp = exp / 2
+    return result
+
+build fact array where fact[i] = i! % p
 invFact[n] = modPow(fact[n], p-2, p)
 for i from n down to 1:
-    invFact[i-1] = invFact[i] * i mod p
-return fact[n] * invFact[r] % p * invFact[n-r] % p
+    invFact[i-1] = invFact[i] * i % p
+
+nCr = fact[n] * invFact[r] % p * invFact[n-r] % p
 ```
+
+### Why this is easy to remember
+
+- **No normal division in modulo:** divide by multiplying with inverse.
+- **Prime trick:** inverse of `x` is `x^(p-2) mod p` when `p` is prime.
+- **Factorials once:** precompute `fact` and `invFact` arrays.
+- **Query is just multiplication:** three array values and two mods.
 
 ## 5. C++ Code
 
@@ -173,42 +158,44 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---|---:|---|
-| Precomputation Time | `O(n)` | Build factorial array and inverse factorial array once up to `n`. |
-| Query Time | `O(1)` | After precomputation, `nCr` is just a few multiplications and mods. |
-| Space | `O(n)` | Two arrays: `fact` and `inv_fact`. |
+| Measure | Value | Simple reason |
+|---------|-------|---------------|
+| Precomputation Time | O(n) | Build factorial and inverse factorial arrays once. |
+| Query Time | O(1) | After precomputation, answer is just a few multiplications. |
+| Space | O(n) | Two arrays of length n+1. |
 
 ## 7. Edge Cases & Common Mistakes
-- **Using division directly:** `a / b % p` is wrong in modular arithmetic; use modular inverse.
-- **Forgetting p must be prime for Fermat:** `x^(p-2)` inverse works when `p` is prime and `x % p != 0`.
-- **r > n or r < 0:** should return 0 by definition.
-- **r == 0 or r == n:** answer is 1.
-- **Not taking mod at every multiplication:** values can overflow in C++; use `long long` and `__int128` for multiplication if needed.
-- **Precomputation range too small:** factorial arrays must go up to maximum `n` needed.
-- **When p is not prime:** Fermat's Little Theorem does not apply directly; use extended GCD inverse when gcd(x,p)=1, or Lucas theorem/general methods as needed.
+
+- **Using normal division:** `a / b % p` is wrong in modulo math. Use inverse.
+- **p must be prime:** The `x^(p-2)` trick needs `p` to be prime.
+- **r > n or r < 0:** Return 0.
+- **r == 0 or r == n:** Return 1.
+- **Overflow:** Use 64-bit multiplication when multiplying mod values.
+- **Precompute range:** Arrays must cover the maximum `n` you need.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
-- **nCr with repeated queries** - many `(n,r)` queries, same prime `p` - precompute factorials and inverse factorials once, answer each in `O(1)`.
-- **nCr mod p when p is not prime but gcd(denom,p)=1** - inverse by Fermat not valid - use extended GCD to compute modular inverse.
-- **Lucas Theorem (large n, small prime p)** - `n,r` can be very large, `p` is small prime - break digits in base `p`: `C(n,r) ≡ Π C(n_i,r_i) mod p`.
-- **nCr mod prime power / general modulus** - denominator may share factors with modulus - use Legendre's formula / prime factorization of factorials.
-- **Catalan number mod p** - `Catalan(n)=C(2n,n)/(n+1)` - compute with factorials and inverse; handle inverse of `n+1`.
-- **Permutations nPr mod p** - order matters: `nPr=n!/(n-r)!` - use `fact[n] * invFact[n-r] mod p`.
+
+- **nCr with repeated queries** - many `(n,r)` queries, same prime `p` - precompute factorials once, answer each in O(1).
+- **nCr mod p when p is not prime** - Fermat may not apply - use extended GCD inverse when possible, or other methods.
+- **Lucas Theorem (large n, small prime p)** - break n,r into base-p digits and combine small nCr values.
+- **nCr mod prime power / general modulus** - denominator may share factors with modulus - use prime factorization methods.
+- **Catalan number mod p** - `Catalan(n)=C(2n,n)/(n+1)` - compute with factorials and inverse of `n+1`.
+- **nPr mod p** - order matters: `nPr=n!/(n-r)!` - use `fact[n] * invFact[n-r] mod p`.
 - **Stars and Bars combinations** - count distributions as combinations - convert to `C(n+k-1,k-1)` then apply modular nCr.
-- **Modular inverse of an array** - need inverses of many values - prefix/suffix product trick or factorial inverse method.
-- **Pascal triangle mod 2 / parity of nCr** - check if `C(n,r)` is odd - use bit test: odd when `(n & r) == r`.
-- **Probability/combinatorics DP with mod** - DP transitions need combinations - precompute factorials globally for fast queries.
+- **Modular inverse of an array** - need inverses of many values - prefix/suffix product trick.
+- **Pascal triangle mod 2 / parity of nCr** - check if `C(n,r)` is odd - odd when `(n & r) == r`.
 
 ## 9. Quick Revision Notes
-- `nCr = n! / (r! * (n-r)!)`, but divide using modular inverse, not normal division.
-- **Fermat's Little Theorem:** if `p` is prime, `x^(p-1) ≡ 1 mod p`, so `inv(x)=x^(p-2) mod p`.
-- **Precompute factorials:** `fact[i]=i!*mod p`; `invFact[n]=pow(fact[n],p-2,p)`; fill downward by `invFact[i-1]=invFact[i]*i`.
-- Query formula: `fact[n] * invFact[r] % p * invFact[n-r] % p`.
-- For non-prime modulus, Fermat inverse is not the right tool.
+
+- `nCr = n! / (r! * (n-r)!)`, but use modular inverse instead of division.
+- If `p` is prime, `inv(x) = x^(p-2) mod p`.
+- Precompute `fact` and `invFact` for fast queries.
+- Query: `fact[n] * invFact[r] % p * invFact[n-r] % p`.
+- Always mod after multiplications.
 
 ## 10. Interview Tips
-- Explain why normal division fails under modulo; this shows you understand modular arithmetic.
-- Mention Fermat's Little Theorem clearly and state the prime condition.
-- If interviewer asks about many queries, immediately switch to factorial precomputation.
-- Time budget: 3 minutes for formula + Fermat, 5-7 minutes for code and edge cases.
+
+- Clearly say "division becomes multiplication by modular inverse".
+- State Fermat's Little Theorem and the prime condition.
+- If there are many queries, mention factorial precomputation immediately.
+- Check edge cases: `r==0`, `r==n`, `r>n`.

@@ -1,17 +1,20 @@
 # 12. Max Sum of Rectangle No Larger Than K
 
-**Difficulty:** Hard | **Pattern:** 2D Prefix Sum + Binary Search on Prefixes | **One-line idea:** Fix two columns, turn the rectangle into a 1D array, and find the best subarray sum not greater than K.
+**Difficulty:** Hard | **Pattern:** 2D Prefix Sum + Binary Search on Prefixes | **One-line idea:** Fix two columns, turn rows into one number each, then find the best group sum not bigger than K.
 
 ## 1. Problem (simple words)
 
-You are given an `m x n` matrix of integers and an integer `k`.
-Find a **rectangle** (any submatrix) whose sum is **as large as possible but not more than k**.
-Return that maximum sum.
+We have a grid of numbers. We want to pick any rectangle inside it. The sum of numbers in that rectangle should be as big as possible, but it must not be more than `k`.
 
-Input: a matrix `matrix` and an integer `k`.
-Output: one integer, the best rectangle sum `<= k`.
+**Real-life example:** You have a budget `k` for buying items arranged in a grid display. You want the most value possible without going over your budget.
 
-Constraints: `1 <= m, n <= 100`, values can be negative, and `k` can be negative too.
+**What we need to return:** The best rectangle sum that is `<= k`.
+
+**Input/constraints in plain words:**
+- `matrix` is a 2D grid with `m` rows and `n` columns.
+- `k` is the limit.
+- Grid size is small enough for column-pair tricks (`m,n <= 100` in common versions).
+- Numbers can be negative.
 
 ## 2. Sample Input / Output
 
@@ -38,47 +41,73 @@ Explanation: The rectangle [1, -1] sums to 0, which equals k.
 
 ## 3. Brute Force Idea
 
-Pick a top row, a bottom row, a left column, and a right column.
-Sum that rectangle with a prefix-sum table and update the answer.
-There are `O(m^2 * n^2)` rectangles, which is far too slow for `100 x 100`.
+Try every possible rectangle by choosing top, bottom, left, and right. Calculate its sum and keep the best one that is not more than `k`. This checks too many rectangles and becomes slow.
 
 ## 4. Optimal Approach (step by step)
 
-Name: **Fix columns + 1D prefix sums + binary search**.
+### The simple idea
 
-Key trick: if the left and right columns are fixed, each row becomes a single number
-(the sum of that row between those columns). Then the problem becomes:
-find the maximum subarray sum `<= k` in this 1D array.
+If we fix left and right column, each row becomes one number: the sum of that row between those columns. Now the 2D problem becomes a 1D problem: find the best continuous sum not more than `k`. For the 1D problem, we use running sums and a sorted set (a container that keeps numbers in order) to quickly find a good previous running sum.
 
-For a 1D array:
-- Keep a sorted structure of prefix sums seen so far (start with `{0}`).
-- Let `cur` be the running prefix sum.
-- We need `cur - prev <= k`, that is `prev >= cur - k`.
-- Use `lower_bound` to find the smallest `prev` that is `>= cur - k`.
-- If it exists, `cur - prev` is a valid candidate.
-- Insert `cur` into the sorted structure.
+### Real-life analogy
 
-Repeat this for every pair of columns and take the best candidate.
+Imagine squeezing many columns into one vertical strip total for each row. Then you only look up and down that strip to find the best part under budget.
 
-Dry run on sample 1, `k = 2`:
+### Step-by-step procedure
 
-| Fixed cols | Row sums | Best candidate |
-|------------|----------|----------------|
-| 0..0 | [1, 0] | 1 |
-| 0..1 | [1, -2] | 1 |
-| 0..2 | [2, 1] | 2 |
-| 1..2 | [1, 1] | 2 |
+1. **Fix left column.** Start from column 0, then 1, and so on.
+2. **Expand right column.** For each new right column, add values of that column into `rowSum` for every row. Now `rowSum[r]` is total of row `r` between left and right.
+3. **Solve 1D problem.** For this `rowSum` array, find maximum subarray sum `<= k`.
+4. **1D trick:** Keep `cur` as running sum. We want previous prefix `prev` such that `cur - prev <= k`, which means `prev >= cur-k`. Use `lower_bound` (find first number not smaller than target) in a sorted set.
+5. **Update answer.** If found, `cur-prev` is a candidate. Insert `cur` into set.
+6. **Repeat for all column pairs.** Keep the best answer.
 
-Best overall is `2`.
+### Small example: see data change
 
-Pseudo-code:
+Matrix `[[1,0,1],[0,-2,3]]`, `k=2`
+
+| Left..Right | rowSum by rows | Best 1D sum <= 2 | Why |
+|--------------|----------------|------------------|-----|
+| 0..0 | [1,0] | 1 | best is 1 |
+| 0..1 | [1,-2] | 1 | 1 is still best |
+| 0..2 | [2,1] | 2 | whole strip gives 2 |
+| 1..1 | [0,-2] | 0 | 0 is under limit |
+| 1..2 | [1,1] | 2 | bottom row strip gives 2 |
+| 2..2 | [1,3] | 1 | 1 is best under 2 |
+
+Final answer is `2`.
+
+### Pseudo-code
+
+```text
+best = very small
+for left from 0 to cols-1:
+    rowSum = array of zeros for each row
+    for right from left to cols-1:
+        for each row r:
+            rowSum[r] += matrix[r][right]
+        best = max(best, bestSubarrayNoMoreThanK(rowSum, k))
+return best
+
+function bestSubarrayNoMoreThanK(arr, k):
+    set = {0}
+    cur = 0
+    ans = very small
+    for x in arr:
+        cur += x
+        find smallest value in set >= cur-k
+        if found: ans = max(ans, cur-found)
+        insert cur into set
+    return ans
 ```
-for left in range(cols):
-    row_sum = [0]*rows
-    for right in range(left, cols):
-        for r in rows: row_sum[r] += matrix[r][right]
-        best = max(best, best_subarray_leq_k(row_sum, k))
-```
+
+### Why this is easy to remember
+
+- Fix columns to reduce 2D to 1D.
+- In 1D, running sum minus old running sum gives group sum.
+- Need old sum close from below: `prev >= cur-k`.
+- Sorted set helps find that old sum quickly.
+- Start set with `0` for groups starting at first row.
 
 ## 5. C++ Code
 
@@ -132,47 +161,44 @@ int main() {
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O(cols^2 * rows * log rows) | O(rows) | For each column pair we scan rows and do a binary search plus insert. |
-
-If `cols > rows`, transpose the matrix first so the squared loop runs on the smaller side.
+| Time | Space | Why |
+|------|-------|-----|
+| O(cols^2 * rows * log rows) | O(rows) | We try all column pairs, scan rows, and for each row do a sorted-set search/insert. The row sum array and set use row-sized space. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- All elements bigger than `k`: the best answer can be negative; do not force `0`.
-- `k` negative: still valid; `lower_bound` handles it.
-- Empty matrix: return `0` or handle separately as the problem requires.
-- Transposing helps performance but must be done carefully.
-- The prefix structure must start with `0` so a rectangle starting at the first column works.
-- Use `lower_bound`, not `upper_bound`, because equal prefix sums are allowed.
-- In C++, `set` insert/find is `O(log n)`, which is efficient enough here.
+- All numbers can be bigger than `k`, so answer may be negative.
+- `k` can be negative.
+- Always insert `0` in the prefix set.
+- Use `lower_bound(cur-k)`, not `upper_bound`.
+- Do not forget to update `rowSum` when right column moves.
+- Empty matrix should be handled.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Maximum Subarray** - 1D, no upper bound - Kadane's algorithm in `O(n)`.
-- **Maximum Sum of Subarray <= K (1D)** - the inner subproblem of this question - sorted prefix sums plus binary search.
-- **Subarray Sum Equals K (count)** - count exact sums - hash map of prefix frequencies.
-- **Number of Submatrices That Sum to Target** - count rectangles with an exact sum - fix columns and use a hash map on row prefixes.
-- **Maximum Sum Rectangle (no K limit)** - drop the upper bound - fix columns and run Kadane.
-- **Submatrix Sum Queries** - many range queries - build a 2D prefix-sum table.
-- **Count Submatrices with All Ones** - different objective - histogram plus monotonic stack.
-- **Reverse the problem:** find the smallest sum `>= k` - use `lower_bound` in the other direction.
-- **Constraint change:** if all values are non-negative, sliding windows become possible.
-- **Minimum area rectangle with sum >= k** - track area instead of maximum sum.
+- **Maximum Subarray** - 1D, no `k` limit - Kadane's algorithm.
+- **Maximum Sum of Subarray <= K (1D)** - the inner problem used here.
+- **Subarray Sum Equals K (count)** - exact sum count with hash map.
+- **Number of Submatrices That Sum to Target** - count rectangles with exact sum.
+- **Maximum Sum Rectangle (no K limit)** - fix columns + Kadane.
+- **Submatrix Sum Queries** - many queries, use 2D prefix sums.
+- **Count Submatrices with All Ones** - different goal, histogram/stack.
+- **Reverse the problem:** smallest sum `>= k` changes the bound direction.
+- **Constraint change:** if all values non-negative, sliding window may work.
+- **Minimum area rectangle with sum >= k** - track area instead of sum.
 
 ## 9. Quick Revision Notes
 
-- Reduce 2D to 1D by fixing left and right columns.
-- 1D goal: max `cur - prev <= k`, so find `prev >= cur - k`.
-- Use a sorted prefix structure plus `lower_bound`.
-- Always include `0` in the prefix structure.
-- Answer can be negative, so start with `INT_MIN`.
-- Transpose when `columns > rows` for speed.
+- Fix left and right columns.
+- Convert rows between them into one 1D array.
+- In 1D, find `prev >= cur-k`.
+- Use sorted set and `lower_bound`.
+- Keep best answer as `INT_MIN`.
+- Include `0` before starting.
 
 ## 10. Interview Tips
 
-- Explain the column-fixing trick first; it is the heart of the solution.
-- Write the 1D helper carefully, then wrap it in the column loops.
-- Mention the complexity and the transpose optimization.
-- Test with negative `k` and with all values larger than `k`.
+- Explain the 2D-to-1D reduction clearly.
+- Write the 1D helper as a separate function in your mind/code.
+- Mention why sorted set is needed because numbers can be negative.
+- Test negative `k` and all values above `k`.

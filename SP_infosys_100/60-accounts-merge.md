@@ -1,21 +1,26 @@
 # 60. Accounts Merge
 
-**Difficulty:** Medium | **Pattern:** Union-Find (Disjoint Set Union) / Graph DFS | **One-line idea:** Connect emails that belong to the same account, then group connected emails by owner.
-
 ## 1. Problem (simple words)
-You are given a list of accounts. Each account is a list where the first element is a person's name, and the rest are email addresses.
 
-Two accounts belong to the same person if they share at least one common email. Merge such accounts. In merged account, keep the name and all unique emails sorted lexicographically.
+You are given a list of accounts. Each account has a name and some email addresses.
 
-An account can have the same name as another person, but they are the same person only if emails connect.
+If two accounts share at least one common email, they belong to the same person. Merge them into one account. In the merged account, keep the name and all unique emails in sorted order.
 
-**Input:** `accounts`, a list of lists of strings.  
-**Output:** merged accounts in any order.  
-**Constraints:** `1 <= accounts.length <= 1000`, `2 <= accounts[i].length <= 10`, email lengths are small.
+Same name does not always mean same person. Emails are the real connection.
+
+**Real-life example:** A person may have signed up twice with different emails, but used one common email in both accounts. That common email proves both accounts are the same person.
+
+**What we need to return:** The merged accounts.
+
+**Input/constraints in plain words:**
+- Each account: `[name, email1, email2, ...]`.
+- Shared email means same person.
+- Emails in merged account must be unique and sorted.
+- Same name can appear for different people.
 
 ## 2. Sample Input / Output
 
-### Example 1
+Example 1
 ```
 Input:  accounts = [["John","johnsmith@mail.com","john_newyork@mail.com"],
                     ["John","johnsmith@mail.com","john00@mail.com"],
@@ -25,9 +30,9 @@ Output: [["John","john00@mail.com","john_newyork@mail.com","johnsmith@mail.com"]
          ["Mary","mary@mail.com"],
          ["John","johnnybravo@mail.com"]]
 ```
-**Explanation:** First two John accounts share `johnsmith@mail.com`, so merge them. The third John has no common email, so it stays separate.
+Explanation: First two John accounts share `johnsmith@mail.com`, so merge them. The third John has no common email, so it stays separate.
 
-### Example 2
+Example 2
 ```
 Input:  accounts = [["Gabe","Gabe0@m.co","Gabe3@m.co","Gabe1@m.co"],
                     ["Kevin","Kevin3@m.co","Kevin5@m.co","Kevin0@m.co"],
@@ -40,34 +45,69 @@ Output: [["Ethan","Ethan0@m.co","Ethan4@m.co","Ethan5@m.co"],
          ["Kevin","Kevin0@m.co","Kevin3@m.co","Kevin5@m.co"],
          ["Fern","Fern0@m.co","Fern1@m.co","Fern5@m.co"]]
 ```
-**Explanation:** No emails are shared across accounts, so each account remains separate with emails sorted.
+Explanation: No emails are shared across accounts, so each account remains separate with emails sorted.
 
 ## 3. Brute Force Idea
-Compare every account with every other account. If they share an email, merge them and repeat until no merges happen. Comparing and merging repeatedly can be O(A^2 * E) or worse with many passes. It works for small input but is messy.
+
+Compare every account with every other account. If they share an email, merge them. After merging, new common emails may appear, so repeat until no change. This repeated merging is messy and can be slow.
 
 ## 4. Optimal Approach (step by step)
-**Pattern:** Union-Find (DSU) on emails.
 
-**Intuition:** Emails are nodes. If two emails appear in the same account, they belong to the same component. Union-Find efficiently connects components.
+### The simple idea
+Treat emails as connected items. If emails appear in the same account, connect them. Use **Union-Find (DSU)** to group connected emails. Then collect emails by group leader and attach the owner's name.
 
-**Why it works:** After unioning all emails in each account, every connected group has one root. All emails with same root belong to one merged person. We store owner name for the root's representative email.
+### Real-life analogy
+Think of email addresses as people holding hands. If two emails appear in the same account, they hold hands. If one of them also holds hands with another email from another account, all three become one connected group.
 
-**Dry run (Example 1):**
-| Account | Union action | Email -> root owner idea |
-|---------|--------------|--------------------------|
-| John account 1 | union johnsmith, john_newyork | same group |
-| John account 2 | union johnsmith, john00 | merges into first group |
-| Mary | mary alone | separate |
-| John account 3 | johnnybravo alone | separate |
+### Step-by-step procedure
+1. **Give each email an ID.** Create maps: `email -> id` and `email -> name`.
+2. **Union emails in same account.** For each account, connect the first email with every other email in that account using DSU.
+3. **Find group leader for every email.** The DSU `find` gives a root/leader ID.
+4. **Group emails by leader.** Put all emails with same leader into one list.
+5. **Build result.** For each group, sort emails, get name from any email in that group, create `[name, sorted emails...]`.
+6. **Return merged accounts.** Order of accounts may vary.
 
-Groups: {johnsmith,john_newyork,john00}, {mary}, {johnnybravo}.
+### Small example: see data change
 
-**Steps:**
-- Map each email to an id and to owner name.
-- DSU over email ids.
-- For each account, union first email with every other email in that account.
-- Group emails by DSU root.
-- Build result: `[name] + sorted(emails)`.
+Example 1:
+
+| Step | Account processed | Union action | Groups (by leader) idea |
+|------|-------------------|--------------|-------------------------|
+| 1 | John: johnsmith, john_newyork | union(johnsmith, john_newyork) | {johnsmith, john_newyork} |
+| 2 | John: johnsmith, john00 | union(johnsmith, john00) | {johnsmith, john_newyork, john00} |
+| 3 | Mary: mary | no union needed | {mary} separate |
+| 4 | John: johnnybravo | no union needed | {johnnybravo} separate |
+
+Final groups become 3 merged accounts. The first group is sorted as `john00, john_newyork, johnsmith`.
+
+### Pseudo-code
+```text
+map email -> id, email -> name
+DSU over all emails
+
+for each account:
+    first = account[1]
+    for each other email e in account:
+        union(first, e)
+
+groups = map root -> list of emails
+for each email:
+    root = find(email)
+    groups[root].add(email)
+
+result = []
+for each group:
+    sort emails
+    name = emailToName[emails[0]]
+    result.add([name] + emails)
+return result
+```
+
+### Why this is easy to remember
+- **Shared email = connection.** Connect them with DSU.
+- **First email is enough.** Union first with others in same account.
+- **Group by root.** Root is the group leader.
+- **Sort emails at the end.** Problem requires sorted emails.
 
 ## 5. C++ Code
 ```cpp
@@ -181,17 +221,19 @@ int main() {
 
 ## 6. Complexity
 
-| Type | Value | Reason |
-|------|-------|--------|
-| Time | O(E * alpha(E) + E log E) | DSU unions/finds over emails are near linear; sorting emails per group dominates as E log E. |
-| Space | O(E) | Maps, DSU arrays, and groups store emails. |
+| Time | Space | Why |
+|------|-------|-----|
+| `O(E * alpha(E) + E log E)` | `O(E)` | DSU unions/finds over emails are almost linear. Sorting emails in groups gives `E log E`. We store maps, DSU arrays, and groups. |
+
+`E` is total number of emails.
 
 ## 7. Edge Cases & Common Mistakes
-- Same name does not mean same person; only shared email connects accounts.
-- An email appears in multiple accounts of same person; DSU handles transitive merge.
-- Forgetting to sort emails in each merged account.
-- Building graph by account index only can be harder; email graph is cleaner.
-- Output order can vary; normalize when testing.
+
+- **Same name, different person:** do not merge by name. Only emails connect accounts.
+- **Duplicate emails in account:** handle safely; maps/sets help.
+- **Forgetting to sort emails:** output requires sorted emails.
+- **Not using email owner name:** each group should keep the correct name.
+- **Output order:** usually any order is accepted; normalize only for testing.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -206,14 +248,16 @@ int main() {
 - **Similar String Groups** - strings connected if similar - DSU + similarity check.
 
 ## 9. Quick Revision Notes
-- If items merge through shared keys, think Union-Find.
-- Union all emails in the same account to one component.
-- Group by DSU root, then sort emails.
-- Name comes from any email in that component (store email->name).
-- DSU gives near-constant time per union/find with path compression.
+
+- Merge by shared key? Think DSU.
+- Union emails inside same account.
+- Group emails by DSU root.
+- Sort emails, keep owner name.
+- Same name is not enough for merging.
 
 ## 10. Interview Tips
-- Explain why name alone is not enough; shared email is the connection.
-- Mention both DSU and DFS/graph solutions; DSU is compact.
-- Clarify output order is not important unless specified.
-- Time budget: 5 min modeling, 10 min code, 3 min testing.
+
+- Clarify: "Do we merge by name or by email?" Answer: email.
+- Mention DSU and also graph+DFS alternative.
+- Explain why first-email union is enough.
+- Check the sample with two Johns carefully.

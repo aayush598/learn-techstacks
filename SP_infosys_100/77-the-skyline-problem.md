@@ -1,20 +1,23 @@
 # 77. The Skyline Problem
 
-**Difficulty:** Hard | **Pattern:** Sweep Line + Max Heap | **One-line idea:** Sweep buildings by x and track the tallest active height to draw skyline contour points.
-
 ## 1. Problem (simple words)
 
-You are given buildings as `[left, right, height]`. Each building sits on the ground (`y = 0`) on a flat city line.
+You are given buildings on a flat ground. Each building is written as `[left, right, height]`.
+- `left` is where the building starts on the x-axis.
+- `right` is where it ends.
+- `height` is how tall it is.
 
-- `left` is the start x.
-- `right` is the end x (building does not include the right edge).
-- `height` is the building height.
+If you look at the city from far away, you see only the outer shape. That shape is called the skyline. We need the key points where the skyline height goes up or down.
 
-The skyline is the outer shape you see from far away. Return the key points of that shape as `[x, y]`.
-A key point is where the height changes.
+**Real-life example:** Imagine looking at a city from a distance at sunset. You do not see every wall; you only see the top outline. Every time that outline changes height, that is a key point.
 
-Input: list of `n` buildings. Output: list of key points in increasing x order.
-Constraints: `1 <= n <= 10^4`, coordinates and heights can be large.
+**What we need to return:** A list of `[x, height]` key points in increasing x order.
+
+**Input/constraints in plain words:**
+- Each building has left, right, and height.
+- `right` edge is not included as part of building width.
+- Buildings can overlap.
+- Coordinates and heights can be large.
 
 ## 2. Sample Input / Output
 
@@ -32,26 +35,72 @@ Output: [[0,3],[5,0]]
 
 ## 3. Brute Force Idea
 
-Make a height array for every x coordinate and set `h[x] = max(h[x], height)` for each building.
-Then scan x and output points where height changes. Bad when coordinates are large: `O(n * W)`.
+For every x position on the ground, check all buildings and find the tallest height covering that x. Then output points where height changes.
+This is easy to imagine but very slow when x coordinates are large, because you check too many positions.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **Sweep Line + Max Heap** (priority queue).
+### The simple idea
+Only important x positions matter: where a building starts or ends. We sweep (move) from left to right through these events. We keep a max-heap (a structure that quickly gives the tallest active building height). When the tallest height changes, we record a key point.
 
-Intuition:
-- The skyline height at any x is the tallest building still active.
-- Process important x points (building starts and ends) from left to right.
-- Use a max heap to quickly get current tallest height.
+### Real-life analogy
+Imagine walking along a street with tall cardboard buildings. You only care when a building appears or disappears. At every such moment, you look up and note the tallest building still standing at your position.
 
-Steps:
-1. Build events: for each building add `(left, -height, right)` as start, and `(right, 0, 0)` as end marker. Negative height makes taller starts come first at same x.
-2. Sort events by `x`, then by start height desc (because `-height`), then ends.
-3. Use heap entries `(-height, end)`. Push a ground entry `(0, inf)`.
-4. For each event x:
-   - Push starts into heap.
-   - Pop heap tops whose `end <= x` (they are no longer active).
-   - Current height is `-heap[0].height`. If different from last output height, add `[x, current_height]`.
+### Step-by-step procedure
+1. **Create events.** For each building `[L,R,H]`, add a start event `(L, -H, R)` and an end event `(R, 0, 0)`. The negative height is a trick so taller starts come first when x is same.
+2. **Sort events.** Sort by x; if x same, starts with taller height come before others.
+3. **Use a max-heap of active buildings.** Each heap item stores `(height, endX)`. Also push ground `(0, infinity)`.
+4. **Process events in x order.** For current x, add all starting buildings at x into heap.
+5. **Remove expired buildings.** Pop heap top while its `endX <= x`, because that building is no longer active.
+6. **Check current height.** Top of heap is current tallest height. If it is different from last output height, add `[x, currentHeight]`.
+7. **Continue until all events processed.**
+
+### Small example: see data change
+
+Example 2 is small: `buildings = [[0,2,3],[2,5,3]]`
+
+| Step | Current x | Event processed | Heap top height after cleanup | Last output height | Output change |
+|---:|---:|---|---:|---:|---|
+| 1 | 0 | start building [0,2,3] | 3 | none | add [0,3] |
+| 2 | 2 | end [0,2,3], start [2,5,3] | 3 | 3 | no change (same height) |
+| 3 | 5 | end [2,5,3] | 0 | 3 | add [5,0] |
+
+Result: `[[0,3],[5,0]]`.
+
+### Pseudo-code
+
+```text
+events = []
+for each building (L, R, H):
+    add (L, -H, R)   # start
+    add (R, 0, 0)    # end
+sort events
+
+heap = max-heap by height
+heap.push((0, INF))   # ground
+result = []
+
+i = 0
+while i < events count:
+    x = events[i].x
+    while i < events count and events[i].x == x:
+        if events[i] is start:
+            heap.push((H, R))
+        i = i + 1
+    while heap.top.end <= x:
+        heap.pop()
+    currH = heap.top.height
+    if result is empty or result.last.height != currH:
+        result.add([x, currH])
+
+return result
+```
+
+### Why this is easy to remember
+- **Events only at starts/ends.** Heights only change there.
+- **Heap keeps tallest active building.** The skyline follows the tallest active height.
+- **Remove old buildings first.** If a building ended, it cannot count.
+- **Record only changes.** Same height means no new key point.
 
 ## 5. C++ Code
 
@@ -132,18 +181,16 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---------|-------|--------|
-| Time | O(n log n) | Sorting events and heap push/pop for building starts/ends. |
-| Space | O(n) | Events list and heap store active buildings. |
+| Measure | Value | Simple reason |
+|---|---:|---|
+| Time | $O(n \log n)$ | We sort events and do heap push/pop operations. |
+| Space | $O(n)$ | Events and heap store building information. |
 
 ## 7. Edge Cases & Common Mistakes
-
-- Same start x: taller building should be processed first, otherwise extra points appear.
-- Same end and start x: handle both before deciding output.
-- Buildings touching with same height should not create a point.
-- Forgetting to remove expired heap tops (`end <= x`).
-- Using `right` as inclusive by mistake; problem states right edge is not included.
+- **Same start x.** Taller building should be handled first, or you may output extra points.
+- **Buildings touching at same height.** No height change, so no extra key point.
+- **Expired buildings in heap.** Always pop buildings whose end is <= current x.
+- **Right edge is not included.** A building ending at x does not cover x.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -153,20 +200,17 @@ int main() {
 - **Falling Squares** - squares drop and stack - coordinate compression + interval max.
 - **Amount of New Area Painted Each Day** - paint intervals - sweep with ordered map/segment tree.
 - **The Skyline with updates** - buildings added online - harder, needs dynamic ordered structure.
-- **Reverse problem: buildings from skyline** - reconstruct possible buildings - greedy stack/interval merge.
 - **Maximum population year** - year range increments - difference array sweep line.
 - **Stabbing intervals/count points covered** - query how many intervals cover x - sweep or prefix diff.
 
 ## 9. Quick Revision Notes
-
-- Skyline height = max height among active buildings.
-- Event trick: start as `(x, -h, right)`, end as `(x, 0, 0)`.
-- After processing all events at x, clean expired heap tops first.
-- Output only when current max height changes.
+- Skyline = tallest active building at each important x.
+- Use start/end events and sort them.
+- Max-heap gives current tallest height.
+- Add output only when height changes.
 
 ## 10. Interview Tips
-
-- Say "sweep line + max heap" clearly, then explain what heap stores.
-- Mention the same-x ordering issue; interviewers often test it.
-- Draw a small timeline dry run.
-- Time budget: 5 min idea, 10 min code, 5 min edge cases.
+- Say "sweep line + max-heap" and explain what each stores.
+- Mention same-x ordering - this is a common bug.
+- Draw the small example to show event processing.
+- Clearly explain why expired heap entries must be removed.

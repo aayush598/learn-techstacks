@@ -1,16 +1,19 @@
-# 49. Network Delay Time (Dijkstra)
-
-**Difficulty:** Medium | **Pattern:** Dijkstra (single source shortest path) | **One-line idea:** Run Dijkstra from node k; the answer is the largest shortest distance, or -1 if some node is unreachable.
+# 49. Network Delay Time
 
 ## 1. Problem (simple words)
 
-You have `n` nodes numbered `1..n` and directed edges `(u, v, w)`: a signal takes `w` time to
-travel from `u` to `v`. A signal starts at node `k`. Find the time when **all** nodes have
-received it. If some node can never receive it, return `-1`.
+You have `n` network nodes. A signal starts at node `k`. Each directed edge `(u, v, w)` means a signal takes `w` time to travel from `u` to `v`. Find how long it takes for all nodes to receive the signal. If some node cannot receive it, return `-1`.
 
-Input: `times` (list of `[u, v, w]`), `n`, `k`.
-Output: the maximum shortest travel time from `k`, or `-1`.
-Constraints: `n` up to about 100 (or more), edges up to about 6000, weights positive.
+**Real-life example:** Imagine sending a message in a group of computers. The message starts at one computer and travels through cables. Each cable takes some time. You want to know when the last computer gets the message.
+
+**What we need to return:** The minimum time when all nodes have received the signal, or `-1`.
+
+**Input/constraints in plain words:**
+- `times`: list of `[u, v, w]` meaning signal goes from `u` to `v` in `w` time.
+- `n`: number of nodes, labeled `1` to `n`.
+- `k`: starting node.
+- Edges are directed (one-way).
+- Times are positive.
 
 ## 2. Sample Input / Output
 
@@ -37,42 +40,67 @@ Explanation: Starting at node 2, node 1 never receives the signal.
 
 ## 3. Brute Force Idea
 
-Run a DFS over all paths from `k` and keep the smallest time to each node. This is
-exponential and also fails on graphs with many routes. Dijkstra does it in one clean pass.
+Try all possible paths from `k` to every node and keep the smallest time for each node. This can check too many paths in big graphs. Since all times are positive, we can use a smarter shortest-path method.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **Dijkstra's algorithm with a min-heap.** Weights are non-negative, so the closest
-unsettled node is always safe to finalize.
+### The simple idea
 
-Why it works: the heap always gives the node with the smallest known distance. Because all
-edge weights are positive, no later path can be cheaper than that distance. So we finalize
-each node once.
+Use Dijkstra's algorithm. Dijkstra is a method for finding shortest time from one start node when all edge times are non-negative. It always picks the node with the smallest known time next. After finding shortest time to all nodes, the answer is the maximum of those times.
 
-Dry run on sample 1 (`k=2`):
-- `dist[2]=0`. Heap: `(0,2)`.
-- Pop 2: relax 1 (0+1=1), 3 (0+1=1). Heap: `(1,1),(1,3)`.
-- Pop 1: no outgoing useful edges.
-- Pop 3: relax 4 (1+1=2). Heap: `(2,4)`.
-- Pop 4: done. `dist = [-,1,0,1,2]`. Max is 2.
+### Real-life analogy
 
-Steps:
-1. Build adjacency list `graph[u] = [(v, w), ...]`.
-2. `dist` array with infinity; `dist[k]=0`; heap `[(0, k)]`.
-3. Pop smallest `(d, u)`; if `d > dist[u]` skip (stale entry).
-4. For each neighbor `(v, w)`: if `d + w < dist[v]`, update and push.
-5. After the loop, if any node still has infinity return -1; else return `max(dist[1:])`.
+Imagine water flowing through pipes from one source. Water reaches closer places first. If all pipes take positive time, the first time you reach a place through the fastest known route is final.
 
-Pseudo-code:
-```
-dist[k]=0; heap=[(0,k)]
-while heap:
-    d,u = heappop
+### Step-by-step procedure
+
+1. **Build a graph.** For each edge `[u,v,w]`, store `v,w` in `graph[u]`.
+2. **Create distance array.** `dist[i]` = shortest time to reach node `i`. Set all to infinity (very big), and `dist[k]=0`.
+3. **Use a min-heap.** A min-heap (priority queue) always gives the smallest distance first. Push `(0, k)`.
+4. **Pop smallest node.** If this distance is old/stale (bigger than `dist[u]`), skip it.
+5. **Relax neighbors.** For each neighbor `v` with time `w`, if `dist[u] + w` is smaller, update `dist[v]` and push it into heap.
+6. **Check all nodes.** If any node is still infinity, return `-1`. Otherwise return the maximum distance.
+
+### Small example: see data change
+
+Example 1: `times = [[2,1,1],[2,3,1],[3,4,1]], n=4, k=2`
+
+| Step | Pop from heap | Current shortest times `[1,2,3,4]` | What happened |
+|------|---------------|-----------------------------------|----------------|
+| 1 | `(0,2)` | `[INF,0,INF,INF]` | start at node 2 |
+| 2 | relax 2's edges | `[1,0,1,INF]` | reach node 1 in 1, node 3 in 1 |
+| 3 | `(1,1)` | `[1,0,1,INF]` | node 1 has no useful outgoing edge |
+| 4 | `(1,3)` | `[1,0,1,2]` | reach node 4 through node 3 in 2 |
+| 5 | `(2,4)` | `[1,0,1,2]` | done |
+
+Max time is 2, so answer is 2.
+
+### Pseudo-code
+
+```text
+dist[1..n] = INF
+dist[k] = 0
+heap = min-heap with (0, k)
+
+while heap not empty:
+    (d, u) = pop smallest
     if d > dist[u]: continue
-    for v,w in graph[u]:
-        if d+w < dist[v]: dist[v]=d+w; heappush(v)
-return -1 if inf in dist[1:] else max(dist[1:])
+    for each edge (u -> v, w):
+        nd = d + w
+        if nd < dist[v]:
+            dist[v] = nd
+            push (nd, v) into heap
+
+if any dist[i] is INF: return -1
+return max(dist[1..n])
 ```
+
+### Why this is easy to remember
+
+- **Dijkstra = always expand closest node first.**
+- **Positive times mean first finalized distance is safe.**
+- **Skip stale heap entries.**
+- **Answer is max shortest distance, not sum.**
 
 ## 5. C++ Code
 
@@ -136,18 +164,18 @@ Output:
 
 ## 6. Complexity
 
-| Time | Space | Reason |
-|------|-------|--------|
-| O((V + E) log V) | O(V + E) | Each edge relaxation may push to the heap of size O(E). |
+| Time | Space | Why in simple words |
+|------|-------|---------------------|
+| O((V + E) log V) | O(V + E) | The heap manages nodes by smallest time. Each edge may cause a heap push. Graph and distance arrays take V+E space. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Nodes are 1-indexed; size the arrays `n+1`.
-- If any node stays at infinity, return -1 (some node unreachable).
-- Stale heap entries must be skipped with `if (d > dist[u]) continue`.
-- Dijkstra needs non-negative weights; negative edges break it (use Bellman-Ford).
-- `n = 1`: the answer is 0 (the start already has the signal).
-- Parallel edges are fine; only the cheaper one matters.
+- **1-indexed nodes:** arrays should be size `n+1`.
+- **Unreachable node:** if any distance is INF, return `-1`.
+- **Stale heap entry:** always skip when popped distance is bigger than current `dist[u]`.
+- **Negative weights:** Dijkstra does not work with negative edges; Bellman-Ford is needed.
+- **Single node:** `n=1` means answer is 0.
+- **Multiple edges:** keep graph as adjacency list; relaxation handles it.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -163,15 +191,15 @@ Output:
 
 ## 9. Quick Revision Notes
 
-- Dijkstra template: `dist`, heap of `(d, node)`, skip stale entries.
-- Relax: `if (d + w < dist[v])`.
-- Answer to "time for all" = maximum shortest distance.
-- Any infinity => return -1.
-- Positive weights only.
+- Dijkstra works when edge weights are non-negative.
+- Heap stores `(distance, node)`.
+- Skip stale entries.
+- Relax: if new distance is smaller, update and push.
+- Answer is max distance, or `-1` if unreachable.
 
 ## 10. Interview Tips
 
-- State the invariant: the popped node's distance is final.
-- Mention why negative weights would break it.
-- Explain stale-entry skipping; it shows you understand the heap.
-- Time budget: about 15-20 minutes; this is a must-know template.
+- State clearly: "all weights are positive, so Dijkstra is valid."
+- Explain stale-entry check; it shows heap understanding.
+- Mention the answer is the maximum shortest path time.
+- Test with unreachable node and single node.

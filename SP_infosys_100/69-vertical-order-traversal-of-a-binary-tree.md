@@ -1,69 +1,108 @@
 # 69. Vertical Order Traversal of a Binary Tree
 
-**Difficulty:** Hard | **Pattern:** BFS/DFS + coordinate sorting | **One-line idea:** Assign each node a column and row, then group by column and sort by row and value.
+**Difficulty:** Hard | **Pattern:** BFS/DFS + Coordinate Sorting | **One-line idea:** Give every node a column and row number, then sort and group by column.
 
 ## 1. Problem (simple words)
 
-You are given a binary tree. Imagine placing it on a grid. The root is at column 0, row 0. A left child goes to `col - 1, row + 1`. A right child goes to `col + 1, row + 1`.
+Imagine placing the binary tree on a grid. The root is at column 0, row 0. If you go left child, column becomes `col - 1` and row becomes `row + 1`. If you go right child, column becomes `col + 1` and row becomes `row + 1`.
 
-Return the vertical order traversal: nodes grouped by column from leftmost to rightmost. Inside the same column, if nodes are in different rows, smaller row comes first. If they are in the same row and same column, smaller value comes first.
+You need to report nodes column by column, from leftmost column to rightmost. If two nodes are in the same column and same row, the smaller value comes first.
 
-Input: `root` of a binary tree.
-Output: list of columns, each column is a list of node values.
-Constraints: up to `1000` nodes (typical), values can repeat; use value as tie-breaker.
+**Real-life example:** Imagine dropping balls from a tree into vertical pipes below. Each pipe is a column. Balls in the same pipe are listed from top to bottom. If two balls fall into same pipe at same level, the smaller-number ball is reported first.
+
+**What we need to return:** A list of columns. Each column is a list of node values.
+
+**Input/constraints in plain words:**
+- `root` is the tree root.
+- Tree can have up to around 1000 nodes.
+- Same row and same column needs value ordering.
 
 ## 2. Sample Input / Output
 
-Example 1
+### Example 1
 ```
 Input: root = [3,9,20,null,null,15,7]
 Output: [[9],[3,15],[20],[7]]
-Explanation: Columns from left to right give 9, then 3 and 15, then 20, then 7.
 ```
+**Explanation:** Column -1 has 9. Column 0 has 3 and 15. Column 1 has 20. Column 2 has 7.
 
-Example 2
+### Example 2
 ```
 Input: root = [1,2,3,4,5,6,7]
 Output: [[4],[2],[1,5,6],[3],[7]]
-Explanation: Nodes 5 and 6 land on same column and same row, so smaller value 5 comes before 6.
 ```
+**Explanation:** Nodes 5 and 6 land in same column and same row, so 5 comes before 6.
 
-Example 3
+### Example 3
 ```
 Input: root = [1,2,3,4,6,5,7]
 Output: [[4],[2],[1,5,6],[3],[7]]
-Explanation: Even with different structure, same-row same-column nodes are ordered by value.
 ```
+**Explanation:** Even though 6 and 5 appear in different positions, they share same row and column, so smaller value 5 comes first.
 
 ## 3. Brute Force Idea
 
-Traverse the tree and record `(col, row, val)` for every node. Then for every possible column from minimum to maximum, scan all recorded nodes and pick matching ones in the required order. Scanning repeatedly is wasteful but easy to understand.
+Visit every node and record its `(column, row, value)`. Then for each column from minimum to maximum, scan all records and pick matching nodes in required order. This repeated scanning works for small trees but does extra work.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **coordinate collection + sorting/grouping**.
+### The simple idea
 
-Steps:
-1. Traverse the tree (BFS or DFS) and collect tuples `(col, row, val)`.
-2. Sort tuples by `col`, then `row`, then `val`.
-3. Group values by `col` into the answer list.
+Give every node an address: column and row. Collect all addresses. Sort them by column, then row, then value. Finally group values by column. Sorting makes the required order automatic.
 
-Why sorting works: it directly matches the problem's ordering rules.
+### Real-life analogy
 
-BFS detail: use a queue with `(node, col, row)`. BFS naturally visits by rows, but we still sort because same row/column needs value ordering.
+Think of taking a photo of people standing on stairs at different left-right positions. For each person, write: (left-right position, stair level, name number). Then sort the list by position, then level, then number. Group by position to get vertical lines.
 
-Dry run on Example 2:
-- Collect: `(0,0,1), (-1,1,2), (1,1,3), (-2,2,4), (0,2,5), (0,2,6), (2,2,7)`.
-- Sort: `(-2,2,4), (-1,1,2), (0,0,1), (0,2,5), (0,2,6), (1,1,3), (2,2,7)`.
-- Group by col: `[[4],[2],[1,5,6],[3],[7]]`.
+### Step-by-step procedure
 
-Pseudo-code:
+1. **Traverse the tree.** Use BFS (level by level) or DFS. Keep `(node, col, row)`.
+2. **Record each node.** Save `(col, row, val)` in a list.
+3. **Sort the list.** Sort by `col` first, then `row`, then `val`. This matches the problem exactly.
+4. **Group by column.** Walk through sorted list. When column changes, start a new group.
+5. **Return groups.** Each group is one vertical column in the answer.
+
+### Small example: see data change
+
+Example 2: `[1,2,3,4,5,6,7]`
+
+| Node value | col | row | Recorded tuple |
+|------------|-----|-----|----------------|
+| 1 | 0 | 0 | (0,0,1) |
+| 2 | -1 | 1 | (-1,1,2) |
+| 3 | 1 | 1 | (1,1,3) |
+| 4 | -2 | 2 | (-2,2,4) |
+| 5 | 0 | 2 | (0,2,5) |
+| 6 | 0 | 2 | (0,2,6) |
+| 7 | 2 | 2 | (2,2,7) |
+
+After sorting by (col,row,val): `(-2,2,4), (-1,1,2), (0,0,1), (0,2,5), (0,2,6), (1,1,3), (2,2,7)`
+
+Grouped answer: `[[4],[2],[1,5,6],[3],[7]]`
+
+### Pseudo-code
+
 ```text
-nodes = []
-BFS(root): push (node,col,row), record (col,row,val)
-nodes.sort(key=(col,row,val))
-group consecutive same col into lists
+nodes = empty list
+queue = [(root, col=0, row=0)]
+
+while queue not empty:
+    (node, col, row) = queue.pop_front()
+    nodes.add((col, row, node.val))
+    if node.left: queue.push(node.left, col-1, row+1)
+    if node.right: queue.push(node.right, col+1, row+1)
+
+sort nodes by (col, row, val)
+group by col and return
 ```
+
+### Why this is easy to remember
+
+- **Give each node an address:** (col, row).
+- **Sort by the rule:** col, then row, then value.
+- **Group by column:** make final lists.
+- **Same spot tie-breaker:** smaller value first.
+- **BFS gives rows naturally, but sorting still needed** for value tie-breaker.
 
 ## 5. C++ Code
 
@@ -165,45 +204,41 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---|---:|---|
-| Time | $O(n \log n)$ | Collecting is $O(n)$, sorting all nodes dominates. |
-| Space | $O(n)$ | Stores all `(col,row,val)` tuples and output. |
+| Type | Value | Simple reason |
+|------|-------|---------------|
+| Time | O(n log n) | We visit all nodes, but sorting all nodes takes n log n. |
+| Space | O(n) | We store tuples for all nodes and the answer. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Same row and same column: must sort by value, not insertion order.
-- Negative columns: use grouping by sorted keys, not fixed array indexes.
-- Single node: return `[[val]]`.
-- Skewed tree: columns can go very negative/positive.
-- Do not confuse with "Binary Tree Vertical Order Traversal" (LeetCode 314), which does not sort by value in same row/col.
-- BFS row order alone is not enough because of the value tie-breaker.
+- **Same row and same column:** must sort by value.
+- **Negative columns:** do not use array indexes directly; group by sorted column keys.
+- **Confusing with LeetCode 314:** 314 does not sort by value in same row/column.
+- **Only BFS order is not enough:** value tie-breaker still needs sorting.
+- **Single node:** return `[[val]]`.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **Binary Tree Vertical Order Traversal (no value tie-breaker)** - same column order but keep BFS order - simpler grouping.
-- **Top View of Binary Tree** - first node seen in each column - BFS by column.
-- **Bottom View of Binary Tree** - last node seen in each column - BFS overwrite per column.
-- **Diagonal Traversal of Binary Tree** - group by `row-col` or diagonal index - similar coordinate grouping.
-- **Vertical Sum in Binary Tree** - sum values per column - hashmap by column.
-- **Reverse the problem: reconstruct possible tree from vertical order** - ambiguous in general - needs extra constraints.
-- **N-ary Tree Vertical Order** - same coordinates, more children - traversal generalizes.
-- **Minimum Width of Binary Tree** - track column indexes - related coordinate idea.
-- **Matrix column grouping** - group by column index - same grouping concept outside trees.
-- **Sort points by x, then y, then value** - same comparator logic.
+- **Binary Tree Vertical Order Traversal (no value tie-breaker)** - simpler BFS grouping.
+- **Top View of Binary Tree** - first node seen in each column.
+- **Bottom View of Binary Tree** - last node seen in each column.
+- **Diagonal Traversal of Binary Tree** - group by diagonal index.
+- **Vertical Sum in Binary Tree** - sum values per column.
+- **Minimum Width of Binary Tree** - track column indexes in BFS.
+- **N-ary Tree Vertical Order** - same coordinate idea, more children.
+- **Sort Points by Coordinates** - same comparator pattern outside trees.
 
 ## 9. Quick Revision Notes
 
-- Assign coordinates: left `col-1`, right `col+1`, row increases down.
-- Collect `(col, row, val)` for all nodes.
-- Sort by col, row, val.
-- Group by col for final answer.
-- Same row+col means smaller value first.
-- Time $O(n \log n)$.
+- Assign (col, row) to every node.
+- Left child: col-1. Right child: col+1. Row increases down.
+- Sort by col, row, value.
+- Group by column.
+- Value tie-breaker is important.
 
 ## 10. Interview Tips
 
-- Clarify the tie-breaker: same row and same column sorts by node value.
-- Mention difference from LeetCode 314 vertical order.
-- Explain why sorting is the simplest correct way.
-- Keep the tuple key explicit: `(col, row, val)`.
+- Ask/confirm the tie-breaker rule: same row and same column -> smaller value first.
+- Mention the difference from the simpler vertical order problem.
+- Explain why sorting is the cleanest way.
+- Use tuple `(col, row, val)` to keep ordering clear.

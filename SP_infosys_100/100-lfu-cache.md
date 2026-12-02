@@ -1,19 +1,18 @@
 # 100. LFU Cache
 
-**Difficulty:** Hard | **Pattern:** Hash maps + frequency buckets (ordered lists) | **One-line idea:** Store each key's use count, and evict the least-used key; break ties by oldest use.
-
 ## 1. Problem (simple words)
 
-Design a cache with fixed `capacity` and two operations:
+Design a cache with a fixed capacity, like LRU, but with a different eviction rule.
 
-- `get(key)`: return the value if present, else `-1`. Each successful `get` increases that key's use count by 1.
-- `put(key, value)`: insert or update a key. An insert or update also increases its use count by 1. If the cache is full, remove the key with the smallest use count first.
+- `get(key)`: return value if key exists, else `-1`. If found, its use count increases by 1.
+- `put(key, value)`: insert or update the key. This also counts as one use. If cache is full, remove the key with the smallest use count. If there is a tie (same use count), remove the least recently used among them.
 
-When several keys have the same smallest use count, remove the one used least recently.
-Both operations must be O(1) average time.
-
-Input: a capacity and a sequence of operations, not one fixed input.
-Constraints: `1 <= capacity <= 10^5`, up to `2 * 10^5` operations.
+- **Real-life example:** Imagine a small bookshelf with room for 2 books. You keep books you read most often. If two books were read equally often, you remove the one you haven't touched recently.
+- **What we need to return:** A working data structure/class with O(1) average time for `get` and `put`.
+- **Input/constraints in plain words:**
+  - `capacity` can be 0 or more.
+  - Many operations are performed.
+  - Eviction rule: least frequently used first, then least recently used.
 
 ## 2. Sample Input / Output
 
@@ -22,8 +21,11 @@ Example 1
 Input: capacity = 2
 operations: put(1,1), put(2,2), get(1), put(3,3), get(2), get(3), put(4,4), get(1), get(3), get(4)
 Output: 1, -1, 3, -1, 3, 4
-Explanation: get(1) lifts key 1 to count 2. put(3) evicts key 2 (count 1).
-get(3) lifts key 3 to count 2, so put(4) evicts key 1, the older count-2 key.
+Explanation:
+get(1) makes key 1 frequency 2.
+put(3,3) evicts key 2 (frequency 1).
+get(3) makes key 3 frequency 2.
+put(4,4) evicts key 1 because among freq 2 keys, key 1 is least recent.
 ```
 
 Example 2
@@ -44,46 +46,80 @@ Explanation: With zero capacity nothing can be stored.
 
 ## 3. Brute Force Idea
 
-Keep a list of `(key, value, count, last_used)` entries.
-On `get` or `put`, scan the list to find the key; on eviction, scan again for the smallest count.
-That is O(capacity) per operation, too slow for many operations.
+For every operation, scan all cached items to find the key. For eviction, scan all items to find the smallest frequency, and if tie, the oldest use. This is O(capacity) per operation and too slow. We need direct access by key and direct access to the eviction candidate.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **key map + frequency-bucket lists**.
+### The simple idea
 
-The two maps:
-- `values[key] = {value, freq, iterator}`: find any key and its count instantly.
-- `freqKeys[freq] = list of keys`: all keys with this count, in use order.
-  The front of a bucket is the least recently used in that bucket.
-- `minFreq`: the smallest count currently present, so we never search for it.
+Keep three pieces of information:
+- `values`: key -> {value, frequency, position in its frequency list}
+- `freqKeys`: frequency -> list of keys in that frequency, with most recent at back and least recent at front
+- `minFreq`: the current smallest frequency in the cache
 
-Why O(1): a hash map lookup finds the key; erasing from and pushing to a `std::list` with a stored iterator is O(1); the victim is the front of `freqKeys[minFreq]`. No list is ever scanned.
+When a key is used, move it from frequency `f` list to frequency `f+1` list. When cache is full, evict the front key from `minFreq` list.
 
-Steps:
-1. On `get(key)`: if missing return `-1`. Read the value, call `increaseFreq`, return it.
-2. On `put(key, value)`:
-   - If the key exists: update its value, then `increaseFreq`.
-   - If the cache is full: pop the front key from bucket `minFreq`, delete it from `values`, reduce `size`. If that bucket is now empty, erase the bucket.
-   - Insert the new key with count 1, set `minFreq = 1`, increase `size`.
-3. `increaseFreq(key)`: remove the key from its old bucket using its iterator. If that bucket becomes empty and it was `minFreq`, move `minFreq` up by 1. Put the key at the back of the bucket for `freq + 1` and store its iterator.
-4. Putting a key at the back of the new bucket automatically marks it as most recently used at that count.
+### Real-life analogy
 
-Dry run for capacity 2, sample 1:
-- `put(1,1)`, `put(2,2)`: bucket 1 = `[1, 2]`, `minFreq = 1`.
-- `get(1)`: returns 1; key 1 moves to bucket 2, bucket 1 = `[2]`.
-- `put(3,3)`: full; evict key 2 from bucket 1; bucket 1 = `[3]`.
-- `get(2)`: -1. `get(3)`: returns 3; key 3 leaves bucket 1, so bucket 1 is empty and `minFreq` becomes 2; bucket 2 = `[1, 3]`.
-- `put(4,4)`: full; evict front key of bucket 2, which is key 1; insert key 4 at count 1.
-- `get(1)` = -1, `get(3)` = 3, `get(4)` = 4.
+Imagine boxes labeled by "how many times used": box 1, box 2, box 3... Inside each box, books are arranged by recent use. You always throw out the oldest book from the lowest-numbered non-empty box.
 
-Pseudo-code:
+### Step-by-step procedure
+
+1. **Store key info.** For each key, store value, current frequency, and an iterator/pointer to its place in the frequency list.
+2. **`get(key)`:** If missing, return -1. Otherwise get value, increase its frequency, return value.
+3. **`put(key, value)` existing key:** Update value and increase frequency.
+4. **`put(key, value)` new key, cache full:** Remove the least recently used key from the `minFreq` bucket (front of that list). Remove it from key map.
+5. **Insert new key:** Put it in frequency 1 bucket at back, set `minFreq = 1`.
+6. **Increase frequency helper:** Remove key from old frequency list. If that list becomes empty and it was `minFreq`, increase `minFreq` by 1. Add key to `freq+1` list at back and update its stored iterator.
+
+### Small example: see data change
+
+Capacity = 2
+
+| Step | Operation | Freq 1 list (old->recent) | Freq 2 list (old->recent) | minFreq | Output | What happened |
+|------|-----------|---------------------------|---------------------------|---------|--------|---------------|
+| 1 | `put(1,1)` | [1] | [] | 1 | - | New key with freq 1 |
+| 2 | `put(2,2)` | [1,2] | [] | 1 | - | New key with freq 1 |
+| 3 | `get(1)` | [2] | [1] | 1 | 1 | Key 1 moved to freq 2 |
+| 4 | `put(3,3)` | [3] | [1] | 1 | - | Cache full, evict front of freq 1: key 2 |
+| 5 | `get(2)` | [3] | [1] | 1 | -1 | Missing |
+| 6 | `get(3)` | [] | [1,3] | 2 | 3 | Key 3 moved to freq 2; freq 1 became empty |
+| 7 | `put(4,4)` | [4] | [3] | 1 | - | Evict front of freq 2: key 1; insert key 4 at freq 1 |
+
+### Pseudo-code
+
 ```text
-get(k):  absent -> -1; else value, bump count, return
-put(k,v): exists -> update value and bump count
-          else: if full: pop oldest key in minFreq bucket
-                insert k with count 1; minFreq = 1
+get(key):
+    if key not present: return -1
+    value = values[key].value
+    increaseFreq(key)
+    return value
+
+put(key, value):
+    if capacity == 0: return
+    if key exists:
+        values[key].value = value
+        increaseFreq(key)
+        return
+    if cache full:
+        evict front key from freqKeys[minFreq]
+        remove it from values
+    insert key with freq = 1 into freqKeys[1]
+    minFreq = 1
+
+increaseFreq(key):
+    remove key from freqKeys[f]
+    if that list empty and minFreq == f: minFreq++
+    add key to back of freqKeys[f+1]
+    update key's freq and iterator
 ```
+
+### Why this is easy to remember
+
+- **Frequency buckets:** keys with same use count stay together.
+- **Front of minFreq bucket is victim:** least frequent and least recent among ties.
+- **Use increases frequency:** move key up by one bucket.
+- **New key starts at freq 1:** so `minFreq` becomes 1 after insert.
 
 ## 5. C++ Code
 
@@ -189,46 +225,43 @@ int main() {
 
 ## 6. Complexity
 
-| Operation | Time | Space | Reason |
-|-----------|------|-------|--------|
-| `get` | O(1) average | O(capacity) | Two hash map lookups and one bucket move; no scanning. |
-| `put` | O(1) average | O(capacity) | Victim comes from the front of the `minFreq` bucket. |
+| Measure | Value | Simple reason |
+|---------|-------|---------------|
+| `get` time | O(1) average | Hash map lookup + move key between frequency lists. |
+| `put` time | O(1) average | Hash map operations + list insert/remove; eviction is from known `minFreq`. |
+| Space | O(capacity) | Stores key entries and frequency lists for cached keys. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- `capacity = 0`: ignore every `put`; `get` always returns -1.
-- Updating an existing key must not increase `size` or evict another key.
-- Every successful access counts, including `put` on an existing key.
-- When the minimum bucket empties, `minFreq` rises by 1; when a new key is inserted, `minFreq` resets to 1.
-- Delete the victim from `values`; otherwise `get` can still find a removed key.
-- Pop from the front of the bucket for eviction; popping from back would take the newest.
-- If a bucket becomes empty after eviction, erase it so no empty lists pile up.
-- Values may repeat; counts are tracked per key, not per value.
+- **Capacity 0:** Always miss on `get`, ignore `put`.
+- **Updating existing key:** Counts as use; increase frequency.
+- **Eviction tie:** Among same frequency, remove least recently used (front of that frequency list).
+- **`minFreq` update:** When min frequency bucket becomes empty and it was `minFreq`, increase `minFreq`. When inserting new key, set `minFreq = 1`.
+- **Forgetting iterator update:** After moving key to new frequency list, store its new iterator.
+- **Erasing from map on eviction:** Remove victim from `values` too.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **LRU cache** - evict by recency only; one doubly linked list is enough.
-- **LFU with LRU tie-break** - the design above; oldest key in the smallest-count bucket goes first.
-- **LFU with FIFO tie-break** - break ties by insertion time instead of last access time.
-- **LFU with aging** - halve all counts every T seconds so old hot keys cool down.
-- **TinyLFU** - keep small approximate counters (a counting sketch) and admit only frequent new keys.
-- **W-TinyLFU** - add a small LRU window before the frequency filter; used in real caches.
-- **Reverse the problem: find the hottest key** - keep a `maxFreq` pointer and read the last key in that bucket.
-- **Constraint change: known fixed key set** - store counts in a plain list indexed by key id instead of maps.
-- **Weighted LFU** - evict the lowest `count / size` entry when entries have different byte sizes.
-- **Persistent LFU** - keep the same maps and write updates to disk on eviction.
+- **LRU Cache** - evict least recently used only - hash map + doubly linked list.
+- **LFU with different tie rule** - tie by insertion time or other rule - adjust bucket ordering.
+- **LRU-K** - evict based on Kth recent access - more complex tracking.
+- **TinyLFU / W-TinyLFU** - approximate frequency counting for real caches - used in practical systems.
+- **Cache with TTL** - expire by time as well as capacity - add timestamp checks.
+- **Most Recently Used (MRU) cache** - evict most recent - opposite recency rule.
+- **Frequency-based recommendation cache** - keep most popular items - similar frequency tracking.
+- **Design a leaderboard / hit counter** - track counts and order - related counting + ordering structures.
 
 ## 9. Quick Revision Notes
 
-- Two maps: `key -> {value, freq, iterator}` and `freq -> list of keys`.
-- `minFreq` gives the victim bucket in O(1); front of that bucket is the tie-break loser.
-- Bump count on both successful `get` and `put` (insert or update).
-- Empty min bucket: `minFreq += 1`; new key: `minFreq = 1`.
-- List order is the LRU order inside one frequency bucket.
+- LFU eviction: lowest frequency first, then least recently used.
+- Keep `key -> {value, freq, iterator}` map.
+- Keep `freq -> list of keys` buckets.
+- Track `minFreq` for O(1) eviction.
+- On use: move key from freq `f` to `f+1`.
 
 ## 10. Interview Tips
 
-- Write the data-structure choice first and say why each map exists; then write the methods.
-- Walk the sample aloud, especially the step where `minFreq` moves from 1 to 2 and back to 1.
-- State that O(1) is average because of hashing, and that list splice/erase with iterator is O(1).
-- Time budget: about 25 minutes; compare LFU with LRU in one sentence at the end.
+- Compare with LRU first: LRU only cares about recency, LFU cares about frequency then recency.
+- Explain why `minFreq` is important for O(1) eviction.
+- Walk through the sample where a tie happens at same frequency.
+- Test capacity 0, update existing key, and eviction tie cases.

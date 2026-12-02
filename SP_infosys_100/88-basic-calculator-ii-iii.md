@@ -1,15 +1,20 @@
 # 88. Basic Calculator II / III
 
-**Difficulty:** Medium | **Pattern:** Stack / Recursive Descent Parsing | **One-line idea:** Evaluate left to right with a stack for II, and use grammar levels plus parenthesis recursion for III.
+**Difficulty:** Medium | **Pattern:** Stack / Recursive Descent Parsing | **One-line idea:** Handle `*` and `/` before `+` and `-`; for parentheses, solve the inside part first.
 
 ## 1. Problem (simple words)
 
-You get a string with numbers, spaces, and operators. Return the value of the expression.
+We are given a math expression as a string. We need to calculate its value.
 
-- Calculator II: operators are `+`, `-`, `*`, `/`. There are no parentheses. Division truncates toward zero, so `5 / 2 = 2` and `-5 / 2 = -2`.
-- Calculator III: same operators, but parentheses `( )` are allowed, and unary plus or minus can appear, for example `- (3 + 1)`.
-- Input: a string expression. Output: one integer.
-- Constraint: string length up to `10^5` for II and typically up to `10^4` for III. Do not use `eval`.
+**Real-life example:** Like using a calculator app: you must do multiply/divide before add/subtract, and you must solve brackets first.
+
+**What we need to return:** The integer result of the expression.
+
+**Input/constraints in plain words:**
+- Calculator II: has numbers, spaces, `+ - * /`, no parentheses.
+- Calculator III: also has parentheses `(` `)` and can have unary signs like `-(2+3)`.
+- Division cuts toward zero (for example `-3/2 = -1`).
+- Do not use built-in `eval`.
 
 ## 2. Sample Input / Output
 
@@ -43,44 +48,70 @@ Explanation: The bracket gives 5, so 1 - 5 = -4.
 
 ## 3. Brute Force Idea
 
-A plain left-to-right scan fails because `*` and `/` must happen before `+` and `-`. Repeatedly finding and replacing the innermost pair of parentheses is O(n^2) and messy with unary signs. We need one pass that respects precedence.
+A simple left-to-right calculation fails because `2+3*4` should not be `(2+3)*4`. For parentheses, you might try to repeatedly find and replace inner brackets, but that is messy and slow. We need a clear rule for operator priority.
 
 ## 4. Optimal Approach (step by step)
 
-### Calculator II: stack of pending values
+### The simple idea
+For Calculator II, use a stack (a list where we can add/remove from end). Treat `+` and `-` as pushing numbers, and `*`/`/` as changing the last number. For Calculator III, use recursive descent (a fancy name for: write small functions that follow math rules). It naturally handles parentheses.
 
-Pattern: **operator stack by value**.
+### Real-life analogy
+Think of sorting tasks by priority. Multiplication/division are urgent tasks that must be done before addition/subtraction. Parentheses are a "do this small task first" box.
 
-- Keep `result_stack`, the current number `num`, and the last operator `op`.
-- When a new operator or the end is reached:
-  - `+`: push `num`.
-  - `-`: push `-num`.
-  - `*`: multiply the top by `num`.
-  - `/`: replace the top by `truncated_divide(top, num)`.
-- At the end, sum the stack.
-- Why it works: `+` and `-` become separate signed terms. `*` and `/` only change the term directly before them, so precedence is respected in one pass.
+### Step-by-step procedure
 
-Dry run of `3+2*2`:
+**Calculator II (stack):**
+1. **Read number characters** until you see an operator or end.
+2. **Apply previous operator.** `+` pushes `num`, `-` pushes `-num`, `*` multiplies stack top, `/` divides stack top toward zero.
+3. **Update operator** to current one and reset number.
+4. **Sum stack** at the end.
 
-| Seen | Action | Stack |
-|------|--------|-------|
-| `3`, then `+` | push 3 | [3] |
-| `2`, then `*` | push 2 | [3, 2] |
-| `2`, then end | top *= 2 | [3, 4] |
+**Calculator III (recursive descent):**
+1. **Expression handles `+` and `-`.** It calculates terms and combines them.
+2. **Term handles `*` and `/`.** It calculates factors and combines them.
+3. **Factor handles number, sign, or parentheses.** If it sees `(`, it calls expression again until `)`.
+4. **This structure enforces priority.** Multiplication is inside term, so it happens before expression adds/subtracts.
 
-Sum = 7.
+### Small example: see data change
 
-### Calculator III: recursive descent
+Calculator II: `s = "3+2*2"`
 
-Pattern: **grammar levels + recursion on parentheses**.
+| Step | Current number | Operator seen | Stack after action | What happened |
+|------|----------------|---------------|--------------------|---------------|
+| 1 | 3 | `+` | [3] | Push +3 |
+| 2 | 2 | `*` | [3,2] | Push +2, next is multiply |
+| 3 | 2 | end | [3,4] | Multiply top: 2*2=4 |
+| 4 | - | - | sum = 7 | Add stack values |
 
-- `expression = term (('+' or '-') term)*`
-- `term = factor (('*' or '/') factor)*`
-- `factor = optional '+'/'-' then a number or '(' expression ')'`
-- Each level loops while its own operator is present, so `*` binds tighter than `+`.
-- A `(` calls the expression parser again, and `)` returns the inner value.
-- Unary signs are handled in `factor`.
-- Why it works: the grammar gives precedence by structure instead of by a stack, and recursion naturally handles nested brackets.
+Calculator III: `"1-(2+3)"` becomes factor sees `(`, computes `2+3=5`, returns 5, then `1-5=-4`.
+
+### Pseudo-code
+
+```text
+Calculator II:
+    stack = empty, num = 0, op = '+'
+    for each char in string + end marker:
+        if digit: num = num*10 + digit
+        if char is operator or end:
+            if op == '+': push num
+            if op == '-': push -num
+            if op == '*': stack top = stack top * num
+            if op == '/': stack top = truncate(stack top / num)
+            op = char, num = 0
+    return sum(stack)
+
+Calculator III:
+    parseExpression: value = parseTerm; while + or -: combine with next term
+    parseTerm: value = parseFactor; while * or /: combine with next factor
+    parseFactor: handle sign; if '(' return parseExpression; else read number
+```
+
+### Why this is easy to remember
+
+- **II = stack by operator.** `*`/`/` fix top, `+`/`-` push new value.
+- **III = grammar levels.** Expression > Term > Factor.
+- **Parentheses mean "solve inside first".** Factor calls expression.
+- **Truncate toward zero.** Important for negative division.
 
 ## 5. C++ Code
 
@@ -195,19 +226,19 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---------|-------|--------|
-| Time (II / III) | O(n) / O(n) | Every character is read a constant number of times. |
-| Space (II / III) | O(n) / O(n) | Stack of terms; recursion depth can reach the number of open brackets. |
+| Measure | Value | Plain-language reason |
+|---------|-------|-----------------------|
+| Time (II / III) | O(n) / O(n) | We read each character a constant number of times. |
+| Space (II / III) | O(n) / O(n) | Calculator II uses a stack; Calculator III uses recursion calls for nested brackets. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Spaces can appear anywhere; skip them, do not stop at them.
-- Multi-digit numbers must be built with `num = num * 10 + digit`.
-- Division truncates toward zero; in C++ integer division also truncates toward zero for integers, but be careful with custom handling and negative numbers.
-- Division by zero is invalid input; mention this check in an interview.
-- Calculator II has no unary minus in its usual statement. Calculator III does, so handle `+`/`-` before a factor.
-- A trailing sentinel character or end-of-input handling is the trick that flushes the last number.
+- **Spaces:** ignore them.
+- **Multi-digit numbers:** build number as `num*10 + digit`.
+- **Division toward zero:** `-3/2` should be `-1`, not `-2`.
+- **Unary minus in III:** handle `-(...)` or `-5`.
+- **Last number:** process it at end of string (sentinel/loop end).
+- **Parentheses matching:** after parsing inside `(`, move past `)`.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -223,15 +254,14 @@ int main() {
 
 ## 9. Quick Revision Notes
 
-- II: one pass, stack of signed terms, `*`/`/` modify the top only.
-- III: expression -> term -> factor, with recursion on `(`.
-- Truncate division toward zero for negatives.
-- Append a space/sentinel to flush the final number.
-- Handle unary signs only in the factor level.
+- Calculator II: stack + previous operator.
+- Calculator III: expression/term/factor recursion.
+- `*` and `/` have higher priority than `+` and `-`.
+- Always handle division toward zero.
 
 ## 10. Interview Tips
 
-- Write the grammar for Calculator III before typing code; it shows you understand precedence.
-- Explain why `*` can change `stack.back()` directly.
-- Test `-5/2` explicitly; truncation toward zero is important.
-- Keep Calculator II and III solutions separate; do not try to force one trick for both.
+- Start with Calculator II, then extend idea to III.
+- Write the grammar levels for III; it shows clarity.
+- Test with spaces, negative division, and parentheses.
+- Say "no eval" and explain why manual parsing is needed.

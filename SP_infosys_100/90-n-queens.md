@@ -1,76 +1,108 @@
 # 90. N-Queens
 
-**Difficulty:** Hard | **Pattern:** Backtracking with Sets | **One-line idea:** Place one queen per row and mark the columns and both diagonals that become blocked.
+**Difficulty:** Hard | **Pattern:** Backtracking with Sets | **One-line idea:** Place one queen per row, and block columns and diagonals that are already attacked.
 
 ## 1. Problem (simple words)
 
-Place `n` queens on an `n x n` chessboard so that no two queens attack each other. A queen attacks along its row, column, and both diagonals. Return every distinct board arrangement.
+We need to place `n` queens on an `n x n` chessboard so that no two queens attack each other. A queen can attack in the same row, same column, and both diagonals.
 
-- Input: one integer `n`.
-- Output: a list of boards. Each board is a list of strings; `Q` means queen and `.` means empty.
-- Constraint: `n` up to 9 or 10 for listing all boards. Counting answers works for slightly larger `n`.
+**Real-life example:** Imagine placing security cameras in rows so no two cameras can "see" each other along straight or diagonal lines. Each row gets one camera, but you must pick safe spots.
 
-Because exactly one queen is placed per row, we only decide the column for each row from 0 to `n - 1`.
+**What we need to return:** All valid boards. Each board shows `Q` for queen and `.` for empty cell.
+
+**Input/constraints in plain words:**
+- Input is one integer `n`.
+- Board is `n x n`.
+- Return every possible valid arrangement.
+- `n` is usually small (like up to 9), but we still need smart search.
 
 ## 2. Sample Input / Output
 
 Example 1
 ```
 Input:  n = 4
-Output: [".Q..","...Q","Q...","..Q."], ["..Q.","Q...","...Q",".Q.."]
-Explanation: These are the only two ways to place 4 non-attacking queens.
+Output: [
+ [".Q..","...Q","Q...","..Q."],
+ ["..Q.","Q...","...Q",".Q.."]
+]
+Explanation: There are 2 different ways to place 4 queens safely.
 ```
 
 Example 2
 ```
 Input:  n = 1
-Output: ["Q"]
-Explanation: A single queen on a single square is valid.
-```
-
-Example 3
-```
-Input:  n = 3
-Output: []
-Explanation: Three queens cannot be placed without a shared diagonal or column.
-```
-
-Example 4
-```
-Input:  n = 5 (count only)
-Output: 10
-Explanation: There are 10 valid arrangements for a 5x5 board.
+Output: [["Q"]]
+Explanation: A single queen on a 1x1 board is safe.
 ```
 
 ## 3. Brute Force Idea
 
-Try every one of the `n` squares in every row and check all previously placed queens each time. That is roughly O(n^(2n)) possibilities with an O(n) check. Most branches are impossible early, so we need pruning.
+Try putting queens in all possible positions and check if the board is safe. That creates too many useless boards. A better brute force is to try every column in every row, but still check attacks repeatedly. Backtracking is better because we stop early when a choice is already unsafe.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **backtracking with conflict sets**.
+### The simple idea
+Place queens row by row. For the current row, try each column. If that column or diagonal is attacked, skip it. If safe, place queen and move to next row. If we reach row `n`, we found a solution. When coming back, remove the queen (backtrack).
 
-- Place queens row by row. By construction, no two queens share a row.
-- Keep three sets:
-  - `columns`: used column numbers.
-  - `diag1`: values of `row - column`. Equal values mean the same down-right diagonal.
-  - `diag2`: values of `row + column`. Equal values mean the same down-left diagonal.
-- For the current row `row`, try each column `col` from 0 to `n - 1`.
-- Skip the column if `col` is in `columns` or `row - col` in `diag1` or `row + col` in `diag2`.
-- Otherwise place `Q`, add the three keys, and recurse to `row + 1`.
-- When `row == n`, copy the board into the answer list.
-- Remove the keys and clear the square before trying the next column.
+### Real-life analogy
+Think of seating people in theater rows with a rule: no one can sit in the same column line or diagonal sight line. You fill row 1, then row 2, etc. If row 3 has no safe seat, you go back and move the person in row 2.
 
-Why diagonals work: every square on one down-right diagonal has the same `row - column`, and every square on one down-left diagonal has the same `row + column`.
+### Step-by-step procedure
+1. **Make an empty board.** Fill `n x n` with `.`.
+2. **Track used attacks.** Keep sets/arrays for used columns, used `row-col` diagonals, and used `row+col` diagonals.
+3. **Go row by row.** In row `r`, try column `c` from 0 to n-1.
+4. **Check safety in O(1).** Safe if column and both diagonals are not used.
+5. **Place queen.** Set board cell to `Q`, mark column and diagonals used, recurse to `r+1`.
+6. **Backtrack.** Remove queen, unmark column and diagonals, try next column.
+7. **Save solution.** When `r == n`, all rows are filled safely.
 
-Dry run idea for `n = 4`:
+### Small example: see data change
 
-| Row | Try | Result |
-|-----|-----|--------|
-| 0 | col 0 | row 1 then fails for all columns, so backtrack |
-| 0 | col 1 | succeeds with columns 1, 3, 0, 2 |
-| 0 | col 2 | succeeds with columns 2, 0, 3, 1 |
-| 0 | col 3 | fails and backtracks |
+Example: `n = 4`, first few steps
+
+| Step | Row | Col tried | Safe? | Board change | What happened |
+|------|-----|-----------|-------|--------------|---------------|
+| 1 | 0 | 0 | Yes | Q at (0,0) | Place first queen |
+| 2 | 1 | 0,1 | No,No | - | Attacked by column/diagonal |
+| 3 | 1 | 2 | Yes | Q at (1,2) | Place second queen |
+| 4 | 2 | all | No | - | Dead end, backtrack |
+| 5 | 1 | 2 removed | - | back to (0,0) | Try other choices |
+| 6 | 0 | 1 | Yes | Q at (0,1) | Leads to full solution |
+
+One final solution is `[".Q..","...Q","Q...","..Q."]`.
+
+### Pseudo-code
+
+```text
+function solveNQueens(n):
+    board = n x n filled with '.'
+    cols, diag1, diag2 = empty sets
+    answers = []
+
+    function backtrack(row):
+        if row == n:
+            save copy of board
+            return
+
+        for col from 0 to n-1:
+            if col used or (row-col) used or (row+col) used:
+                continue
+            place Q at (row,col)
+            mark col, row-col, row+col
+            backtrack(row+1)
+            remove Q from (row,col)
+            unmark col, row-col, row+col
+
+    backtrack(0)
+    return answers
+```
+
+### Why this is easy to remember
+
+- **One row, one queen.** Row is fixed by recursion level.
+- **Try columns, skip attacks.** Only safe choices go forward.
+- **Mark, go deeper, unmark.** That is backtracking.
+- **Diagonals use formulas:** `row-col` and `row+col`.
 
 ## 5. C++ Code
 
@@ -132,43 +164,41 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---------|-------|--------|
-| Time | O(n!) roughly | One queen per row; pruning cuts most branches. |
-| Space | O(n) plus output | Recursion depth and arrays are O(n); output holds all solutions. |
+| Measure | Value | Plain-language reason |
+|---------|-------|-----------------------|
+| Time | O(n!) in typical backtracking sense | We place one queen per row and prune many unsafe choices early. |
+| Space | O(n^2) for boards + O(n) recursion | We store board and solution boards; recursion goes at most `n` rows deep. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- `n = 0`: return an empty list of boards.
-- `n = 2` and `n = 3`: no solutions; this is normal.
-- Copy the board into the answer at the solution point; storing a mutable reference gives wrong results.
-- Remove all three marks after recursion, or later branches see fake conflicts.
-- Diagonal keys can be negative; offset by `n-1` for array indexing.
-- For counting only, use an integer counter instead of building boards to save memory.
+- **`n = 0`:** return empty list (or based on problem statement).
+- **`n = 2` or `n = 3`:** no solution exists.
+- **Forgetting to unmark:** after backtracking, remove column/diagonal marks.
+- **Diagonal formula bug:** `row-col` can be negative; add `n-1` for array index.
+- **Saving board reference:** push a copy of board when solution found.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
-- **N-Queens II** - return only the number of solutions - same backtracking with a counter instead of board copies.
-- **N-Queens on a toroidal board** - diagonals wrap around the edges - add extra checks for `(row - col) % n` and `(row + col) % n`.
-- **Place k queens on an n x n board** - fewer queens than rows - backtrack over all squares with a remaining count.
-- **N-Queens with forbidden squares** - some cells cannot hold a queen - skip blocked cells in the column loop.
-- **Sudoku Solver** - fill every empty cell with a valid digit - same undo-after-recursion template with row, column, and box sets.
-- **Reverse the problem: recover n from a given board** - constraint changed from construct to validate - check one queen per row and no shared column or diagonal.
-- **Count distinct boards up to rotation** - mirror and rotate solutions are considered equal - generate all then keep a canonical form in a set.
-- **Permutation generation with pruning** - choose one column per row from a remaining list - the same recursion template without diagonal keys.
-- **Knight's Tour** - visit every square once - backtracking with a visited set and eight moves.
+- **N-Queens II** - count solutions only - same backtracking, increment counter.
+- **Sudoku Solver** - fill board with constraints - backtracking with row/col/box checks.
+- **Permutations** - place unique items - backtracking with used array.
+- **Combination Sum** - choose numbers to reach target - backtracking with sum pruning.
+- **Word Search** - place path on grid - backtracking with visited mark.
+- **Rat in a Maze** - find path - backtracking/DFS with visited.
+- **Knight's Tour** - place knight moves - backtracking with move order heuristics.
+- **M-Coloring Problem** - assign colors with constraints - backtracking + constraint check.
+- **Restore IP Addresses** - split string into valid parts - backtracking with pruning.
 
 ## 9. Quick Revision Notes
 
-- One queen per row, so recursion depth equals `n`.
-- Blocked sets: `col`, `row - col`, `row + col`.
-- Place, mark, recurse, unmark.
-- Base case `row == n` stores the answer.
-- Time is factorial, so do not attempt large `n` for full output.
+- Place one queen per row.
+- Check column, `row-col`, and `row+col`.
+- Use backtrack: choose, explore, undo.
+- Save board when row == n.
 
 ## 10. Interview Tips
 
-- Explain the diagonal formulas with a 3x3 sketch before coding.
-- Say that the row is fixed by the recursion, so only column and diagonals need sets.
-- Mention the undo step explicitly; forgetting it is the most common bug.
-- Offer N-Queens II as the natural follow-up and show how to swap in a counter.
+- Explain why one queen per row reduces search.
+- Draw the two diagonal formulas on a small grid.
+- Mention pruning: we skip unsafe cells immediately.
+- Start with n=4; it's the classic example.

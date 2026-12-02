@@ -1,19 +1,19 @@
 # 86. Sum of Scores of Built Strings (Z-algorithm)
 
-**Difficulty:** Hard | **Pattern:** Z-Algorithm | **One-line idea:** Z-array gives longest common prefix with string start at every index; sum all Z values plus n.
+**Difficulty:** Hard | **Pattern:** Z-Algorithm | **One-line idea:** Z-array tells how much each suffix matches the beginning of the string; add them up.
 
 ## 1. Problem (simple words)
 
-You build a string `s` of length `n` by adding characters one by one to the front.
-Let `s_i` be the string after `i` steps. The final string is `s_n = s`.
+We are given a string `s`. Imagine building the same string by adding characters one by one in front. The score of a built string is how many starting characters it shares with the final string `s`. We need the sum of scores for all built strings.
 
-The score of `s_i` is the length of the longest common prefix between `s_i` and `s_n`.
-Return the sum of scores for all `s_i` (`i=1` to `n`).
+**Real-life example:** Think of typing a word from right to left, but after each step you compare what you have with the final correct word from the beginning. The more it matches at the start, the higher the score.
 
-This is the same as: for every suffix of `s`, count how many starting chars match prefix of `s`, then sum.
+**What we need to return:** One number: total sum of all those matching-prefix scores.
 
-Input: string `s`. Output: integer sum.
-Constraints: `n` can be up to `10^5`.
+**Input/constraints in plain words:**
+- Input is a string `s`.
+- `s` can be long (up to `10^5` characters).
+- Comparing every suffix with the prefix by hand is too slow.
 
 ## 2. Sample Input / Output
 
@@ -33,45 +33,66 @@ Explanation: Matching-prefix lengths of suffixes sum to 14.
 
 ## 3. Brute Force Idea
 
-For each suffix starting at `i`, compare character by character with prefix from index 0 until mismatch. Add match length.
-
-Worst case all same characters: O(n^2). Too slow for `n=10^5`.
+For every starting position `i`, compare `s[i...]` with `s[0...]` character by character until they differ. Add that count. This is easy to understand, but in worst case (all same letters) it becomes O(n^2), which is too slow for large strings.
 
 ## 4. Optimal Approach (step by step)
 
-Pattern: **Z-algorithm**.
+### The simple idea
+Z-algorithm builds an array `z` where `z[i]` means: "how many characters starting at `i` match the start of the string?" Once we have this, the answer is `n + sum(z[1]...z[n-1])`. We add `n` because the whole string matches itself completely.
 
-### Z-array (clear explanation)
-For string `s`, `z[i]` is the length of the longest substring starting at `i` that is also a prefix of `s`.
-By convention `z[0]=0` (or sometimes `n`; we will use `0` and add `n` separately).
+### Real-life analogy
+Imagine two identical rulers. You slide the second ruler to the right. At each slide position, you want to know how many marks match from the start. Instead of checking from zero every time, you remember a previous matching window and reuse it.
 
-Example: `s="aabxaab"` -> `z=[0,1,0,0,3,1,0]`.
+### Step-by-step procedure
+1. **Create Z array.** `z[0] = 0` by convention. Other `z[i]` will store match length.
+2. **Keep a match window `[l, r]`.** This means `s[l...r]` matches the prefix `s[0...r-l]`. `r` is the farthest right we reached.
+3. **For each index `i`:** if `i` is outside `[l,r]`, compare from scratch. If inside, reuse mirror value `z[i-l]` as a starting point.
+4. **Extend if possible.** While characters match, increase `z[i]`.
+5. **Update window.** If `i + z[i] - 1` goes past `r`, move `[l,r]` to this new window.
+6. **Compute answer.** Sum all `z[i]` for `i > 0` and add `n`.
 
-How to compute in O(n):
-- Maintain a window `[l, r]` which is the interval with maximum `r` such that `s[l..r]` matches prefix `s[0..r-l]`.
-- For current `i`:
-  - if `i > r`: set `l=r=i`, expand while chars match, set `z[i]=r-l+1`.
-  - else: `k=i-l`. If `z[k] < r-i+1`, `z[i]=z[k]`. Otherwise set `l=i` and expand from `r+1`.
-- `r` never goes backward, so total O(n).
+### Small example: see data change
 
-### How it solves this problem
-`z[i]` is exactly score contribution for suffix starting at `i` (for `i>0`). Score of whole string is `n`.
-So answer = `n + sum(z[1:])`.
+Example: `s = "babab"` (indexes 0..4)
 
-Dry run `babab`:
-`z = [0,0,3,0,1]`, sum with n=5 gives `5+0+3+0+1=9`.
+| Step | i | Char at i | `[l,r]` before | `z[i]` | `[l,r]` after | What happened |
+|------|---|-----------|----------------|--------|---------------|---------------|
+| 1 | 1 | a | [0,0] | 0 | [0,0] | 'a' != 'b', no match |
+| 2 | 2 | b | [0,0] | 3 | [2,4] | "bab" matches prefix "bab" |
+| 3 | 3 | a | [2,4] | 0 | [2,4] | reuse info, 'a' != 'b' |
+| 4 | 4 | b | [2,4] | 1 | [2,4] | 'b' matches 'b', next differs |
 
-### Reusable Z template
+`z = [0,0,3,0,1]`. Answer = `5 + (0+3+0+1) = 9`.
+
+### Pseudo-code
 
 ```text
-def z_array(s):
-    n=len(s); z=[0]*n; l=r=0
-    for i in range(1,n):
-        if i<=r: z[i]=min(r-i+1, z[i-l])
-        while i+z[i]<n and s[z[i]]==s[i+z[i]]: z[i]+=1
-        if i+z[i]-1>r: l,r=i,i+z[i]-1
+function zArray(s):
+    n = length(s)
+    z = array of n zeros
+    l = 0, r = 0
+
+    for i from 1 to n-1:
+        if i <= r:
+            z[i] = min(r-i+1, z[i-l])
+        while i + z[i] < n and s[z[i]] == s[i+z[i]]:
+            z[i]++
+        if i + z[i] - 1 > r:
+            l = i
+            r = i + z[i] - 1
     return z
+
+function sumScores(s):
+    z = zArray(s)
+    return length(s) + sum(z[1...end])
 ```
+
+### Why this is easy to remember
+
+- **`z[i]` = prefix match length at i.** That is the score.
+- **`[l,r]` is the memory window.** It avoids rechecking.
+- **Right boundary never moves back.** This gives O(n).
+- **Add `n` for the full string.** Don't forget the whole string itself.
 
 ## 5. C++ Code
 
@@ -115,18 +136,18 @@ int main() {
 
 ## 6. Complexity
 
-| Measure | Value | Reason |
-|---------|-------|--------|
-| Time | O(n) | Z-algorithm expands right boundary only forward. |
-| Space | O(n) | Z array storage. |
+| Measure | Value | Plain-language reason |
+|---------|-------|-----------------------|
+| Time | O(n) | The right boundary `r` only moves forward, so total comparisons are limited. |
+| Space | O(n) | We store the Z array. |
 
 ## 7. Edge Cases & Common Mistakes
 
-- Empty string: return 0.
-- All same chars like `"aaaa"`: answer is `n + (n-1) + ... + 1`.
-- Forgetting to add `n` for the full string score.
-- Z window update: when extending past `r`, set `l=i`.
-- Off-by-one in condition `i <= r` and `r-i+1`.
+- **Empty string:** return 0.
+- **All same letters:** `"aaaa"` gives `4+3+2+1=10`.
+- **Forgetting to add `n`:** the full string itself is a valid score.
+- **Window update:** when you extend beyond `r`, set `l = i`.
+- **Off-by-one:** use `i <= r` and `i + z[i] - 1 > r` carefully.
 
 ## 8. Pattern Family / Variations (important - cover many similar questions)
 
@@ -142,14 +163,14 @@ int main() {
 
 ## 9. Quick Revision Notes
 
-- `z[i]` = LCP length of `s[0:]` and `s[i:]`.
-- Maintain `[l,r]` Z-box; reuse previous Z values.
-- For this problem: `answer = n + sum(z[1:])`.
-- Z-algorithm is O(n) and reusable for many prefix-match tasks.
+- `z[i]` = how many chars at `i` match the prefix.
+- Keep window `[l,r]` to reuse old work.
+- Answer for this problem: `n + sum(z[1:])`.
+- Z-algorithm runs in O(n).
 
 ## 10. Interview Tips
 
-- Define Z-array clearly before coding; it avoids confusion.
-- Explain `[l,r]` window and why it gives linear time.
-- Mention KMP prefix function as related alternative.
-- Time budget: 4 min Z explanation, 6 min code, 2 min verify samples.
+- Define Z-array with one example before coding.
+- Explain why `r` never moves backward.
+- Mention this is similar to prefix-function/KMP family.
+- Check with `"babab"` to be confident.
