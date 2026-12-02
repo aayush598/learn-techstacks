@@ -33,6 +33,47 @@ Key fact: if `left_max < right_max`, the water at the left pointer is decided by
 ### Step-by-step data changes (example)
 Dry run on sample 1 (short): left bar 0 is smaller than right bar 1, `left_max` becomes 0, move left. Bar 1 sets `left_max=1`. Bar 0 adds `1-0=1`. This continues and the total reaches 6.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int trap(const vector<int>& height) {
+    if (height.empty()) return 0;
+    int left = 0;
+    int right = static_cast<int>(height.size()) - 1;
+    int leftMax = 0;
+    int rightMax = 0;
+    int water = 0;
+
+    while (left < right) {
+        if (height[left] < height[right]) {
+            if (height[left] >= leftMax) {
+                leftMax = height[left];
+            } else {
+                water += leftMax - height[left];
+            }
+            ++left;
+        } else {
+            if (height[right] >= rightMax) {
+                rightMax = height[right];
+            } else {
+                water += rightMax - height[right];
+            }
+            --right;
+        }
+    }
+    return water;
+}
+
+int main() {
+    cout << trap({0, 1, 0, 2, 1, 0, 1, 3, 2, 1, 2, 1}) << "\n"; // 6
+    cout << trap({4, 2, 0, 3, 2, 5}) << "\n";                      // 9
+    return 0;
+}
+```
+
 ---
 
 ## 02. Sliding Window Maximum
@@ -64,6 +105,46 @@ Dry run on sample 1:
 - i=1 value 3 pops 0 -> [1]
 - i=2 value -1 -> [1,2], window max = nums[1]=3
 - Later value 5 pops smaller values and becomes the front, giving 5, and so on. Final output `[3,3,5,5,6,7]`.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+vector<int> maxSlidingWindow(const vector<int>& nums, int k) {
+    deque<int> dq;
+    vector<int> result;
+    for (int i = 0; i < static_cast<int>(nums.size()); ++i) {
+        while (!dq.empty() && nums[dq.back()] <= nums[i]) {
+            dq.pop_back();
+        }
+        dq.push_back(i);
+        if (dq.front() <= i - k) {
+            dq.pop_front();
+        }
+        if (i >= k - 1) {
+            result.push_back(nums[dq.front()]);
+        }
+    }
+    return result;
+}
+
+void printVec(const vector<int>& v) {
+    cout << "[";
+    for (size_t i = 0; i < v.size(); ++i) {
+        if (i) cout << ", ";
+        cout << v[i];
+    }
+    cout << "]\n";
+}
+
+int main() {
+    printVec(maxSlidingWindow({1, 3, -1, -3, 5, 3, 6, 7}, 3)); // [3, 3, 5, 5, 6, 7]
+    printVec(maxSlidingWindow({9, 8, 7, 6}, 2));               // [9, 8, 7]
+    return 0;
+}
+```
 
 ---
 
@@ -99,6 +180,58 @@ Pattern: **Sliding Window with two pointers and a need counter**.
 ### Step-by-step data changes (example)
 Dry run on sample 1: extend until `right` reaches C at index 5, valid window "ADOBEC". Shrink left. Later the window "BANC" at the end is the smallest, so output "BANC".
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+string minWindow(const string& s, const string& t) {
+    if (s.empty() || t.empty()) return "";
+
+    unordered_map<char, int> need;
+    for (char c : t) ++need[c];
+
+    unordered_map<char, int> window;
+    int required = static_cast<int>(need.size());
+    int formed = 0;
+    int left = 0;
+    int bestLen = INT_MAX;
+    int bestLeft = 0;
+
+    for (int right = 0; right < static_cast<int>(s.size()); ++right) {
+        char ch = s[right];
+        ++window[ch];
+        if (need.count(ch) && window[ch] == need[ch]) {
+            ++formed;
+        }
+
+        while (formed == required) {
+            if (right - left + 1 < bestLen) {
+                bestLen = right - left + 1;
+                bestLeft = left;
+            }
+
+            char leftCh = s[left];
+            --window[leftCh];
+            if (need.count(leftCh) && window[leftCh] < need[leftCh]) {
+                --formed;
+            }
+            ++left;
+        }
+    }
+
+    return bestLen == INT_MAX ? "" : s.substr(bestLeft, bestLen);
+}
+
+int main() {
+    cout << minWindow("ADOBECODEBANC", "ABC") << "\n"; // BANC
+    cout << minWindow("a", "a") << "\n";               // a
+    cout << minWindow("aa", "aa") << "\n";             // aa
+    return 0;
+}
+```
+
 ---
 
 ## 04. Subarrays with K Different Integers
@@ -126,6 +259,44 @@ Pattern: **Sliding Window counting "at most K"**.
 ### Step-by-step data changes (example)
 Dry run on sample 1 with k=2:
 - `atMost(2)` = 12, `atMost(1)` = 5, difference = 7. This matches the answer.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int atMost(const vector<int>& nums, int limit) {
+    if (limit <= 0) return 0;
+    unordered_map<int, int> count;
+    int left = 0;
+    int total = 0;
+
+    for (int right = 0; right < static_cast<int>(nums.size()); ++right) {
+        ++count[nums[right]];
+        while (static_cast<int>(count.size()) > limit) {
+            int leftValue = nums[left];
+            --count[leftValue];
+            if (count[leftValue] == 0) {
+                count.erase(leftValue);
+            }
+            ++left;
+        }
+        total += right - left + 1;
+    }
+    return total;
+}
+
+int subarraysWithKDistinct(const vector<int>& nums, int k) {
+    return atMost(nums, k) - atMost(nums, k - 1);
+}
+
+int main() {
+    cout << subarraysWithKDistinct({1, 2, 1, 2, 3}, 2) << "\n"; // 7
+    cout << subarraysWithKDistinct({1, 2, 1, 3, 4}, 3) << "\n"; // 3
+    return 0;
+}
+```
 
 ---
 
@@ -156,6 +327,35 @@ Dry run on sample 2 `[3,4,-1,1]`:
 - i=0 value 3 -> swap with index 2 -> `[-1,4,3,1]`; -1 not in range, stop.
 - i=1 value 4 -> swap with index 3 -> `[-1,1,3,4]`; now value 1 at index 1 goes to index 0 -> `[1,-1,3,4]`.
 - Scan: index 0 has 1, index 1 has -1 (should be 2). Answer 2.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int firstMissingPositive(vector<int> nums) {
+    int n = static_cast<int>(nums.size());
+    for (int i = 0; i < n; ++i) {
+        while (nums[i] >= 1 && nums[i] <= n && nums[nums[i] - 1] != nums[i]) {
+            int target = nums[i] - 1;
+            swap(nums[i], nums[target]);
+        }
+    }
+
+    for (int i = 0; i < n; ++i) {
+        if (nums[i] != i + 1) return i + 1;
+    }
+    return n + 1;
+}
+
+int main() {
+    cout << firstMissingPositive({1, 2, 0}) << "\n";         // 3
+    cout << firstMissingPositive({3, 4, -1, 1}) << "\n";     // 2
+    cout << firstMissingPositive({7, 8, 9, 11, 12}) << "\n"; // 1
+    return 0;
+}
+```
 
 ---
 
@@ -188,6 +388,56 @@ Pattern: **Binary search on the partition point** of the smaller array.
 
 ### Step-by-step data changes (example)
 Dry run on sample 2: n=2, m=2, half=2. i=1, j=1. left1=1, left2=3, right1=2, right2=4. Check: 1<=4 yes, 3<=2 no -> lo=2. i=2, j=0. left1=2, left2=-inf, right1=inf, right2=3. 2<=3 yes, -inf<=inf yes. Median = (max(2,-inf)+min(inf,3))/2 = (2+3)/2 = 2.5.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+double findMedianSortedArrays(vector<int> nums1, vector<int> nums2) {
+    if (nums1.size() > nums2.size()) {
+        swap(nums1, nums2);
+    }
+
+    int n = static_cast<int>(nums1.size());
+    int m = static_cast<int>(nums2.size());
+    int half = (n + m + 1) / 2;
+    int lo = 0;
+    int hi = n;
+
+    while (lo <= hi) {
+        int i = (lo + hi) / 2;
+        int j = half - i;
+
+        int left1 = (i > 0) ? nums1[i - 1] : INT_MIN;
+        int right1 = (i < n) ? nums1[i] : INT_MAX;
+        int left2 = (j > 0) ? nums2[j - 1] : INT_MIN;
+        int right2 = (j < m) ? nums2[j] : INT_MAX;
+
+        if (left1 <= right2 && left2 <= right1) {
+            if ((n + m) % 2 == 1) {
+                return static_cast<double>(max(left1, left2));
+            }
+            return (max(left1, left2) + min(right1, right2)) / 2.0;
+        } else if (left1 > right2) {
+            hi = i - 1;
+        } else {
+            lo = i + 1;
+        }
+    }
+
+    throw runtime_error("Input arrays are not sorted");
+}
+
+int main() {
+    cout << fixed << setprecision(1);
+    cout << findMedianSortedArrays({1, 3}, {2}) << "\n";    // 2.0
+    cout << findMedianSortedArrays({1, 2}, {3, 4}) << "\n"; // 2.5
+    cout << findMedianSortedArrays({}, {1}) << "\n";        // 1.0
+    return 0;
+}
+```
 
 ---
 
@@ -223,6 +473,76 @@ Dry run on sample 1 `[5,2,6,1]`, sorted unique `[1,2,5,6]` with ranks `1..4`:
 - 5 (rank 3): query(2)=2 (1 and 2) -> count 2.
 Result reversed order processed gives `[2,1,1,0]`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct Fenwick {
+    int size;
+    vector<int> tree;
+
+    explicit Fenwick(int n) : size(n), tree(n + 1, 0) {}
+
+    void add(int pos, int delta) {
+        while (pos <= size) {
+            tree[pos] += delta;
+            pos += pos & -pos;
+        }
+    }
+
+    int query(int pos) const {
+        int total = 0;
+        int i = pos;
+        while (i > 0) {
+            total += tree[i];
+            i -= i & -i;
+        }
+        return total;
+    }
+};
+
+vector<int> countSmaller(const vector<int>& nums) {
+    vector<int> sortedUnique = nums;
+    sort(sortedUnique.begin(), sortedUnique.end());
+    sortedUnique.erase(unique(sortedUnique.begin(), sortedUnique.end()), sortedUnique.end());
+
+    unordered_map<int, int> rank;
+    rank.reserve(sortedUnique.size() * 2);
+    for (int i = 0; i < static_cast<int>(sortedUnique.size()); ++i) {
+        rank[sortedUnique[i]] = i + 1;
+    }
+
+    Fenwick bit(static_cast<int>(sortedUnique.size()));
+    vector<int> result(nums.size(), 0);
+
+    for (int i = static_cast<int>(nums.size()) - 1; i >= 0; --i) {
+        int r = rank[nums[i]];
+        result[i] = bit.query(r - 1);
+        bit.add(r, 1);
+    }
+
+    return result;
+}
+
+void printVec(const vector<int>& v) {
+    cout << "[";
+    for (size_t i = 0; i < v.size(); ++i) {
+        if (i) cout << ", ";
+        cout << v[i];
+    }
+    cout << "]\n";
+}
+
+int main() {
+    printVec(countSmaller({5, 2, 6, 1}));     // [2, 1, 1, 0]
+    printVec(countSmaller({-1, -1}));         // [0, 0]
+    printVec(countSmaller({3, 4, 9, 6, 1}));  // [1, 1, 2, 1, 0]
+    return 0;
+}
+```
+
 ---
 
 ## 08. Reverse Pairs
@@ -252,6 +572,58 @@ Pattern: **Merge sort with cross-pair counting**.
 Dry run on sample 1 `[1,3,2,3,1]`:
 - Split `[1,3]` and `[2,3,1]`; recurse.
 - Eventually the cross checks catch (3,1) from the second half and (3,1) from the first half, total 2.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+long long mergeSortCount(vector<int>& arr, int left, int right) {
+    if (right - left <= 1) return 0;
+
+    int mid = left + (right - left) / 2;
+    long long count = mergeSortCount(arr, left, mid) + mergeSortCount(arr, mid, right);
+
+    int j = mid;
+    for (int i = left; i < mid; ++i) {
+        while (j < right && static_cast<long long>(arr[i]) > 2LL * arr[j]) {
+            ++j;
+        }
+        count += j - mid;
+    }
+
+    vector<int> merged;
+    merged.reserve(right - left);
+    int i = left;
+    int k = mid;
+    while (i < mid && k < right) {
+        if (arr[i] <= arr[k]) {
+            merged.push_back(arr[i++]);
+        } else {
+            merged.push_back(arr[k++]);
+        }
+    }
+    while (i < mid) merged.push_back(arr[i++]);
+    while (k < right) merged.push_back(arr[k++]);
+    for (int idx = 0; idx < static_cast<int>(merged.size()); ++idx) {
+        arr[left + idx] = merged[idx];
+    }
+
+    return count;
+}
+
+int reversePairs(vector<int> nums) {
+    return static_cast<int>(mergeSortCount(nums, 0, static_cast<int>(nums.size())));
+}
+
+int main() {
+    cout << reversePairs({1, 3, 2, 3, 1}) << "\n"; // 2
+    cout << reversePairs({2, 4, 3, 5, 1}) << "\n"; // 3
+    cout << reversePairs({1, 2, 3, 4}) << "\n";    // 0
+    return 0;
+}
+```
 
 ---
 
@@ -288,6 +660,39 @@ Dry run on sample 1 `[2,1,5,6,2,3]`:
 - Push 2. Bar 1 pops 2: area 2*1=2. Push 1,5,6.
 - Bar 2 pops 6: area 6*1=6. Pops 5: width 2 (indices 2..3), area 10. Push 2,3.
 - Sentinel 0 pops 3 (area 3), 2 (area 6), 1 (area 6). Best = 10.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int largestRectangleArea(vector<int> heights) {
+    heights.push_back(0); // sentinel
+    vector<int> stack;
+    int best = 0;
+
+    for (int i = 0; i < static_cast<int>(heights.size()); ++i) {
+        while (!stack.empty() && heights[stack.back()] > heights[i]) {
+            int height = heights[stack.back()];
+            stack.pop_back();
+            int left = stack.empty() ? -1 : stack.back();
+            int width = i - left - 1;
+            best = max(best, height * width);
+        }
+        stack.push_back(i);
+    }
+
+    return best;
+}
+
+int main() {
+    cout << largestRectangleArea({2, 1, 5, 6, 2, 3}) << "\n";     // 10
+    cout << largestRectangleArea({2, 4}) << "\n";                 // 4
+    cout << largestRectangleArea({6, 2, 5, 4, 5, 1, 6}) << "\n";  // 12
+    return 0;
+}
+```
 
 ---
 
@@ -327,6 +732,60 @@ Dry run on sample 1:
 - Row 2: `[3,1,3,2,2]`, best 6 (height 2 across 3 columns).
 - Row 3: `[4,0,0,3,0]`, best 6 (height 3 on one column).
 Answer 6.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int largestRectangleArea(vector<int> heights) {
+    heights.push_back(0);
+    vector<int> stack;
+    int best = 0;
+    for (int i = 0; i < static_cast<int>(heights.size()); ++i) {
+        while (!stack.empty() && heights[stack.back()] > heights[i]) {
+            int height = heights[stack.back()];
+            stack.pop_back();
+            int left = stack.empty() ? -1 : stack.back();
+            int width = i - left - 1;
+            best = max(best, height * width);
+        }
+        stack.push_back(i);
+    }
+    return best;
+}
+
+int maximalRectangle(const vector<vector<char>>& matrix) {
+    if (matrix.empty() || matrix[0].empty()) return 0;
+    int cols = static_cast<int>(matrix[0].size());
+    vector<int> heights(cols, 0);
+    int best = 0;
+
+    for (const auto& row : matrix) {
+        for (int c = 0; c < cols; ++c) {
+            if (row[c] == '1') ++heights[c];
+            else heights[c] = 0;
+        }
+        best = max(best, largestRectangleArea(heights));
+    }
+
+    return best;
+}
+
+int main() {
+    vector<vector<char>> sample = {
+        {'1', '0', '1', '0', '0'},
+        {'1', '0', '1', '1', '1'},
+        {'1', '1', '1', '1', '1'},
+        {'1', '0', '0', '1', '0'}
+    };
+    cout << maximalRectangle(sample) << "\n";        // 6
+    cout << maximalRectangle({{'0'}}) << "\n";       // 0
+    cout << maximalRectangle({{'1'}}) << "\n";       // 1
+    return 0;
+}
+```
 
 ---
 
@@ -370,6 +829,108 @@ Dry run for capacity 2, sample 1:
 - `put(4,4)`: full; evict front key of bucket 2, which is key 1; insert key 4 at count 1.
 - `get(1)` = -1, `get(3)` = 3, `get(4)` = 4.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class LFUCache {
+    struct Entry {
+        int value;
+        int freq;
+        list<int>::iterator it;
+    };
+
+    int capacity;
+    int minFreq;
+    int curSize;
+    unordered_map<int, Entry> values;
+    unordered_map<int, list<int>> freqKeys;
+
+    void increaseFreq(int key) {
+        auto& e = values[key];
+        int freq = e.freq;
+        auto& bucket = freqKeys[freq];
+        bucket.erase(e.it);
+        if (bucket.empty()) {
+            freqKeys.erase(freq);
+            if (minFreq == freq) ++minFreq;
+        }
+
+        e.freq = freq + 1;
+        auto& newBucket = freqKeys[e.freq];
+        newBucket.push_back(key);
+        e.it = prev(newBucket.end());
+    }
+
+public:
+    explicit LFUCache(int cap) : capacity(cap), minFreq(0), curSize(0) {}
+
+    int get(int key) {
+        auto it = values.find(key);
+        if (it == values.end()) return -1;
+        int value = it->second.value;
+        increaseFreq(key);
+        return value;
+    }
+
+    void put(int key, int value) {
+        if (capacity <= 0) return;
+
+        auto it = values.find(key);
+        if (it != values.end()) {
+            it->second.value = value;
+            increaseFreq(key);
+            return;
+        }
+
+        if (curSize == capacity) {
+            auto& bucket = freqKeys[minFreq];
+            int victim = bucket.front();
+            bucket.pop_front();
+            if (bucket.empty()) freqKeys.erase(minFreq);
+            values.erase(victim);
+            --curSize;
+        }
+
+        auto& bucket = freqKeys[1];
+        bucket.push_back(key);
+        values[key] = {value, 1, prev(bucket.end())};
+        minFreq = 1;
+        ++curSize;
+    }
+};
+
+int main() {
+    LFUCache cache(2);
+    cache.put(1, 1);
+    cache.put(2, 2);
+    cout << cache.get(1) << "\n"; // 1
+    cache.put(3, 3);
+    cout << cache.get(2) << "\n"; // -1
+    cout << cache.get(3) << "\n"; // 3
+    cache.put(4, 4);
+    cout << cache.get(1) << "\n"; // -1
+    cout << cache.get(3) << "\n"; // 3
+    cout << cache.get(4) << "\n"; // 4
+
+    LFUCache small(1);
+    small.put(2, 1);
+    small.put(2, 2);
+    cout << small.get(2) << "\n"; // 2
+    small.put(3, 3);
+    cout << small.get(2) << "\n"; // -1
+    cout << small.get(3) << "\n"; // 3
+
+    LFUCache zero(0);
+    zero.put(1, 1);
+    cout << zero.get(1) << "\n"; // -1
+
+    return 0;
+}
+```
+
 ---
 
 ## 11. Shortest Subarray with Sum at Least K
@@ -407,6 +968,44 @@ Dry run on sample 3, `nums = [2, -1, 2]`, `k = 3`:
 | add | 3 | 3 | [0, 2, 3] then check front 0: 3-0>=3 -> len 3 | 3 |
 
 Final answer `3`.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int shortestSubarray(const vector<int>& nums, long long k) {
+    int n = static_cast<int>(nums.size());
+    vector<long long> prefix(n + 1, 0);
+    for (int i = 0; i < n; ++i) {
+        prefix[i + 1] = prefix[i] + nums[i];
+    }
+
+    deque<int> dq;
+    int best = n + 1;
+
+    for (int i = 0; i <= n; ++i) {
+        while (!dq.empty() && prefix[i] - prefix[dq.front()] >= k) {
+            best = min(best, i - dq.front());
+            dq.pop_front();
+        }
+        while (!dq.empty() && prefix[dq.back()] >= prefix[i]) {
+            dq.pop_back();
+        }
+        dq.push_back(i);
+    }
+
+    return best <= n ? best : -1;
+}
+
+int main() {
+    cout << shortestSubarray({1}, 1) << "\n";          // 1
+    cout << shortestSubarray({1, 2}, 4) << "\n";       // -1
+    cout << shortestSubarray({2, -1, 2}, 3) << "\n";   // 3
+    return 0;
+}
+```
 
 ---
 
@@ -447,6 +1046,56 @@ Dry run on sample 1, `k = 2`:
 
 Best overall is `2`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int maxSumSubarrayNoMoreThanK(const vector<int>& arr, int k) {
+    set<int> prefixes;
+    prefixes.insert(0);
+    int cur = 0;
+    int best = INT_MIN;
+
+    for (int x : arr) {
+        cur += x;
+        auto it = prefixes.lower_bound(cur - k);
+        if (it != prefixes.end()) {
+            best = max(best, cur - *it);
+        }
+        prefixes.insert(cur);
+    }
+    return best;
+}
+
+int maxSumRectangle(const vector<vector<int>>& matrix, int k) {
+    if (matrix.empty() || matrix[0].empty()) return 0;
+    int rows = static_cast<int>(matrix.size());
+    int cols = static_cast<int>(matrix[0].size());
+    int best = INT_MIN;
+
+    for (int left = 0; left < cols; ++left) {
+        vector<int> rowSum(rows, 0);
+        for (int right = left; right < cols; ++right) {
+            for (int r = 0; r < rows; ++r) {
+                rowSum[r] += matrix[r][right];
+            }
+            best = max(best, maxSumSubarrayNoMoreThanK(rowSum, k));
+        }
+    }
+
+    return best;
+}
+
+int main() {
+    cout << maxSumRectangle({{1, 0, 1}, {0, -2, 3}}, 2) << "\n"; // 2
+    cout << maxSumRectangle({{2, 2, -1}}, 3) << "\n";            // 3
+    cout << maxSumRectangle({{1, -1}, {-1, 1}}, 0) << "\n";      // 0
+    return 0;
+}
+```
+
 ---
 
 ## 13. Count Subarrays with XOR equal to K
@@ -484,6 +1133,36 @@ Dry run on sample 1, `arr = [4, 2, 2, 6, 4]`, `k = 6`:
 | 4 | 6 | 0 | 1 | 4 | {0:1,4:2,6:2,2:1} |
 
 Answer `4`.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+long long countSubarraysXorK(const vector<int>& arr, int k) {
+    unordered_map<int, long long> freq;
+    freq[0] = 1;
+    int cur = 0;
+    long long ans = 0;
+
+    for (int x : arr) {
+        cur ^= x;
+        int need = cur ^ k;
+        if (freq.count(need)) ans += freq[need];
+        ++freq[cur];
+    }
+
+    return ans;
+}
+
+int main() {
+    cout << countSubarraysXorK({4, 2, 2, 6, 4}, 6) << "\n"; // 4
+    cout << countSubarraysXorK({5, 6, 7, 8, 9}, 5) << "\n"; // 2
+    cout << countSubarraysXorK({1, 1, 1}, 0) << "\n";       // 2
+    return 0;
+}
+```
 
 ---
 
@@ -524,6 +1203,46 @@ Dry run on sample 1, `s = "eceba"`, `k = 2`:
 
 Answer `3`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int longestSubstringKDistinct(const string& s, int k) {
+    if (k == 0) return 0;
+
+    unordered_map<char, int> count;
+    int left = 0;
+    int best = 0;
+
+    for (int right = 0; right < static_cast<int>(s.size()); ++right) {
+        ++count[s[right]];
+
+        while (static_cast<int>(count.size()) > k) {
+            char leftChar = s[left];
+            --count[leftChar];
+            if (count[leftChar] == 0) {
+                count.erase(leftChar);
+            }
+            ++left;
+        }
+
+        best = max(best, right - left + 1);
+    }
+
+    return best;
+}
+
+int main() {
+    cout << longestSubstringKDistinct("eceba", 2) << "\n";   // 3
+    cout << longestSubstringKDistinct("ccaabbb", 2) << "\n"; // 5
+    cout << longestSubstringKDistinct("aa", 1) << "\n";      // 2
+    cout << longestSubstringKDistinct("abc", 0) << "\n";     // 0
+    return 0;
+}
+```
+
 ---
 
 ## 15. Split Array Largest Sum
@@ -557,6 +1276,53 @@ Dry run on sample 1, `nums = [7,2,5,10,8]`, `m = 2`:
 - `mid = 15`. Greedy: [7,2,5]=14, [10]=10, [8]=8. Parts = 3 > 2. Not feasible; `low = 16`.
 - `mid = 18`. Greedy: [7,2,5]=14, [10,8]=18. Parts = 2. Feasible; `high = 18`.
 - `mid = 17`. Greedy needs 3 parts. `low = 18`. Loop ends. Answer `18`.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+bool canSplit(const vector<int>& nums, int m, long long limit) {
+    int parts = 1;
+    long long cur = 0;
+    for (int x : nums) {
+        if (cur + x > limit) {
+            ++parts;
+            cur = x;
+        } else {
+            cur += x;
+        }
+    }
+    return parts <= m;
+}
+
+int splitArray(const vector<int>& nums, int m) {
+    long long lo = 0;
+    long long hi = 0;
+    for (int x : nums) {
+        lo = max(lo, static_cast<long long>(x));
+        hi += x;
+    }
+
+    while (lo < hi) {
+        long long mid = lo + (hi - lo) / 2;
+        if (canSplit(nums, m, mid)) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    return static_cast<int>(lo);
+}
+
+int main() {
+    cout << splitArray({7, 2, 5, 10, 8}, 2) << "\n"; // 18
+    cout << splitArray({1, 2, 3, 4, 5}, 2) << "\n";  // 9
+    cout << splitArray({1, 4, 4}, 3) << "\n";        // 4
+    return 0;
+}
+```
 
 ---
 
@@ -598,6 +1364,54 @@ Dry run on sample 1, `stalls = [1,2,4,8,9]`, `c = 3`:
 
 Binary search ends with `3`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+bool canPlace(const vector<int>& stalls, int c, int dist) {
+    int cows = 1;
+    int last = stalls[0];
+    for (int i = 1; i < static_cast<int>(stalls.size()); ++i) {
+        if (stalls[i] - last >= dist) {
+            ++cows;
+            last = stalls[i];
+            if (cows >= c) return true;
+        }
+    }
+    return false;
+}
+
+int aggressiveCows(vector<int> stalls, int c) {
+    if (c <= 1) return 0;
+    sort(stalls.begin(), stalls.end());
+
+    int lo = 1;
+    int hi = stalls.back() - stalls.front();
+    int ans = 0;
+
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (canPlace(stalls, c, mid)) {
+            ans = mid;
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+
+    return ans;
+}
+
+int main() {
+    cout << aggressiveCows({1, 2, 4, 8, 9}, 3) << "\n"; // 3
+    cout << aggressiveCows({1, 2, 3, 4, 5}, 2) << "\n"; // 4
+    cout << aggressiveCows({1, 2, 8}, 3) << "\n";       // 1
+    return 0;
+}
+```
+
 ---
 
 ## 17. Painter's Partition / Allocate Books
@@ -636,6 +1450,53 @@ Dry run on sample 1, `boards = [10,20,30,40]`, `k = 2`:
 - `mid = 59`: [10,20]=30, [30]=30, [40]=40 -> 3 painters. `low = 60`.
 - `mid = 61`: [10,20,30]=60, [40] -> 2 painters. `high = 61`.
 - `mid = 60`: 2 painters. `high = 60`. Answer `60`.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int paintersNeeded(const vector<int>& boards, long long limit) {
+    int painters = 1;
+    long long cur = 0;
+    for (int length : boards) {
+        if (cur + length > limit) {
+            ++painters;
+            cur = length;
+        } else {
+            cur += length;
+        }
+    }
+    return painters;
+}
+
+long long paintersPartition(const vector<int>& boards, int k) {
+    long long lo = 0;
+    long long hi = 0;
+    for (int b : boards) {
+        lo = max(lo, static_cast<long long>(b));
+        hi += b;
+    }
+
+    while (lo < hi) {
+        long long mid = lo + (hi - lo) / 2;
+        if (paintersNeeded(boards, mid) <= k) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    return lo;
+}
+
+int main() {
+    cout << paintersPartition({10, 20, 30, 40}, 2) << "\n"; // 60
+    cout << paintersPartition({10, 20, 30}, 1) << "\n";     // 60
+    cout << paintersPartition({10, 20, 30}, 3) << "\n";     // 30
+    return 0;
+}
+```
 
 ---
 
@@ -679,6 +1540,53 @@ Dry run on sample 1, `k = 8`:
 
 Answer `13`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int countLeq(const vector<vector<int>>& matrix, int mid) {
+    int n = static_cast<int>(matrix.size());
+    int count = 0;
+    int row = n - 1;
+    int col = 0;
+    while (row >= 0 && col < n) {
+        if (matrix[row][col] <= mid) {
+            count += row + 1;
+            ++col;
+        } else {
+            --row;
+        }
+    }
+    return count;
+}
+
+int kthSmallest(const vector<vector<int>>& matrix, int k) {
+    int n = static_cast<int>(matrix.size());
+    int lo = matrix[0][0];
+    int hi = matrix[n - 1][n - 1];
+
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (countLeq(matrix, mid) >= k) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+
+    return lo;
+}
+
+int main() {
+    cout << kthSmallest({{1, 5, 9}, {10, 11, 13}, {12, 13, 15}}, 8) << "\n"; // 13
+    cout << kthSmallest({{-5}}, 1) << "\n";                                  // -5
+    cout << kthSmallest({{1, 2}, {3, 4}}, 2) << "\n";                        // 2
+    return 0;
+}
+```
+
 ---
 
 ## 19. Find K-th Smallest Pair Distance
@@ -720,6 +1628,49 @@ Dry run on sample 3, `nums = [1,1,6]`, `k = 3`:
 
 Answer `5`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+long long countPairs(const vector<int>& nums, int limit) {
+    long long count = 0;
+    int left = 0;
+    for (int right = 0; right < static_cast<int>(nums.size()); ++right) {
+        while (nums[right] - nums[left] > limit) {
+            ++left;
+        }
+        count += right - left;
+    }
+    return count;
+}
+
+int kthSmallestPairDistance(vector<int> nums, int k) {
+    sort(nums.begin(), nums.end());
+    int lo = 0;
+    int hi = nums.back() - nums.front();
+
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (countPairs(nums, mid) >= k) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+
+    return lo;
+}
+
+int main() {
+    cout << kthSmallestPairDistance({1, 3, 1}, 1) << "\n"; // 0
+    cout << kthSmallestPairDistance({1, 1, 1}, 2) << "\n"; // 0
+    cout << kthSmallestPairDistance({1, 6, 1}, 3) << "\n"; // 5
+    return 0;
+}
+```
+
 ---
 
 ## 20. Median in a Row-wise Sorted Matrix
@@ -753,6 +1704,48 @@ Dry run on sample 1:
 - `mid = 3`: counts are 2, 1, 1 -> total 4 < 5. `low = 4`.
 - `mid = 4`: counts are 2, 1, 1 -> total 4 < 5. `low = 5`.
 - Now `low == high == 5`. Answer `5`.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int medianRowWise(const vector<vector<int>>& matrix) {
+    int rows = static_cast<int>(matrix.size());
+    int cols = static_cast<int>(matrix[0].size());
+    int need = (rows * cols) / 2 + 1;
+
+    int lo = INT_MAX;
+    int hi = INT_MIN;
+    for (const auto& row : matrix) {
+        lo = min(lo, row.front());
+        hi = max(hi, row.back());
+    }
+
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        int count = 0;
+        for (const auto& row : matrix) {
+            count += static_cast<int>(upper_bound(row.begin(), row.end(), mid) - row.begin());
+        }
+        if (count >= need) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+
+    return lo;
+}
+
+int main() {
+    cout << medianRowWise({{1, 3, 5}, {2, 6, 9}, {3, 6, 9}}) << "\n"; // 5
+    cout << medianRowWise({{1, 2, 3}, {4, 5, 6}, {7, 8, 9}}) << "\n"; // 5
+    cout << medianRowWise({{7, 10, 20}}) << "\n";                     // 10
+    return 0;
+}
+```
 
 ---
 
@@ -794,6 +1787,52 @@ Dry run on sample 2, `stations = [1,10]`, `k = 1`, gap `9`:
 | 4.21875 | 2 | No | lo=4.21875 |
 
 Answer `4.5`.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+double minMaxDistance(vector<int> stations, int k) {
+    sort(stations.begin(), stations.end());
+    int n = (int)stations.size();
+
+    double hi = 0.0;
+    for (int i = 1; i < n; ++i) {
+        hi = max(hi, (double)(stations[i] - stations[i - 1]));
+    }
+
+    if (hi == 0.0) return 0.0;
+
+    double lo = 0.0;
+    for (int iter = 0; iter < 100; ++iter) {
+        double mid = (lo + hi) / 2.0;
+        long long needed = 0;
+        for (int i = 1; i < n; ++i) {
+            double gap = (double)(stations[i] - stations[i - 1]);
+            needed += (long long)ceil(gap / mid) - 1;
+            if (needed > k) break;
+        }
+
+        if (needed <= k) {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+
+    return hi;
+}
+
+int main() {
+    cout << fixed << setprecision(1);
+    cout << minMaxDistance({1, 2, 3, 4, 5}, 1) << "\n";
+    cout << minMaxDistance({1, 10}, 1) << "\n";
+    cout << minMaxDistance({1, 10}, 2) << "\n";
+    return 0;
+}
+```
 
 ---
 
@@ -837,6 +1876,42 @@ Dry run on word1 = "horse", word2 = "ros" (only the needed part shown):
 
 Answer is `dp[5][3] = 3`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int minDistance(const string& word1, const string& word2) {
+    int m = (int)word1.size(), n = (int)word2.size();
+    vector<vector<int>> dp(m + 1, vector<int>(n + 1, 0));
+
+    for (int i = 0; i <= m; ++i) dp[i][0] = i;
+    for (int j = 0; j <= n; ++j) dp[0][j] = j;
+
+    for (int i = 1; i <= m; ++i) {
+        for (int j = 1; j <= n; ++j) {
+            if (word1[i - 1] == word2[j - 1]) {
+                dp[i][j] = dp[i - 1][j - 1];
+            } else {
+                dp[i][j] = 1 + min({dp[i - 1][j],      // delete from word1
+                                    dp[i][j - 1],      // insert into word1
+                                    dp[i - 1][j - 1]}); // replace
+            }
+        }
+    }
+    return dp[m][n];
+}
+
+int main() {
+    cout << minDistance("horse", "ros") << "\n";
+    cout << minDistance("intention", "execution") << "\n";
+    cout << minDistance("", "abc") << "\n";
+    cout << minDistance("abc", "abc") << "\n";
+    return 0;
+}
+```
+
 ---
 
 ## 23. Regular Expression Matching
@@ -877,6 +1952,49 @@ Dry run on s = "aa", p = "a*" (rows are s prefixes, columns p prefixes):
 | aa    | F  | F  | T  |
 
 The answer `dp[2][2]` is true.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+bool isMatch(const string& s, const string& p) {
+    int m = (int)s.size(), n = (int)p.size();
+    vector<vector<bool>> dp(m + 1, vector<bool>(n + 1, false));
+    dp[0][0] = true;
+
+    for (int j = 2; j <= n; ++j) {
+        if (p[j - 1] == '*' && dp[0][j - 2]) {
+            dp[0][j] = true;
+        }
+    }
+
+    for (int i = 1; i <= m; ++i) {
+        for (int j = 1; j <= n; ++j) {
+            if (p[j - 1] == '.' || p[j - 1] == s[i - 1]) {
+                dp[i][j] = dp[i - 1][j - 1];
+            } else if (p[j - 1] == '*') {
+                bool zero = dp[i][j - 2]; // use starred token zero times
+                bool more = (p[j - 2] == '.' || p[j - 2] == s[i - 1]) && dp[i - 1][j];
+                dp[i][j] = zero || more;
+            }
+        }
+    }
+
+    return dp[m][n];
+}
+
+int main() {
+    cout << boolalpha;
+    cout << isMatch("aa", "a*") << "\n";
+    cout << isMatch("ab", ".*") << "\n";
+    cout << isMatch("mississippi", "mis*is*p*.") << "\n";
+    cout << isMatch("", "a*") << "\n";
+    cout << isMatch("aab", "c*a*b") << "\n";
+    return 0;
+}
+```
 
 ---
 
@@ -923,6 +2041,46 @@ Dry run on s = "adceb", p = "*a*b" (small table):
 
 The answer `dp[5][4]` is true.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+bool isMatch(const string& s, const string& p) {
+    int m = (int)s.size(), n = (int)p.size();
+    vector<vector<bool>> dp(m + 1, vector<bool>(n + 1, false));
+    dp[0][0] = true;
+
+    for (int j = 1; j <= n; ++j) {
+        if (p[j - 1] == '*') dp[0][j] = dp[0][j - 1];
+    }
+
+    for (int i = 1; i <= m; ++i) {
+        for (int j = 1; j <= n; ++j) {
+            if (p[j - 1] == '*') {
+                dp[i][j] = dp[i - 1][j] || dp[i][j - 1]; // eat one char or match nothing
+            } else if (p[j - 1] == '?' || p[j - 1] == s[i - 1]) {
+                dp[i][j] = dp[i - 1][j - 1];
+            }
+        }
+    }
+
+    return dp[m][n];
+}
+
+int main() {
+    cout << boolalpha;
+    cout << isMatch("aa", "*") << "\n";
+    cout << isMatch("cb", "?a") << "\n";
+    cout << isMatch("adceb", "*a*b") << "\n";
+    cout << isMatch("acdcb", "a*c?b") << "\n";
+    cout << isMatch("", "*") << "\n";
+    cout << isMatch("abc", "a?c") << "\n";
+    return 0;
+}
+```
+
 ---
 
 ## 25. Longest Palindromic Subsequence
@@ -957,6 +2115,44 @@ Dry run on s = "bbbab" (indices 0..4). Some cells:
 | [0,4] | bbbab | 4 | ends b,b match, inner "bba" gives 2, so 2+2 |
 
 Answer `dp[0][4] = 4`.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int longestPalindromeSubseq(const string& s) {
+    int n = (int)s.size();
+    if (n == 0) return 0;
+
+    vector<vector<int>> dp(n, vector<int>(n, 0));
+    for (int i = 0; i < n; ++i) dp[i][i] = 1;
+
+    for (int len = 2; len <= n; ++len) {
+        for (int i = 0; i + len - 1 < n; ++i) {
+            int j = i + len - 1;
+            if (s[i] == s[j]) {
+                int inner = (len > 2) ? dp[i + 1][j - 1] : 0;
+                dp[i][j] = inner + 2;
+            } else {
+                dp[i][j] = max(dp[i + 1][j], dp[i][j - 1]);
+            }
+        }
+    }
+
+    return dp[0][n - 1];
+}
+
+int main() {
+    cout << longestPalindromeSubseq("bbbab") << "\n";
+    cout << longestPalindromeSubseq("cbbd") << "\n";
+    cout << longestPalindromeSubseq("a") << "\n";
+    cout << longestPalindromeSubseq("abcde") << "\n";
+    cout << longestPalindromeSubseq("") << "\n";
+    return 0;
+}
+```
 
 ---
 
@@ -994,6 +2190,53 @@ Dry run on s = "aab":
 
 Answer `dp[3] = 1`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int minCut(const string& s) {
+    int n = (int)s.size();
+    if (n <= 1) return 0;
+
+    vector<vector<bool>> isPal(n, vector<bool>(n, false));
+    for (int i = n - 1; i >= 0; --i) {
+        for (int j = i; j < n; ++j) {
+            if (s[i] == s[j] && (j - i <= 2 || isPal[i + 1][j - 1])) {
+                isPal[i][j] = true;
+            }
+        }
+    }
+
+    vector<int> dp(n + 1, 0);
+    for (int i = 1; i <= n; ++i) {
+        if (isPal[0][i - 1]) {
+            dp[i] = 0;
+        } else {
+            int best = i - 1;
+            for (int j = 1; j < i; ++j) {
+                if (isPal[j][i - 1]) {
+                    best = min(best, dp[j] + 1);
+                }
+            }
+            dp[i] = best;
+        }
+    }
+
+    return dp[n];
+}
+
+int main() {
+    cout << minCut("aab") << "\n";
+    cout << minCut("a") << "\n";
+    cout << minCut("ab") << "\n";
+    cout << minCut("racecar") << "\n";
+    cout << minCut("abcde") << "\n";
+    return 0;
+}
+```
+
 ---
 
 ## 27. Burst Balloons
@@ -1019,6 +2262,43 @@ Pattern: interval DP with virtual boundary balloons.
 
 ### Step-by-step data changes (example)
 Dry run on nums = [3, 1, 5, 8], so a = [1, 3, 1, 5, 8, 1]. The best total is 167. One optimal choice of last balloons gives: burst 1 first in its zone, then 5, then 3, then 8, as in the sample.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int maxCoins(vector<int> nums) {
+    vector<int> a;
+    a.push_back(1);
+    for (int x : nums) a.push_back(x);
+    a.push_back(1);
+
+    int n = (int)a.size();
+    vector<vector<int>> dp(n, vector<int>(n, 0));
+
+    for (int len = 2; len < n; ++len) {
+        for (int i = 0; i + len < n; ++i) {
+            int j = i + len;
+            for (int k = i + 1; k < j; ++k) {
+                int coins = dp[i][k] + dp[k][j] + a[i] * a[k] * a[j];
+                if (coins > dp[i][j]) dp[i][j] = coins;
+            }
+        }
+    }
+
+    return dp[0][n - 1];
+}
+
+int main() {
+    cout << maxCoins({3, 1, 5, 8}) << "\n";
+    cout << maxCoins({1, 5}) << "\n";
+    cout << maxCoins({}) << "\n";
+    cout << maxCoins({7}) << "\n";
+    return 0;
+}
+```
 
 ---
 
@@ -1053,6 +2333,43 @@ Dry run on p = [1, 2, 3, 4]:
 | 1..3 | 3 | k=1: 0+24+1*2*4=32; k=2: 6+0+1*3*4=18 | 18 |
 
 Answer `dp[1][3] = 18`.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+long long matrixChainOrder(const vector<int>& p) {
+    int n = (int)p.size() - 1; // number of matrices
+    if (n <= 1) return 0;
+
+    const long long INF = (long long)4e18;
+    vector<vector<long long>> dp(n + 1, vector<long long>(n + 1, 0));
+
+    for (int len = 2; len <= n; ++len) {
+        for (int i = 1; i + len - 1 <= n; ++i) {
+            int j = i + len - 1;
+            dp[i][j] = INF;
+            for (int k = i; k < j; ++k) {
+                long long cost = dp[i][k] + dp[k + 1][j] +
+                                 1LL * p[i - 1] * p[k] * p[j];
+                if (cost < dp[i][j]) dp[i][j] = cost;
+            }
+        }
+    }
+
+    return dp[1][n];
+}
+
+int main() {
+    cout << matrixChainOrder({10, 30, 5, 60}) << "\n";
+    cout << matrixChainOrder({1, 2, 3, 4}) << "\n";
+    cout << matrixChainOrder({5, 10}) << "\n";
+    cout << matrixChainOrder({2, 3, 4, 5, 6}) << "\n";
+    return 0;
+}
+```
 
 ---
 
@@ -1096,6 +2413,42 @@ Dry run for eggs = 2, floors = 6:
 | 6 | 5 | 0 | 5 |
 
 Minimum worst is 2, so `dp[2][6] = 1 + 2 = 3`.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int eggDrop(int eggs, int floors) {
+    if (eggs <= 0 || floors <= 0) return 0;
+
+    vector<vector<int>> dp(eggs + 1, vector<int>(floors + 1, 0));
+
+    for (int f = 1; f <= floors; ++f) dp[1][f] = f;
+
+    for (int e = 2; e <= eggs; ++e) {
+        for (int f = 1; f <= floors; ++f) {
+            dp[e][f] = INT_MAX;
+            for (int x = 1; x <= f; ++x) {
+                int worst = 1 + max(dp[e - 1][x - 1], dp[e][f - x]);
+                dp[e][f] = min(dp[e][f], worst);
+            }
+        }
+    }
+
+    return dp[eggs][floors];
+}
+
+int main() {
+    cout << eggDrop(1, 2) << "\n";
+    cout << eggDrop(2, 6) << "\n";
+    cout << eggDrop(2, 10) << "\n";
+    cout << eggDrop(3, 14) << "\n";
+    cout << eggDrop(2, 0) << "\n";
+    return 0;
+}
+```
 
 ---
 
@@ -1143,6 +2496,40 @@ Dry run on nums = [1, 5, 11, 5], target = 11:
 
 Let `total = sum(nums)` and `half = total / 2`. Run the same subset-sum DP up to `half`. Find the largest reachable sum `s <= half`. The other subset has sum `total - s`, so the difference is `total - 2*s`. Smaller difference means `s` as close to half as possible.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+bool canPartition(const vector<int>& nums) {
+    int total = 0;
+    for (int x : nums) total += x;
+    if (total % 2 != 0) return false;
+
+    int target = total / 2;
+    vector<char> dp(target + 1, false);
+    dp[0] = true;
+
+    for (int num : nums) {
+        for (int s = target; s >= num; --s) {
+            if (dp[s - num]) dp[s] = true;
+        }
+    }
+
+    return dp[target];
+}
+
+int main() {
+    cout << boolalpha;
+    cout << canPartition({1, 5, 11, 5}) << "\n";
+    cout << canPartition({1, 2, 3, 5}) << "\n";
+    cout << canPartition({2, 2, 3, 5}) << "\n";
+    cout << canPartition({}) << "\n";
+    return 0;
+}
+```
+
 ---
 
 ## 31. Target Sum (count ways)
@@ -1178,6 +2565,41 @@ Dry run on nums = [1, 1, 1, 1, 1], target = 3:
 - Count subsets of sum 4 from five ones: choose 4 of the 5 positions, so C(5,4) = 5.
 - Answer 5.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int findTargetSumWays(const vector<int>& nums, int target) {
+    int total = 0;
+    for (int x : nums) total += x;
+    if (abs(target) > total) return 0;
+    if ((total + target) % 2 != 0) return 0;
+
+    int needed = (total + target) / 2;
+    vector<int> dp(needed + 1, 0);
+    dp[0] = 1;
+
+    for (int num : nums) {
+        for (int s = needed; s >= num; --s) {
+            dp[s] += dp[s - num];
+        }
+    }
+
+    return dp[needed];
+}
+
+int main() {
+    cout << findTargetSumWays({1, 1, 1, 1, 1}, 3) << "\n";
+    cout << findTargetSumWays({1, 2, 3}, 0) << "\n";
+    cout << findTargetSumWays({1, 2, 3}, 6) << "\n";
+    cout << findTargetSumWays({0, 0, 0, 0, 0}, 0) << "\n";
+    cout << findTargetSumWays({1}, 2) << "\n";
+    return 0;
+}
+```
+
 ---
 
 ## 32. Russian Doll Envelopes / LIS in O(n log n)
@@ -1212,6 +2634,45 @@ Dry run on heights [3, 4, 7, 4] from Example 1:
 | 4 | replace 7 | [3, 4, 4] |
 
 Length 3. Correct.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int lisLength(const vector<int>& seq) {
+    vector<int> tails;
+    for (int x : seq) {
+        auto it = lower_bound(tails.begin(), tails.end(), x);
+        if (it == tails.end()) tails.push_back(x);
+        else *it = x;
+    }
+    return (int)tails.size();
+}
+
+int maxEnvelopes(vector<vector<int>> envelopes) {
+    if (envelopes.empty()) return 0;
+
+    sort(envelopes.begin(), envelopes.end(), [](const auto& a, const auto& b) {
+        if (a[0] != b[0]) return a[0] < b[0];
+        return a[1] > b[1]; // same width: larger height first
+    });
+
+    vector<int> heights;
+    heights.reserve(envelopes.size());
+    for (const auto& e : envelopes) heights.push_back(e[1]);
+    return lisLength(heights);
+}
+
+int main() {
+    cout << maxEnvelopes({{5,4},{6,4},{6,7},{2,3}}) << "\n";
+    cout << maxEnvelopes({{1,1},{1,1},{1,1}}) << "\n";
+    cout << maxEnvelopes({{4,5},{4,6},{6,7},{2,3},{1,1}}) << "\n";
+    cout << maxEnvelopes({}) << "\n";
+    return 0;
+}
+```
 
 ---
 
@@ -1255,6 +2716,47 @@ Sorted by end: `(3,1,50)`, `(4,2,10)`, `(5,3,40)`, `(6,3,70)`.
 
 Answer 120.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int jobScheduling(const vector<int>& startTime, const vector<int>& endTime,
+                  const vector<int>& profit) {
+    int n = (int)startTime.size();
+    struct Job { int end, start, profit; };
+    vector<Job> jobs(n);
+    for (int i = 0; i < n; ++i) {
+        jobs[i] = {endTime[i], startTime[i], profit[i]};
+    }
+    sort(jobs.begin(), jobs.end(), [](const Job& a, const Job& b) {
+        return a.end < b.end;
+    });
+
+    vector<int> ends(n);
+    for (int i = 0; i < n; ++i) ends[i] = jobs[i].end;
+
+    vector<int> dp(n + 1, 0);
+    for (int i = 1; i <= n; ++i) {
+        int s = jobs[i - 1].start;
+        int gain = jobs[i - 1].profit;
+        int k = int(upper_bound(ends.begin(), ends.begin() + (i - 1), s) - ends.begin());
+        dp[i] = max(dp[i - 1], dp[k] + gain);
+    }
+
+    return dp[n];
+}
+
+int main() {
+    cout << jobScheduling({1,2,3,3}, {3,4,5,6}, {50,10,40,70}) << "\n";
+    cout << jobScheduling({1,2,3,4,6}, {3,5,10,6,9}, {20,20,100,70,60}) << "\n";
+    cout << jobScheduling({1,1,1}, {2,3,4}, {5,6,7}) << "\n";
+    cout << jobScheduling({}, {}, {}) << "\n";
+    return 0;
+}
+```
+
 ---
 
 ## 34. Best Time to Buy and Sell Stock IV
@@ -1288,6 +2790,46 @@ Dry run on sample 1, `k=2`, prices `[2,4,1]`:
 
 Answer `sell[2] = 2`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int maxProfit(int k, const vector<int>& prices) {
+    int n = (int)prices.size();
+    if (n == 0 || k == 0) return 0;
+
+    if (k >= n / 2) {
+        int profit = 0;
+        for (int i = 1; i < n; ++i) {
+            if (prices[i] > prices[i - 1]) profit += prices[i] - prices[i - 1];
+        }
+        return profit;
+    }
+
+    const int NEG = INT_MIN / 4;
+    vector<int> buy(k + 1, NEG);
+    vector<int> sell(k + 1, 0);
+
+    for (int p : prices) {
+        for (int j = k; j >= 1; --j) {
+            buy[j] = max(buy[j], sell[j - 1] - p);
+            sell[j] = max(sell[j], buy[j] + p);
+        }
+    }
+
+    return sell[k];
+}
+
+int main() {
+    cout << maxProfit(2, {2, 4, 1}) << "\n";
+    cout << maxProfit(2, {3, 2, 6, 5, 0, 3}) << "\n";
+    cout << maxProfit(2, {1, 2, 3, 4, 5}) << "\n";
+    return 0;
+}
+```
+
 ---
 
 ## 35. Distinct Subsequences
@@ -1320,6 +2862,36 @@ Dry run on sample 1, `s="rabbbit"`, `t="rabbit"`:
 - The only extra char in `s` is an extra `b` (there are three `b`s where `t` needs two).
 - Choosing which `b` to skip gives exactly 3 ways, matching the output.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+unsigned long long numDistinct(const string& s, const string& t) {
+    int m = (int)t.size();
+    vector<unsigned long long> dp(m + 1, 0);
+    dp[0] = 1;
+
+    for (char ch : s) {
+        for (int j = m; j >= 1; --j) {
+            if (ch == t[j - 1]) {
+                dp[j] += dp[j - 1];
+            }
+        }
+    }
+
+    return dp[m];
+}
+
+int main() {
+    cout << numDistinct("rabbbit", "rabbit") << "\n";
+    cout << numDistinct("babgbag", "bag") << "\n";
+    cout << numDistinct("abc", "") << "\n";
+    return 0;
+}
+```
+
 ---
 
 ## 36. Interleaving String
@@ -1351,6 +2923,43 @@ Dry run on sample 1:
 - Row 0: match `s2` prefix to `s3` -> works while chars agree.
 - Each next row tries to add one more `s1` char or one more `s2` char.
 - The final cell `dp[n][m]` becomes true, so answer is true.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+bool isInterleave(const string& s1, const string& s2, const string& s3) {
+    int n = (int)s1.size(), m = (int)s2.size();
+    if (n + m != (int)s3.size()) return false;
+
+    vector<char> dp(m + 1, false);
+    dp[0] = true;
+    for (int j = 1; j <= m; ++j) {
+        dp[j] = dp[j - 1] && (s2[j - 1] == s3[j - 1]);
+    }
+
+    for (int i = 1; i <= n; ++i) {
+        dp[0] = dp[0] && (s1[i - 1] == s3[i - 1]);
+        for (int j = 1; j <= m; ++j) {
+            bool take1 = dp[j] && (s1[i - 1] == s3[i + j - 1]);
+            bool take2 = dp[j - 1] && (s2[j - 1] == s3[i + j - 1]);
+            dp[j] = take1 || take2;
+        }
+    }
+
+    return dp[m];
+}
+
+int main() {
+    cout << boolalpha;
+    cout << isInterleave("aabcc", "dbbca", "aadbbcbcac") << "\n";
+    cout << isInterleave("aabcc", "dbbca", "aadbbbaccc") << "\n";
+    cout << isInterleave("", "", "") << "\n";
+    return 0;
+}
+```
 
 ---
 
@@ -1385,6 +2994,56 @@ Dry run on sample 1, `s1="abac"`, `s2="cab"`:
 - LCS is `"ab"`, length 2, so SCS length = 4 + 3 - 2 = 5.
 - Walk adds `c`, `a`, `b`, `a`, `c` from the end.
 - Reversed result: `"cabac"`, which has length 5.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+string shortestCommonSupersequence(const string& s1, const string& s2) {
+    int n = (int)s1.size(), m = (int)s2.size();
+
+    vector<vector<int>> dp(n + 1, vector<int>(m + 1, 0));
+    for (int i = 1; i <= n; ++i) {
+        for (int j = 1; j <= m; ++j) {
+            if (s1[i - 1] == s2[j - 1]) {
+                dp[i][j] = dp[i - 1][j - 1] + 1;
+            } else {
+                dp[i][j] = max(dp[i - 1][j], dp[i][j - 1]);
+            }
+        }
+    }
+
+    int i = n, j = m;
+    string out;
+    while (i > 0 && j > 0) {
+        if (s1[i - 1] == s2[j - 1]) {
+            out.push_back(s1[i - 1]);
+            --i; --j;
+        } else if (dp[i - 1][j] >= dp[i][j - 1]) {
+            out.push_back(s1[i - 1]);
+            --i;
+        } else {
+            out.push_back(s2[j - 1]);
+            --j;
+        }
+    }
+
+    while (i > 0) { out.push_back(s1[i - 1]); --i; }
+    while (j > 0) { out.push_back(s2[j - 1]); --j; }
+
+    reverse(out.begin(), out.end());
+    return out;
+}
+
+int main() {
+    cout << shortestCommonSupersequence("abac", "cab") << "\n";
+    cout << shortestCommonSupersequence("abc", "abc") << "\n";
+    cout << shortestCommonSupersequence("geek", "eke") << "\n";
+    return 0;
+}
+```
 
 ---
 
@@ -1424,6 +3083,48 @@ It returns the best cherries from these two positions to the end.
 Dry run on sample 1: two walkers start together, split to cover different cherries,
 and meet at the end. Because shared cells are counted once, the result is 5.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int cherryPickup(const vector<vector<int>>& grid) {
+    int n = (int)grid.size();
+    const int NEG = -1000000000;
+    vector<vector<vector<int>>> memo(n, vector<vector<int>>(n, vector<int>(n, INT_MIN)));
+
+    function<int(int,int,int)> dp = [&](int r1, int c1, int r2) -> int {
+        int c2 = r1 + c1 - r2;
+        if (r1 >= n || c1 >= n || r2 >= n || c2 < 0 || c2 >= n) return NEG;
+        if (grid[r1][c1] == -1 || grid[r2][c2] == -1) return NEG;
+        if (r1 == n - 1 && c1 == n - 1) return grid[r1][c1];
+        if (memo[r1][c1][r2] != INT_MIN) return memo[r1][c1][r2];
+
+        int gain = grid[r1][c1];
+        if (!(r1 == r2 && c1 == c2)) gain += grid[r2][c2];
+
+        int best = max({
+            dp(r1 + 1, c1, r2 + 1),
+            dp(r1 + 1, c1, r2),
+            dp(r1, c1 + 1, r2 + 1),
+            dp(r1, c1 + 1, r2)
+        });
+
+        return memo[r1][c1][r2] = gain + best;
+    };
+
+    return max(0, dp(0, 0, 0));
+}
+
+int main() {
+    cout << cherryPickup({{0,1,-1},{1,0,-1},{1,1,1}}) << "\n";
+    cout << cherryPickup({{1,1,-1},{1,-1,1},{-1,1,1}}) << "\n";
+    cout << cherryPickup({{1}}) << "\n";
+    return 0;
+}
+```
+
 ---
 
 ## 39. Dungeon Game
@@ -1452,6 +3153,38 @@ Dry run on sample 1, bottom-right `-5`:
 - End needs `max(1, 1 - (-5)) = 6`.
 - Cell to its left `1` needs `max(1, 6 - 1) = 5`.
 - Continue backward; the start cell needs `7`.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int calculateMinimumHP(const vector<vector<int>>& dungeon) {
+    int m = (int)dungeon.size(), n = (int)dungeon[0].size();
+    const int INF = 1e9;
+
+    vector<vector<int>> dp(m + 1, vector<int>(n + 1, INF));
+    dp[m][n - 1] = 1;
+    dp[m - 1][n] = 1;
+
+    for (int i = m - 1; i >= 0; --i) {
+        for (int j = n - 1; j >= 0; --j) {
+            int need = min(dp[i + 1][j], dp[i][j + 1]) - dungeon[i][j];
+            dp[i][j] = max(1, need);
+        }
+    }
+
+    return dp[0][0];
+}
+
+int main() {
+    cout << calculateMinimumHP({{-2,-3,3},{-5,-10,1},{10,30,-5}}) << "\n";
+    cout << calculateMinimumHP({{0}}) << "\n";
+    cout << calculateMinimumHP({{100}}) << "\n";
+    return 0;
+}
+```
 
 ---
 
@@ -1495,6 +3228,42 @@ Dry run on sample 2, `s = ")()())"`:
 
 Answer 4.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int longestValidParentheses(const string& s) {
+    vector<int> st;
+    st.push_back(-1);
+    int best = 0;
+
+    for (int i = 0; i < (int)s.size(); ++i) {
+        if (s[i] == '(') {
+            st.push_back(i);
+        } else {
+            st.pop_back();
+            if (st.empty()) {
+                st.push_back(i); // new base
+            } else {
+                best = max(best, i - st.back());
+            }
+        }
+    }
+
+    return best;
+}
+
+int main() {
+    cout << longestValidParentheses("(()") << "\n";
+    cout << longestValidParentheses(")()())") << "\n";
+    cout << longestValidParentheses("()(())") << "\n";
+    cout << longestValidParentheses("") << "\n";
+    return 0;
+}
+```
+
 ---
 
 ## 41. Word Break II
@@ -1529,6 +3298,74 @@ Dry run on sample 1:
 - From after `"cat"`, `"sand"` then `"dog"` gives `"cat sand dog"`.
 - From after `"cats"`, `"and"` then `"dog"` gives `"cats and dog"`.
 
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+#include <algorithm>
+
+using namespace std;
+
+class Solution {
+    unordered_set<string> words;
+    unordered_map<int, vector<string>> memo;
+    string s;
+    int n;
+
+    vector<string> dfs(int i) {
+        if (i == n) return {""};
+        auto it = memo.find(i);
+        if (it != memo.end()) return it->second;
+
+        vector<string> res;
+        for (int j = i + 1; j <= n; ++j) {
+            string part = s.substr(i, j - i);
+            if (words.count(part)) {
+                vector<string> rests = dfs(j);
+                for (const string& rest : rests) {
+                    if (rest.empty()) res.push_back(part);
+                    else res.push_back(part + " " + rest);
+                }
+            }
+        }
+        memo[i] = res;
+        return res;
+    }
+
+public:
+    vector<string> wordBreak(string sInput, const vector<string>& wordDict) {
+        s = std::move(sInput);
+        n = (int)s.size();
+        words.clear();
+        memo.clear();
+        for (const string& w : wordDict) words.insert(w);
+        return dfs(0);
+    }
+};
+
+void printResult(vector<string> res) {
+    sort(res.begin(), res.end());
+    cout << "[";
+    for (size_t i = 0; i < res.size(); ++i) {
+        cout << "\"" << res[i] << "\"";
+        if (i + 1 < res.size()) cout << ", ";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    Solution sol;
+    printResult(sol.wordBreak("catsanddog", {"cat", "cats", "and", "sand", "dog"}));
+    printResult(sol.wordBreak("pineapplepenapple", {"apple", "pen", "applepen", "pine", "pineapple"}));
+    printResult(sol.wordBreak("catsandog", {"cats", "dog", "sand", "and", "cat"}));
+    return 0;
+}
+```
+
 ---
 
 ## 42. Decode Ways II
@@ -1558,6 +3395,61 @@ Pattern: **counting DP / state machine over positions**. Let `dp[i]` be the numb
 Dry run on sample 3, `s = "2*"`:
 - `dp[1]`: single digit `2` -> 1.
 - `dp[2]`: single `*` -> `9 * dp[1] = 9`; pair `"2*"` -> `6 * dp[0] = 6`. Total 15.
+
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <string>
+#include <vector>
+
+using namespace std;
+
+static const long long MOD = 1000000007LL;
+
+long long singleCount(char ch) {
+    if (ch == '*') return 9;
+    if (ch == '0') return 0;
+    return 1;
+}
+
+long long pairCount(char a, char b) {
+    if (a == '*' && b == '*') return 15;
+    if (a == '*') return (b <= '6') ? 2 : 1;
+    if (b == '*') {
+        if (a == '1') return 9;
+        if (a == '2') return 6;
+        return 0;
+    }
+    int value = (a - '0') * 10 + (b - '0');
+    return (value >= 10 && value <= 26) ? 1 : 0;
+}
+
+long long numDecodings(const string& s) {
+    int n = (int)s.size();
+    if (n == 0) return 0;
+
+    vector<long long> dp(n + 1, 0);
+    dp[0] = 1;
+    dp[1] = singleCount(s[0]) % MOD;
+
+    for (int i = 2; i <= n; ++i) {
+        long long one = (singleCount(s[i - 1]) * dp[i - 1]) % MOD;
+        long long two = (pairCount(s[i - 2], s[i - 1]) * dp[i - 2]) % MOD;
+        dp[i] = (one + two) % MOD;
+    }
+    return dp[n] % MOD;
+}
+
+int main() {
+    cout << numDecodings("*") << "\n";
+    cout << numDecodings("1*") << "\n";
+    cout << numDecodings("2*") << "\n";
+    cout << numDecodings("0") << "\n";
+    cout << numDecodings("**") << "\n";
+    return 0;
+}
+```
 
 ---
 
@@ -1590,6 +3482,57 @@ Dry run on example 3, `digits=["7"]`, `n=8`:
 - At position 0, allowed digit is `7`, and `7 <= 8`. Choose it, `tight` becomes False.
 - Next position, we may skip to the end; number started, count 1.
 - Any longer number would exceed 8, so answer 1.
+
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <string>
+#include <vector>
+#include <algorithm>
+#include <functional>
+
+using namespace std;
+
+int atMostNGivenDigitSet(const vector<string>& digits, int n) {
+    vector<int> ds;
+    for (const string& d : digits) ds.push_back(d[0] - '0');
+    sort(ds.begin(), ds.end());
+
+    string limit = to_string(n);
+    int L = (int)limit.size();
+    vector<vector<vector<int>>> memo(L, vector<vector<int>>(2, vector<int>(2, -1)));
+
+    function<int(int, int, int)> dp = [&](int pos, int tight, int started) -> int {
+        if (pos == L) return started ? 1 : 0;
+        int& mem = memo[pos][tight][started];
+        if (mem != -1) return mem;
+
+        int total = 0;
+        int bound = limit[pos] - '0';
+
+        if (!started) {
+            total += dp(pos + 1, tight && bound == 0, 0);
+        }
+
+        for (int d : ds) {
+            if (tight && d > bound) break;
+            total += dp(pos + 1, tight && d == bound, 1);
+        }
+
+        return mem = total;
+    };
+
+    return dp(0, 1, 0);
+}
+
+int main() {
+    cout << atMostNGivenDigitSet({"1", "3", "5", "7"}, 100) << "\n";
+    cout << atMostNGivenDigitSet({"1", "4", "9"}, 1000000000) << "\n";
+    cout << atMostNGivenDigitSet({"7"}, 8) << "\n";
+    return 0;
+}
+```
 
 ---
 
@@ -1630,6 +3573,68 @@ Dry run on example 1 (star with center 0 and leaves 1,2,3):
 - Order 1, 0, 2, 3 costs `1 + 1 + 2 = 4`.
 - TSP DP finds this minimum.
 
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <algorithm>
+
+using namespace std;
+
+int shortestPathLength(const vector<vector<int>>& graph) {
+    int n = (int)graph.size();
+    if (n <= 1) return 0;
+
+    const int INF = 1e9;
+    vector<vector<int>> dist(n, vector<int>(n, INF));
+
+    for (int start = 0; start < n; ++start) {
+        dist[start][start] = 0;
+        queue<int> q;
+        q.push(start);
+        while (!q.empty()) {
+            int u = q.front();
+            q.pop();
+            for (int v : graph[u]) {
+                if (dist[start][v] == INF) {
+                    dist[start][v] = dist[start][u] + 1;
+                    q.push(v);
+                }
+            }
+        }
+    }
+
+    int full = 1 << n;
+    vector<vector<int>> dp(full, vector<int>(n, INF));
+    for (int i = 0; i < n; ++i) dp[1 << i][i] = 0;
+
+    for (int mask = 0; mask < full; ++mask) {
+        for (int i = 0; i < n; ++i) {
+            if (dp[mask][i] == INF) continue;
+            for (int j = 0; j < n; ++j) {
+                if (mask & (1 << j)) continue;
+                int newMask = mask | (1 << j);
+                int newCost = dp[mask][i] + dist[i][j];
+                if (newCost < dp[newMask][j]) dp[newMask][j] = newCost;
+            }
+        }
+    }
+
+    int ans = INF;
+    for (int i = 0; i < n; ++i) ans = min(ans, dp[full - 1][i]);
+    return ans;
+}
+
+int main() {
+    cout << shortestPathLength({{1, 2, 3}, {0}, {0}, {0}}) << "\n";
+    cout << shortestPathLength({{1}, {0, 2, 4}, {1, 3, 4}, {2}, {1, 2}}) << "\n";
+    cout << shortestPathLength({{0}}) << "\n";
+    return 0;
+}
+```
+
 ---
 
 ## 45. Minimum Cost to Cut a Stick
@@ -1657,6 +3662,50 @@ Dry run on sample 1, `n=7`, `cuts=[1,3,4,5]`, points `[0,1,3,4,5,7]`:
 - Best last cut for `[0,7]` is at 3: pay 7, then solve `[0,3]` and `[3,7]`.
 - `[0,3]` cost 3 (cut at 1), `[3,7]` cost 6 (cut at 5 then 4, or 4 then 5).
 - Total `7 + 3 + 6 = 16`.
+
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <vector>
+#include <algorithm>
+#include <climits>
+
+using namespace std;
+
+int minCost(int n, vector<int> cuts) {
+    if (cuts.empty()) return 0;
+
+    vector<int> points;
+    points.push_back(0);
+    for (int c : cuts) points.push_back(c);
+    points.push_back(n);
+    sort(points.begin(), points.end());
+
+    int m = (int)points.size();
+    vector<vector<int>> dp(m, vector<int>(m, 0));
+
+    for (int len = 2; len < m; ++len) {
+        for (int i = 0; i + len < m; ++i) {
+            int j = i + len;
+            int best = INT_MAX;
+            for (int k = i + 1; k < j; ++k) {
+                best = min(best, dp[i][k] + dp[k][j]);
+            }
+            dp[i][j] = best + (points[j] - points[i]);
+        }
+    }
+
+    return dp[0][m - 1];
+}
+
+int main() {
+    cout << minCost(7, {1, 3, 4, 5}) << "\n";
+    cout << minCost(9, {5, 6, 1, 4, 2}) << "\n";
+    cout << minCost(7, {}) << "\n";
+    return 0;
+}
+```
 
 ---
 
@@ -1699,6 +3748,118 @@ Steps:
 4. DFS from `endWord` backwards using `dist[prev] = dist[cur] - 1` to build paths, or DFS
    forward; both work. Below we DFS forward from `beginWord`.
 
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <string>
+#include <vector>
+#include <unordered_map>
+#include <unordered_set>
+#include <queue>
+#include <algorithm>
+
+using namespace std;
+
+class Solution {
+    unordered_map<string, vector<string>> buckets;
+    unordered_map<string, int> dist;
+    vector<vector<string>> res;
+    vector<string> path;
+    string endWord;
+
+    void dfs(const string& w) {
+        if (w == endWord) {
+            res.push_back(path);
+            return;
+        }
+        int d = dist[w];
+        for (int i = 0; i < (int)w.size(); ++i) {
+            string pat = w;
+            pat[i] = '*';
+            auto it = buckets.find(pat);
+            if (it == buckets.end()) continue;
+            for (const string& nb : it->second) {
+                auto dit = dist.find(nb);
+                if (dit != dist.end() && dit->second == d + 1) {
+                    path.push_back(nb);
+                    dfs(nb);
+                    path.pop_back();
+                }
+            }
+        }
+    }
+
+public:
+    vector<vector<string>> findLadders(string begin, string end, vector<string> wordList) {
+        res.clear();
+        path.clear();
+        buckets.clear();
+        dist.clear();
+        endWord = end;
+
+        unordered_set<string> words(wordList.begin(), wordList.end());
+        if (!words.count(end)) return {};
+        words.insert(begin);
+
+        for (const string& w : words) {
+            for (int i = 0; i < (int)w.size(); ++i) {
+                string pat = w;
+                pat[i] = '*';
+                buckets[pat].push_back(w);
+            }
+        }
+
+        queue<string> q;
+        dist[begin] = 0;
+        q.push(begin);
+        while (!q.empty()) {
+            string w = q.front();
+            q.pop();
+            int d = dist[w];
+            for (int i = 0; i < (int)w.size(); ++i) {
+                string pat = w;
+                pat[i] = '*';
+                for (const string& nb : buckets[pat]) {
+                    if (!dist.count(nb)) {
+                        dist[nb] = d + 1;
+                        q.push(nb);
+                    }
+                }
+            }
+        }
+
+        if (!dist.count(end)) return {};
+
+        path.push_back(begin);
+        dfs(begin);
+        return res;
+    }
+};
+
+void printPaths(vector<vector<string>> paths) {
+    sort(paths.begin(), paths.end());
+    cout << "[";
+    for (size_t i = 0; i < paths.size(); ++i) {
+        cout << "[";
+        for (size_t j = 0; j < paths[i].size(); ++j) {
+            cout << "\"" << paths[i][j] << "\"";
+            if (j + 1 < paths[i].size()) cout << ",";
+        }
+        cout << "]";
+        if (i + 1 < paths.size()) cout << ", ";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    Solution sol;
+    printPaths(sol.findLadders("hit", "cog", {"hot", "dot", "dog", "lot", "log", "cog"}));
+    printPaths(sol.findLadders("hit", "cog", {"hot", "dot", "dog", "lot", "log"}));
+    return 0;
+}
+```
+
 ---
 
 ## 47. Alien Dictionary
@@ -1740,6 +3901,78 @@ Steps:
 4. Kahn's BFS: push letters with in-degree 0, pop, append, reduce neighbors.
 5. If the output length is less than the number of distinct letters, there was a cycle.
 
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <string>
+#include <vector>
+#include <unordered_map>
+#include <unordered_set>
+#include <queue>
+#include <algorithm>
+
+using namespace std;
+
+string alienOrder(const vector<string>& words) {
+    unordered_map<char, unordered_set<char>> graph;
+    unordered_map<char, int> indeg;
+    for (const string& w : words) {
+        for (char c : w) {
+            if (!graph.count(c)) graph[c] = {};
+            if (!indeg.count(c)) indeg[c] = 0;
+        }
+    }
+
+    for (size_t i = 0; i + 1 < words.size(); ++i) {
+        const string& a = words[i];
+        const string& b = words[i + 1];
+        size_t j = 0;
+        size_t limit = min(a.size(), b.size());
+        while (j < limit && a[j] == b[j]) ++j;
+        if (j == limit) {
+            if (a.size() > b.size()) return ""; // prefix conflict
+        } else {
+            char u = a[j], v = b[j];
+            if (!graph[u].count(v)) {
+                graph[u].insert(v);
+                indeg[v]++;
+            }
+        }
+    }
+
+    queue<char> q;
+    // deterministic order by iterating letters a-z for stable output
+    for (char c = 'a'; c <= 'z'; ++c) {
+        if (indeg.count(c) && indeg[c] == 0) q.push(c);
+    }
+
+    string order;
+    while (!q.empty()) {
+        char u = q.front();
+        q.pop();
+        order.push_back(u);
+        // iterate neighbors in sorted order for determinism
+        vector<char> nbrs(graph[u].begin(), graph[u].end());
+        sort(nbrs.begin(), nbrs.end());
+        for (char v : nbrs) {
+            indeg[v]--;
+            if (indeg[v] == 0) q.push(v);
+        }
+    }
+
+    if (order.size() != indeg.size()) return ""; // cycle
+    return order;
+}
+
+int main() {
+    cout << alienOrder({"wrt", "wrf", "er", "ett", "rftt"}) << "\n";
+    string r2 = alienOrder({"z", "x", "z"});
+    cout << "\"" << r2 << "\"\n";
+    return 0;
+}
+```
+
 ---
 
 ## 48. Cheapest Flights Within K Stops
@@ -1778,6 +4011,43 @@ Steps:
    - set `dist = new_dist`.
 3. Return `dist[dst]` if finite else `-1`.
 
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <vector>
+#include <algorithm>
+#include <climits>
+
+using namespace std;
+
+int findCheapestPrice(int n, const vector<vector<int>>& flights, int src, int dst, int k) {
+    const int INF = 1e9;
+    vector<int> dist(n, INF);
+    dist[src] = 0;
+
+    for (int round = 0; round <= k; ++round) { // K stops => K+1 flights
+        vector<int> nxt = dist; // use previous round only
+        for (const auto& f : flights) {
+            int u = f[0], v = f[1], w = f[2];
+            if (dist[u] != INF && dist[u] + w < nxt[v]) {
+                nxt[v] = dist[u] + w;
+            }
+        }
+        dist.swap(nxt);
+    }
+
+    return dist[dst] == INF ? -1 : dist[dst];
+}
+
+int main() {
+    cout << findCheapestPrice(4, {{0,1,100},{1,2,100},{2,0,100},{1,3,600},{2,3,200}}, 0, 3, 1) << "\n";
+    cout << findCheapestPrice(3, {{0,1,100},{1,2,100},{0,2,500}}, 0, 2, 1) << "\n";
+    cout << findCheapestPrice(3, {{0,1,100},{1,2,100},{0,2,500}}, 0, 2, 0) << "\n";
+    return 0;
+}
+```
+
 ---
 
 ## 49. Network Delay Time (Dijkstra)
@@ -1814,6 +4084,59 @@ Steps:
 3. Pop smallest `(d, u)`; if `d > dist[u]` skip (stale entry).
 4. For each neighbor `(v, w)`: if `d + w < dist[v]`, update and push.
 5. After the loop, if any node still has infinity return -1; else return `max(dist[1:])`.
+
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <utility>
+#include <algorithm>
+
+using namespace std;
+
+int networkDelayTime(const vector<vector<int>>& times, int n, int k) {
+    vector<vector<pair<int, int>>> graph(n + 1);
+    for (const auto& t : times) {
+        graph[t[0]].push_back({t[1], t[2]});
+    }
+
+    const int INF = 1e9;
+    vector<int> dist(n + 1, INF);
+    dist[k] = 0;
+
+    priority_queue<pair<int, int>, vector<pair<int, int>>, greater<pair<int, int>>> heap;
+    heap.push({0, k});
+
+    while (!heap.empty()) {
+        auto [d, u] = heap.top();
+        heap.pop();
+        if (d > dist[u]) continue; // stale entry
+        for (auto [v, w] : graph[u]) {
+            int nd = d + w;
+            if (nd < dist[v]) {
+                dist[v] = nd;
+                heap.push({nd, v});
+            }
+        }
+    }
+
+    int ans = 0;
+    for (int i = 1; i <= n; ++i) {
+        if (dist[i] == INF) return -1;
+        ans = max(ans, dist[i]);
+    }
+    return ans;
+}
+
+int main() {
+    cout << networkDelayTime({{2,1,1},{2,3,1},{3,4,1}}, 4, 2) << "\n";
+    cout << networkDelayTime({{1,2,1}}, 2, 1) << "\n";
+    cout << networkDelayTime({{1,2,1}}, 2, 2) << "\n";
+    return 0;
+}
+```
 
 ---
 
@@ -1856,6 +4179,82 @@ Steps:
    - append count.
 4. Union returns True only if the two roots were different.
 
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <vector>
+#include <numeric>
+
+using namespace std;
+
+struct DSU {
+    vector<int> parent, rnk;
+    DSU(int n) : parent(n), rnk(n, 0) {
+        iota(parent.begin(), parent.end(), 0);
+    }
+    int find(int x) {
+        while (parent[x] != x) {
+            parent[x] = parent[parent[x]]; // path compression
+            x = parent[x];
+        }
+        return x;
+    }
+    bool unite(int a, int b) {
+        int ra = find(a), rb = find(b);
+        if (ra == rb) return false;
+        if (rnk[ra] < rnk[rb]) swap(ra, rb);
+        parent[rb] = ra;
+        if (rnk[ra] == rnk[rb]) rnk[ra]++;
+        return true;
+    }
+};
+
+vector<int> numIslands2(int m, int n, const vector<vector<int>>& positions) {
+    DSU dsu(m * n);
+    vector<char> land(m * n, 0);
+    vector<int> ans;
+    ans.reserve(positions.size());
+    int count = 0;
+    int dirs[4][2] = {{1,0},{-1,0},{0,1},{0,-1}};
+
+    for (const auto& p : positions) {
+        int r = p[0], c = p[1];
+        int idx = r * n + c;
+        if (land[idx]) {
+            ans.push_back(count);
+            continue;
+        }
+        land[idx] = 1;
+        count++;
+        for (auto& d : dirs) {
+            int nr = r + d[0], nc = c + d[1];
+            if (nr >= 0 && nr < m && nc >= 0 && nc < n && land[nr * n + nc]) {
+                if (dsu.unite(idx, nr * n + nc)) count--;
+            }
+        }
+        ans.push_back(count);
+    }
+    return ans;
+}
+
+void printVec(const vector<int>& v) {
+    cout << "[";
+    for (size_t i = 0; i < v.size(); ++i) {
+        cout << v[i];
+        if (i + 1 < v.size()) cout << ",";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    printVec(numIslands2(3, 3, {{0,0},{0,1},{1,2},{2,1}}));
+    printVec(numIslands2(3, 3, {{0,0},{0,1},{1,1},{2,2}}));
+    printVec(numIslands2(2, 2, {{0,0},{0,0}}));
+    return 0;
+}
+```
+
 ---
 
 ## 51. Making A Large Island
@@ -1892,6 +4291,99 @@ Steps:
    - candidate = 1 + sum of `size[root]` for those roots.
    - update `best`.
 5. Return `best`.
+
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <vector>
+#include <unordered_map>
+#include <unordered_set>
+#include <numeric>
+#include <algorithm>
+
+using namespace std;
+
+struct DSU {
+    vector<int> parent, rnk;
+    DSU(int n) : parent(n), rnk(n, 0) { iota(parent.begin(), parent.end(), 0); }
+    int find(int x) {
+        while (parent[x] != x) {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        return x;
+    }
+    void unite(int a, int b) {
+        int ra = find(a), rb = find(b);
+        if (ra == rb) return;
+        if (rnk[ra] < rnk[rb]) swap(ra, rb);
+        parent[rb] = ra;
+        if (rnk[ra] == rnk[rb]) rnk[ra]++;
+    }
+};
+
+int largestIsland(vector<vector<int>> grid) {
+    int n = (int)grid.size();
+    if (n == 0) return 0;
+    DSU dsu(n * n);
+    int dirs[4][2] = {{1,0},{-1,0},{0,1},{0,-1}};
+
+    for (int r = 0; r < n; ++r) {
+        for (int c = 0; c < n; ++c) {
+            if (grid[r][c] == 1) {
+                int idx = r * n + c;
+                for (auto& d : dirs) {
+                    int nr = r + d[0], nc = c + d[1];
+                    if (nr >= 0 && nr < n && nc >= 0 && nc < n && grid[nr][nc] == 1) {
+                        dsu.unite(idx, nr * n + nc);
+                    }
+                }
+            }
+        }
+    }
+
+    unordered_map<int, int> sz;
+    for (int r = 0; r < n; ++r) {
+        for (int c = 0; c < n; ++c) {
+            if (grid[r][c] == 1) {
+                int root = dsu.find(r * n + c);
+                sz[root]++;
+            }
+        }
+    }
+
+    int best = 0;
+    for (auto& kv : sz) best = max(best, kv.second);
+    if (best == 0) return 1; // all water
+
+    for (int r = 0; r < n; ++r) {
+        for (int c = 0; c < n; ++c) {
+            if (grid[r][c] == 0) {
+                unordered_set<int> roots;
+                for (auto& d : dirs) {
+                    int nr = r + d[0], nc = c + d[1];
+                    if (nr >= 0 && nr < n && nc >= 0 && nc < n && grid[nr][nc] == 1) {
+                        roots.insert(dsu.find(nr * n + nc));
+                    }
+                }
+                int candidate = 1;
+                for (int root : roots) candidate += sz[root];
+                best = max(best, candidate);
+            }
+        }
+    }
+
+    return best;
+}
+
+int main() {
+    cout << largestIsland({{1,0},{0,1}}) << "\n";
+    cout << largestIsland({{1,1},{1,0}}) << "\n";
+    cout << largestIsland({{1,1},{1,1}}) << "\n";
+    return 0;
+}
+```
 
 ---
 
@@ -1933,6 +4425,68 @@ Steps:
        record `(u, v)` as a bridge.
      - else (already visited): `low[u] = min(low[u], disc[v])`.
 3. Use edge ids or skip only the exact parent edge to survive parallel edges.
+
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <vector>
+#include <algorithm>
+#include <functional>
+
+using namespace std;
+
+vector<vector<int>> criticalConnections(int n, const vector<vector<int>>& connections) {
+    vector<vector<int>> graph(n);
+    for (const auto& e : connections) {
+        graph[e[0]].push_back(e[1]);
+        graph[e[1]].push_back(e[0]);
+    }
+
+    vector<int> disc(n, 0), low(n, 0);
+    int timer = 0;
+    vector<vector<int>> bridges;
+
+    function<void(int, int)> dfs = [&](int u, int parent) {
+        disc[u] = low[u] = ++timer;
+        for (int v : graph[u]) {
+            if (v == parent) continue;
+            if (disc[v] == 0) {
+                dfs(v, u);
+                low[u] = min(low[u], low[v]);
+                if (low[v] > disc[u]) {
+                    bridges.push_back({u, v});
+                }
+            } else {
+                low[u] = min(low[u], disc[v]);
+            }
+        }
+    };
+
+    for (int i = 0; i < n; ++i) {
+        if (disc[i] == 0) dfs(i, -1);
+    }
+    return bridges;
+}
+
+void printEdges(vector<vector<int>> edges) {
+    for (auto& e : edges) sort(e.begin(), e.end());
+    sort(edges.begin(), edges.end());
+    cout << "[";
+    for (size_t i = 0; i < edges.size(); ++i) {
+        cout << "[" << edges[i][0] << "," << edges[i][1] << "]";
+        if (i + 1 < edges.size()) cout << ", ";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    printEdges(criticalConnections(4, {{0,1},{1,2},{2,0},{1,3}}));
+    printEdges(criticalConnections(2, {{0,1}}));
+    printEdges(criticalConnections(5, {{0,1},{1,2},{2,0},{1,3},{3,4}}));
+    return 0;
+}
+```
 
 ---
 
@@ -1977,6 +4531,71 @@ Steps:
      - else: `low[u] = min(low[u], disc[v])`.
 3. Collect marked vertices.
 
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <vector>
+#include <algorithm>
+#include <functional>
+
+using namespace std;
+
+vector<int> articulationPoints(int n, const vector<vector<int>>& edges) {
+    vector<vector<int>> graph(n);
+    for (const auto& e : edges) {
+        graph[e[0]].push_back(e[1]);
+        graph[e[1]].push_back(e[0]);
+    }
+
+    vector<int> disc(n, 0), low(n, 0);
+    vector<char> isAP(n, 0);
+    int timer = 0;
+
+    function<void(int, int)> dfs = [&](int u, int parent) {
+        disc[u] = low[u] = ++timer;
+        int children = 0;
+        for (int v : graph[u]) {
+            if (v == parent) continue;
+            if (disc[v] == 0) {
+                children++;
+                dfs(v, u);
+                low[u] = min(low[u], low[v]);
+                if (parent != -1 && low[v] >= disc[u]) isAP[u] = 1;
+            } else {
+                low[u] = min(low[u], disc[v]);
+            }
+        }
+        if (parent == -1 && children > 1) isAP[u] = 1;
+    };
+
+    for (int i = 0; i < n; ++i) {
+        if (disc[i] == 0) dfs(i, -1);
+    }
+
+    vector<int> result;
+    for (int i = 0; i < n; ++i) if (isAP[i]) result.push_back(i);
+    return result;
+}
+
+void printVec(vector<int> v) {
+    sort(v.begin(), v.end());
+    cout << "[";
+    for (size_t i = 0; i < v.size(); ++i) {
+        cout << v[i];
+        if (i + 1 < v.size()) cout << ", ";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    printVec(articulationPoints(5, {{0,1},{1,2},{2,0},{1,3},{3,4}}));
+    printVec(articulationPoints(4, {{0,1},{1,2},{2,3}}));
+    printVec(articulationPoints(3, {{0,1},{1,2},{2,0}}));
+    return 0;
+}
+```
+
 ---
 
 ## 54. Strongly Connected Components (Kosaraju/Tarjan)
@@ -2012,6 +4631,86 @@ Steps:
 2. First DFS on `graph`: when a vertex finishes, push it on a stack.
 3. Second DFS on `rev`, popping from the stack: each DFS tree is one SCC.
 4. Return all collected SCCs.
+
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <vector>
+#include <algorithm>
+#include <functional>
+
+using namespace std;
+
+vector<vector<int>> stronglyConnectedComponents(int n, const vector<vector<int>>& edges) {
+    vector<vector<int>> graph(n), rev(n);
+    for (const auto& e : edges) {
+        graph[e[0]].push_back(e[1]);
+        rev[e[1]].push_back(e[0]);
+    }
+
+    vector<char> visited(n, 0);
+    vector<int> order;
+    order.reserve(n);
+
+    function<void(int)> dfs1 = [&](int u) {
+        visited[u] = 1;
+        for (int v : graph[u]) {
+            if (!visited[v]) dfs1(v);
+        }
+        order.push_back(u); // exit time
+    };
+
+    for (int u = 0; u < n; ++u) {
+        if (!visited[u]) dfs1(u);
+    }
+
+    vector<int> compId(n, -1);
+    vector<vector<int>> comps;
+
+    function<void(int, int)> dfs2 = [&](int u, int cid) {
+        compId[u] = cid;
+        comps[cid].push_back(u);
+        for (int v : rev[u]) {
+            if (compId[v] == -1) dfs2(v, cid);
+        }
+    };
+
+    for (int i = n - 1; i >= 0; --i) {
+        int u = order[i];
+        if (compId[u] == -1) {
+            comps.push_back({});
+            dfs2(u, (int)comps.size() - 1);
+        }
+    }
+
+    // normalize for stable output
+    for (auto& c : comps) sort(c.begin(), c.end());
+    sort(comps.begin(), comps.end());
+    return comps;
+}
+
+void printComps(vector<vector<int>> comps) {
+    cout << "[";
+    for (size_t i = 0; i < comps.size(); ++i) {
+        cout << "[";
+        for (size_t j = 0; j < comps[i].size(); ++j) {
+            cout << comps[i][j];
+            if (j + 1 < comps[i].size()) cout << ",";
+        }
+        cout << "]";
+        if (i + 1 < comps.size()) cout << ",";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    printComps(stronglyConnectedComponents(5, {{1,0},{0,2},{2,1},{0,3},{3,4}}));
+    printComps(stronglyConnectedComponents(3, {{0,1},{1,2},{2,0}}));
+    printComps(stronglyConnectedComponents(3, {{0,1},{1,2}}));
+    return 0;
+}
+```
 
 ---
 
@@ -2049,6 +4748,74 @@ Steps:
 3. Push all vertices with `indeg == 0` into a queue.
 4. Pop u, append to order; for each v in `graph[u]`, `indeg[v] -= 1`; if 0 push v.
 5. If `len(order) == numCourses` return order, else return `[]`.
+
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <vector>
+#include <queue>
+
+using namespace std;
+
+vector<int> findOrder(int numCourses, const vector<vector<int>>& prerequisites) {
+    vector<vector<int>> graph(numCourses);
+    vector<int> indeg(numCourses, 0);
+
+    for (const auto& p : prerequisites) { // b must come before a
+        int a = p[0], b = p[1];
+        graph[b].push_back(a);
+        indeg[a]++;
+    }
+
+    queue<int> q;
+    for (int i = 0; i < numCourses; ++i) {
+        if (indeg[i] == 0) q.push(i);
+    }
+
+    vector<int> order;
+    order.reserve(numCourses);
+    while (!q.empty()) {
+        int u = q.front();
+        q.pop();
+        order.push_back(u);
+        for (int v : graph[u]) {
+            indeg[v]--;
+            if (indeg[v] == 0) q.push(v);
+        }
+    }
+
+    if ((int)order.size() == numCourses) return order;
+    return {};
+}
+
+bool validOrder(const vector<int>& order, int n, const vector<vector<int>>& prereqs) {
+    if ((int)order.size() != n) return false;
+    vector<int> pos(n, -1);
+    for (int i = 0; i < n; ++i) pos[order[i]] = i;
+    for (const auto& p : prereqs) {
+        if (pos[p[1]] > pos[p[0]]) return false;
+    }
+    return true;
+}
+
+void printOrder(const vector<int>& v) {
+    cout << "[";
+    for (size_t i = 0; i < v.size(); ++i) {
+        cout << v[i];
+        if (i + 1 < v.size()) cout << ",";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    auto o1 = findOrder(4, {{1,0},{2,0},{3,1},{3,2}});
+    cout << (validOrder(o1, 4, {{1,0},{2,0},{3,1},{3,2}}) ? "true" : "false") << "\n";
+    printOrder(findOrder(2, {{1,0}}));
+    printOrder(findOrder(2, {{1,0},{0,1}}));
+    return 0;
+}
+```
 
 ---
 
@@ -2090,6 +4857,56 @@ Steps:
    - for every unused `v`, update `best_dist[v] = min(best_dist[v], manhattan(u, v))`.
 4. Return total.
 
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <vector>
+#include <algorithm>
+#include <climits>
+#include <cstdlib>
+
+using namespace std;
+
+int minCostConnectPoints(const vector<vector<int>>& points) {
+    int n = (int)points.size();
+    if (n <= 1) return 0;
+
+    const int INF = 1e9;
+    vector<char> inMst(n, 0);
+    vector<int> best(n, INF);
+    best[0] = 0;
+    int total = 0;
+
+    for (int step = 0; step < n; ++step) {
+        int u = -1;
+        for (int i = 0; i < n; ++i) {
+            if (!inMst[i] && (u == -1 || best[i] < best[u])) u = i;
+        }
+
+        inMst[u] = 1;
+        total += best[u];
+
+        int ux = points[u][0], uy = points[u][1];
+        for (int v = 0; v < n; ++v) {
+            if (!inMst[v]) {
+                int cost = abs(ux - points[v][0]) + abs(uy - points[v][1]);
+                if (cost < best[v]) best[v] = cost;
+            }
+        }
+    }
+
+    return total;
+}
+
+int main() {
+    cout << minCostConnectPoints({{0,0},{2,2},{3,10},{5,2},{7,0}}) << "\n";
+    cout << minCostConnectPoints({{3,12},{-2,5},{-4,1}}) << "\n";
+    cout << minCostConnectPoints({{0,0}}) << "\n";
+    return 0;
+}
+```
+
 ---
 
 ## 57. Swim in Rising Water
@@ -2126,6 +4943,58 @@ Dry run (Example 1):**
 - Keep a visited matrix.
 - While heap not empty: pop smallest time cell. If destination, return time.
 - For each unvisited neighbor, compute `nt = max(time, grid[nr][nc])`, mark visited, push.
+
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <tuple>
+#include <algorithm>
+
+using namespace std;
+
+int swimInWater(const vector<vector<int>>& grid) {
+    int n = (int)grid.size();
+    vector<vector<char>> visited(n, vector<char>(n, 0));
+    // min-heap: (time, r, c)
+    priority_queue<tuple<int,int,int>, vector<tuple<int,int,int>>, greater<tuple<int,int,int>>> heap;
+    heap.push({grid[0][0], 0, 0});
+    visited[0][0] = 1;
+    int dirs[4][2] = {{1,0},{-1,0},{0,1},{0,-1}};
+
+    while (!heap.empty()) {
+        auto [time, r, c] = heap.top();
+        heap.pop();
+        if (r == n - 1 && c == n - 1) return time;
+        for (auto& d : dirs) {
+            int nr = r + d[0], nc = c + d[1];
+            if (nr >= 0 && nr < n && nc >= 0 && nc < n && !visited[nr][nc]) {
+                visited[nr][nc] = 1;
+                int nextTime = max(time, grid[nr][nc]);
+                heap.push({nextTime, nr, nc});
+            }
+        }
+    }
+    return -1;
+}
+
+int main() {
+    vector<vector<int>> grid1 = {{0,2},{1,3}};
+    cout << swimInWater(grid1) << "\n"; // 3
+
+    vector<vector<int>> grid2 = {
+        {0,1,2,3,4},
+        {24,23,22,21,5},
+        {12,13,14,15,16},
+        {11,17,18,19,20},
+        {10,9,8,7,6}
+    };
+    cout << swimInWater(grid2) << "\n"; // 16
+    return 0;
+}
+```
 
 ---
 
@@ -2167,6 +5036,67 @@ Dry run (Example 1, key idea):**
 - BFS queue stores `(r, c, rem, steps)`.
 - `visited[r][c] = best remaining eliminations seen`.
 - For neighbor: `new_rem = rem - grid[nr][nc]`; if valid and better than seen, push.
+
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <tuple>
+#include <algorithm>
+
+using namespace std;
+
+int shortestPath(vector<vector<int>> grid, int k) {
+    int m = (int)grid.size();
+    int n = (int)grid[0].size();
+    if (k >= m + n - 3) return m + n - 2;
+
+    // visited[r][c] = maximum remaining eliminations seen at (r,c)
+    vector<vector<int>> visited(m, vector<int>(n, -1));
+    queue<tuple<int,int,int,int>> q; // r,c,rem,steps
+    q.push({0, 0, k, 0});
+    visited[0][0] = k;
+    int dirs[4][2] = {{1,0},{-1,0},{0,1},{0,-1}};
+
+    while (!q.empty()) {
+        auto [r, c, rem, steps] = q.front();
+        q.pop();
+        if (r == m - 1 && c == n - 1) return steps;
+        for (auto& d : dirs) {
+            int nr = r + d[0], nc = c + d[1];
+            if (nr >= 0 && nr < m && nc >= 0 && nc < n) {
+                int newRem = rem - grid[nr][nc];
+                if (newRem >= 0 && newRem > visited[nr][nc]) {
+                    visited[nr][nc] = newRem;
+                    q.push({nr, nc, newRem, steps + 1});
+                }
+            }
+        }
+    }
+    return -1;
+}
+
+int main() {
+    vector<vector<int>> grid1 = {
+        {0,0,0},
+        {1,1,0},
+        {0,0,0},
+        {0,1,1},
+        {0,0,0}
+    };
+    cout << shortestPath(grid1, 1) << "\n"; // 6
+
+    vector<vector<int>> grid2 = {
+        {0,1,1},
+        {1,1,1},
+        {1,0,0}
+    };
+    cout << shortestPath(grid2, 1) << "\n"; // -1
+    return 0;
+}
+```
 
 ---
 
@@ -2210,6 +5140,61 @@ Smallest count is 2; tie between 0 and 3, answer is 3.
 - Run Floyd-Warshall: for `k,i,j`, relax `dist[i][j]`.
 - For each city, count `dist[i][j] <= threshold`.
 - Return city with minimum count, breaking ties by larger city index.
+
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <vector>
+#include <algorithm>
+
+using namespace std;
+
+int findTheCity(int n, const vector<vector<int>>& edges, int distanceThreshold) {
+    const int INF = 1e9;
+    vector<vector<int>> dist(n, vector<int>(n, INF));
+    for (int i = 0; i < n; ++i) dist[i][i] = 0;
+
+    for (const auto& e : edges) {
+        int u = e[0], v = e[1], w = e[2];
+        if (w < dist[u][v]) {
+            dist[u][v] = w;
+            dist[v][u] = w;
+        }
+    }
+
+    for (int k = 0; k < n; ++k) {
+        for (int i = 0; i < n; ++i) {
+            if (dist[i][k] == INF) continue;
+            for (int j = 0; j < n; ++j) {
+                if (dist[k][j] == INF) continue;
+                int nd = dist[i][k] + dist[k][j];
+                if (nd < dist[i][j]) dist[i][j] = nd;
+            }
+        }
+    }
+
+    int ansCity = -1;
+    int minCount = n + 1;
+    for (int i = 0; i < n; ++i) {
+        int count = 0;
+        for (int j = 0; j < n; ++j) {
+            if (i != j && dist[i][j] <= distanceThreshold) count++;
+        }
+        if (count < minCount || (count == minCount && i > ansCity)) {
+            minCount = count;
+            ansCity = i;
+        }
+    }
+    return ansCity;
+}
+
+int main() {
+    cout << findTheCity(4, {{0,1,3},{1,2,1},{1,3,4},{2,3,1}}, 4) << "\n"; // 3
+    cout << findTheCity(5, {{0,1,2},{0,4,8},{1,2,3},{1,4,2},{2,3,1},{3,4,1}}, 2) << "\n"; // 0
+    return 0;
+}
+```
 
 ---
 
@@ -2257,6 +5242,117 @@ Groups: {johnsmith,john_newyork,john00}, {mary}, {johnnybravo}.
 - Group emails by DSU root.
 - Build result: `[name] + sorted(emails)`.
 
+
+### C++ Code
+```cpp
+#include <iostream>
+#include <vector>
+#include <string>
+#include <unordered_map>
+#include <algorithm>
+#include <numeric>
+
+using namespace std;
+
+struct DSU {
+    vector<int> parent, rnk;
+    DSU(int n) : parent(n), rnk(n, 0) { iota(parent.begin(), parent.end(), 0); }
+    int find(int x) {
+        if (parent[x] != x) parent[x] = find(parent[x]);
+        return parent[x];
+    }
+    void unite(int a, int b) {
+        int ra = find(a), rb = find(b);
+        if (ra == rb) return;
+        if (rnk[ra] < rnk[rb]) parent[ra] = rb;
+        else if (rnk[ra] > rnk[rb]) parent[rb] = ra;
+        else { parent[rb] = ra; rnk[ra]++; }
+    }
+};
+
+vector<vector<string>> accountsMerge(const vector<vector<string>>& accounts) {
+    unordered_map<string, int> emailToId;
+    unordered_map<string, string> emailToName;
+
+    for (const auto& acc : accounts) {
+        const string& name = acc[0];
+        for (size_t i = 1; i < acc.size(); ++i) {
+            const string& email = acc[i];
+            if (!emailToId.count(email)) {
+                emailToId[email] = (int)emailToId.size();
+                emailToName[email] = name;
+            }
+        }
+    }
+
+    DSU dsu((int)emailToId.size());
+    for (const auto& acc : accounts) {
+        int firstId = emailToId[acc[1]];
+        for (size_t i = 2; i < acc.size(); ++i) {
+            dsu.unite(firstId, emailToId[acc[i]]);
+        }
+    }
+
+    unordered_map<int, vector<string>> groups;
+    for (auto& kv : emailToId) {
+        int root = dsu.find(kv.second);
+        groups[root].push_back(kv.first);
+    }
+
+    vector<vector<string>> merged;
+    for (auto& kv : groups) {
+        auto& emails = kv.second;
+        sort(emails.begin(), emails.end());
+        string name = emailToName[emails[0]];
+        vector<string> row;
+        row.push_back(name);
+        row.insert(row.end(), emails.begin(), emails.end());
+        merged.push_back(std::move(row));
+    }
+    return merged;
+}
+
+vector<vector<string>> normalize(vector<vector<string>> res) {
+    for (auto& row : res) sort(row.begin() + 1, row.end());
+    sort(res.begin(), res.end());
+    return res;
+}
+
+void printAccounts(const vector<vector<string>>& accs) {
+    cout << "[";
+    for (size_t i = 0; i < accs.size(); ++i) {
+        cout << "[";
+        for (size_t j = 0; j < accs[i].size(); ++j) {
+            cout << "\"" << accs[i][j] << "\"";
+            if (j + 1 < accs[i].size()) cout << ",";
+        }
+        cout << "]";
+        if (i + 1 < accs.size()) cout << ",";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    vector<vector<string>> accounts1 = {
+        {"John","johnsmith@mail.com","john_newyork@mail.com"},
+        {"John","johnsmith@mail.com","john00@mail.com"},
+        {"Mary","mary@mail.com"},
+        {"John","johnnybravo@mail.com"}
+    };
+    printAccounts(normalize(accountsMerge(accounts1)));
+
+    vector<vector<string>> accounts2 = {
+        {"Gabe","Gabe0@m.co","Gabe3@m.co","Gabe1@m.co"},
+        {"Kevin","Kevin3@m.co","Kevin5@m.co","Kevin0@m.co"},
+        {"Ethan","Ethan5@m.co","Ethan4@m.co","Ethan0@m.co"},
+        {"Hanzo","Hanzo3@m.co","Hanzo1@m.co","Hanzo0@m.co"},
+        {"Fern","Fern5@m.co","Fern1@m.co","Fern0@m.co"}
+    };
+    printAccounts(normalize(accountsMerge(accounts2)));
+    return 0;
+}
+```
+
 ---
 
 ## 61. Reconstruct Itinerary
@@ -2297,6 +5393,72 @@ Final reversed route: `["JFK","ATL","JFK","SFO","ATL","SFO"]`.
 - DFS from `JFK`: while node has destinations, pop smallest and DFS.
 - After exploring all edges from node, append node to result.
 - Reverse result.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    vector<string> findItinerary(vector<vector<string>>& tickets) {
+        unordered_map<string, vector<string>> graph;
+        for (const auto& t : tickets) {
+            graph[t[0]].push_back(t[1]);
+        }
+
+        // Sort in reverse so pop_back() gives smallest lexical destination.
+        for (auto& [src, dests] : graph) {
+            sort(dests.begin(), dests.end(), greater<string>());
+        }
+
+        vector<string> route;
+        dfs("JFK", graph, route);
+        reverse(route.begin(), route.end());
+        return route;
+    }
+
+private:
+    void dfs(const string& airport, unordered_map<string, vector<string>>& graph,
+             vector<string>& route) {
+        auto& dests = graph[airport];
+        while (!dests.empty()) {
+            string next = dests.back();
+            dests.pop_back();
+            dfs(next, graph, route);
+        }
+        route.push_back(airport); // postorder append
+    }
+};
+
+void printRoute(const vector<string>& route) {
+    cout << "[";
+    for (size_t i = 0; i < route.size(); ++i) {
+        cout << "\"" << route[i] << "\"";
+        if (i + 1 < route.size()) cout << ",";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    Solution sol;
+
+    vector<vector<string>> tickets1 = {
+        {"MUC", "LHR"}, {"JFK", "MUC"}, {"SFO", "SJC"}, {"LHR", "SFO"}
+    };
+    printRoute(sol.findItinerary(tickets1));
+    // ["JFK","MUC","LHR","SFO","SJC"]
+
+    vector<vector<string>> tickets2 = {
+        {"JFK", "SFO"}, {"JFK", "ATL"}, {"SFO", "ATL"}, {"ATL", "JFK"}, {"ATL", "SFO"}
+    };
+    printRoute(sol.findItinerary(tickets2));
+    // ["JFK","ATL","JFK","SFO","ATL","SFO"]
+
+    return 0;
+}
+```
 
 ---
 
@@ -2342,6 +5504,72 @@ From 0, relax 1: dist[1]=10, ways[1]=ways[0]=1.
 - Else if `nd == dist[v]`: `ways[v]=(ways[v]+ways[u])%MOD`.
 - Return `ways[n-1]`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    int countPaths(int n, const vector<vector<int>>& roads) {
+        const int MOD = 1'000'000'007;
+        vector<vector<pair<int, int>>> graph(n);
+        for (const auto& r : roads) {
+            int u = r[0], v = r[1], t = r[2];
+            graph[u].push_back({v, t});
+            graph[v].push_back({u, t});
+        }
+
+        const long long INF = LLONG_MAX / 4;
+        vector<long long> dist(n, INF);
+        vector<long long> ways(n, 0);
+        dist[0] = 0;
+        ways[0] = 1;
+
+        using P = pair<long long, int>; // (time, node)
+        priority_queue<P, vector<P>, greater<P>> pq;
+        pq.push({0, 0});
+
+        while (!pq.empty()) {
+            auto [d, u] = pq.top();
+            pq.pop();
+            if (d > dist[u]) continue; // stale entry
+
+            for (auto [v, w] : graph[u]) {
+                long long nd = d + w;
+                if (nd < dist[v]) {
+                    dist[v] = nd;
+                    ways[v] = ways[u];
+                    pq.push({nd, v});
+                } else if (nd == dist[v]) {
+                    ways[v] = (ways[v] + ways[u]) % MOD;
+                }
+            }
+        }
+
+        return static_cast<int>(ways[n - 1] % MOD);
+    }
+};
+
+int main() {
+    Solution sol;
+
+    int n1 = 7;
+    vector<vector<int>> roads1 = {
+        {0, 6, 7}, {0, 1, 2}, {1, 2, 3}, {1, 3, 3}, {6, 3, 3},
+        {3, 5, 1}, {6, 5, 1}, {2, 5, 1}, {0, 4, 5}, {4, 6, 2}
+    };
+    cout << sol.countPaths(n1, roads1) << "\n"; // 4
+
+    int n2 = 2;
+    vector<vector<int>> roads2 = {{1, 0, 10}};
+    cout << sol.countPaths(n2, roads2) << "\n"; // 1
+
+    return 0;
+}
+```
+
 ---
 
 ## 63. Minimum Height Trees
@@ -2378,6 +5606,76 @@ Dry run (Example 2):**
 - Push all nodes with degree 1 (leaves) into queue.
 - While remaining nodes > 2: remove current leaf layer, reduce neighbors' degrees, add new leaves.
 - Remaining nodes are answer.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    vector<int> findMinHeightTrees(int n, const vector<vector<int>>& edges) {
+        if (n <= 1) return {0};
+
+        vector<vector<int>> graph(n);
+        vector<int> degree(n, 0);
+        for (const auto& e : edges) {
+            int a = e[0], b = e[1];
+            graph[a].push_back(b);
+            graph[b].push_back(a);
+            degree[a]++;
+            degree[b]++;
+        }
+
+        queue<int> leaves;
+        for (int i = 0; i < n; ++i) {
+            if (degree[i] == 1) leaves.push(i);
+        }
+
+        int remaining = n;
+        while (remaining > 2) {
+            int leafCount = (int)leaves.size();
+            remaining -= leafCount;
+            for (int i = 0; i < leafCount; ++i) {
+                int leaf = leaves.front();
+                leaves.pop();
+                for (int neighbor : graph[leaf]) {
+                    degree[neighbor]--;
+                    if (degree[neighbor] == 1) {
+                        leaves.push(neighbor);
+                    }
+                }
+            }
+        }
+
+        vector<int> result;
+        while (!leaves.empty()) {
+            result.push_back(leaves.front());
+            leaves.pop();
+        }
+        return result;
+    }
+};
+
+void printVec(const vector<int>& v) {
+    cout << "[";
+    for (size_t i = 0; i < v.size(); ++i) {
+        cout << v[i];
+        if (i + 1 < v.size()) cout << ",";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    Solution sol;
+
+    printVec(sol.findMinHeightTrees(4, {{1, 0}, {1, 2}, {1, 3}})); // [1]
+    printVec(sol.findMinHeightTrees(6, {{3, 0}, {3, 1}, {3, 2}, {3, 4}, {5, 4}})); // [3,4] or [4,3]
+
+    return 0;
+}
+```
 
 ---
 
@@ -2419,6 +5717,76 @@ Global maximum is 42.
 - Update global `ans = max(ans, node.val + left + right)`.
 - Return `node.val + max(left, right)`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct TreeNode {
+    int val;
+    TreeNode* left;
+    TreeNode* right;
+    TreeNode(int x) : val(x), left(nullptr), right(nullptr) {}
+};
+
+// Build binary tree from level-order list where -1 means missing node.
+TreeNode* buildTree(const vector<int>& values) {
+    if (values.empty() || values[0] == -1) return nullptr;
+    TreeNode* root = new TreeNode(values[0]);
+    queue<TreeNode*> q;
+    q.push(root);
+    size_t i = 1;
+    while (!q.empty() && i < values.size()) {
+        TreeNode* node = q.front();
+        q.pop();
+        if (i < values.size() && values[i] != -1) {
+            node->left = new TreeNode(values[i]);
+            q.push(node->left);
+        }
+        ++i;
+        if (i < values.size() && values[i] != -1) {
+            node->right = new TreeNode(values[i]);
+            q.push(node->right);
+        }
+        ++i;
+    }
+    return root;
+}
+
+class Solution {
+public:
+    int maxPathSum(TreeNode* root) {
+        best = INT_MIN;
+        dfs(root);
+        return best;
+    }
+
+private:
+    int best;
+
+    int dfs(TreeNode* node) {
+        if (!node) return 0;
+        int leftGain = max(0, dfs(node->left));
+        int rightGain = max(0, dfs(node->right));
+        best = max(best, node->val + leftGain + rightGain);
+        return node->val + max(leftGain, rightGain);
+    }
+};
+
+int main() {
+    Solution sol;
+
+    TreeNode* root1 = buildTree({1, 2, 3});
+    cout << sol.maxPathSum(root1) << "\n"; // 6
+
+    TreeNode* root2 = buildTree({-10, 9, 20, -1, -1, 15, 7});
+    cout << sol.maxPathSum(root2) << "\n"; // 42
+
+    return 0;
+}
+```
+
 ---
 
 ## 65. Serialize and Deserialize Binary Tree
@@ -2455,6 +5823,162 @@ Dry run (Example 1):**
 - Deserialize: split tokens; if first is `#`, return None.
 - Create root, queue it. For each node, read two tokens for left/right.
 - Append created children to queue.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct TreeNode {
+    int val;
+    TreeNode* left;
+    TreeNode* right;
+    TreeNode(int x) : val(x), left(nullptr), right(nullptr) {}
+};
+
+// Build binary tree from level-order list where -1 means missing node.
+TreeNode* buildTree(const vector<int>& values) {
+    if (values.empty() || values[0] == -1) return nullptr;
+    TreeNode* root = new TreeNode(values[0]);
+    queue<TreeNode*> q;
+    q.push(root);
+    size_t i = 1;
+    while (!q.empty() && i < values.size()) {
+        TreeNode* node = q.front();
+        q.pop();
+        if (i < values.size() && values[i] != -1) {
+            node->left = new TreeNode(values[i]);
+            q.push(node->left);
+        }
+        ++i;
+        if (i < values.size() && values[i] != -1) {
+            node->right = new TreeNode(values[i]);
+            q.push(node->right);
+        }
+        ++i;
+    }
+    return root;
+}
+
+vector<int> treeToLevelOrder(TreeNode* root) {
+    if (!root) return {};
+    queue<TreeNode*> q;
+    q.push(root);
+    vector<int> result;
+    while (!q.empty()) {
+        TreeNode* node = q.front();
+        q.pop();
+        if (node) {
+            result.push_back(node->val);
+            q.push(node->left);
+            q.push(node->right);
+        } else {
+            result.push_back(-1); // null marker for display
+        }
+    }
+    while (!result.empty() && result.back() == -1) result.pop_back();
+    return result;
+}
+
+class Codec {
+public:
+    string serialize(TreeNode* root) {
+        if (!root) return "#";
+        queue<TreeNode*> q;
+        q.push(root);
+        vector<string> tokens;
+        while (!q.empty()) {
+            TreeNode* node = q.front();
+            q.pop();
+            if (!node) {
+                tokens.push_back("#");
+            } else {
+                tokens.push_back(to_string(node->val));
+                q.push(node->left);
+                q.push(node->right);
+            }
+        }
+        while (!tokens.empty() && tokens.back() == "#") tokens.pop_back();
+        string out;
+        for (size_t i = 0; i < tokens.size(); ++i) {
+            if (i) out += ",";
+            out += tokens[i];
+        }
+        return out;
+    }
+
+    TreeNode* deserialize(const string& data) {
+        if (data.empty() || data == "#") return nullptr;
+        vector<string> tokens = split(data, ',');
+        TreeNode* root = new TreeNode(stoi(tokens[0]));
+        queue<TreeNode*> q;
+        q.push(root);
+        size_t i = 1;
+        while (!q.empty() && i < tokens.size()) {
+            TreeNode* node = q.front();
+            q.pop();
+            if (i < tokens.size()) {
+                if (tokens[i] != "#") {
+                    node->left = new TreeNode(stoi(tokens[i]));
+                    q.push(node->left);
+                }
+                ++i;
+            }
+            if (i < tokens.size()) {
+                if (tokens[i] != "#") {
+                    node->right = new TreeNode(stoi(tokens[i]));
+                    q.push(node->right);
+                }
+                ++i;
+            }
+        }
+        return root;
+    }
+
+private:
+    static vector<string> split(const string& s, char delim) {
+        vector<string> parts;
+        string cur;
+        for (char c : s) {
+            if (c == delim) {
+                parts.push_back(cur);
+                cur.clear();
+            } else {
+                cur.push_back(c);
+            }
+        }
+        parts.push_back(cur);
+        return parts;
+    }
+};
+
+void printLevelOrder(const vector<int>& v) {
+    cout << "[";
+    for (size_t i = 0; i < v.size(); ++i) {
+        if (v[i] == -1) cout << "null";
+        else cout << v[i];
+        if (i + 1 < v.size()) cout << ",";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    Codec codec;
+
+    TreeNode* root1 = buildTree({1, 2, 3, -1, -1, 4, 5});
+    string data1 = codec.serialize(root1);
+    TreeNode* rebuilt1 = codec.deserialize(data1);
+    printLevelOrder(treeToLevelOrder(rebuilt1)); // [1,2,3,null,null,4,5]
+
+    TreeNode* root2 = buildTree({});
+    string data2 = codec.serialize(root2);
+    TreeNode* rebuilt2 = codec.deserialize(data2);
+    printLevelOrder(treeToLevelOrder(rebuilt2)); // []
+
+    return 0;
+}
+```
 
 ---
 
@@ -2499,6 +6023,94 @@ Answer is 3.
 - If BST: update answer with total size, return merged min/max.
 - If not: return `(False, 0, 0, 0)`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct TreeNode {
+    int val;
+    TreeNode* left;
+    TreeNode* right;
+    TreeNode(int x) : val(x), left(nullptr), right(nullptr) {}
+};
+
+// Build binary tree from level-order list where -1 means missing node.
+TreeNode* buildTree(const vector<int>& values) {
+    if (values.empty() || values[0] == -1) return nullptr;
+    TreeNode* root = new TreeNode(values[0]);
+    queue<TreeNode*> q;
+    q.push(root);
+    size_t i = 1;
+    while (!q.empty() && i < values.size()) {
+        TreeNode* node = q.front();
+        q.pop();
+        if (i < values.size() && values[i] != -1) {
+            node->left = new TreeNode(values[i]);
+            q.push(node->left);
+        }
+        ++i;
+        if (i < values.size() && values[i] != -1) {
+            node->right = new TreeNode(values[i]);
+            q.push(node->right);
+        }
+        ++i;
+    }
+    return root;
+}
+
+struct Info {
+    bool isBst;
+    int size;
+    int minVal;
+    int maxVal;
+};
+
+class Solution {
+public:
+    int largestBstSubtree(TreeNode* root) {
+        ans = 0;
+        dfs(root);
+        return ans;
+    }
+
+private:
+    int ans;
+
+    Info dfs(TreeNode* node) {
+        if (!node) {
+            return {true, 0, INT_MAX, INT_MIN};
+        }
+
+        Info left = dfs(node->left);
+        Info right = dfs(node->right);
+
+        if (left.isBst && right.isBst && left.maxVal < node->val && node->val < right.minVal) {
+            int size = left.size + right.size + 1;
+            ans = max(ans, size);
+            int minVal = min(left.minVal, node->val);
+            int maxVal = max(right.maxVal, node->val);
+            return {true, size, minVal, maxVal};
+        }
+
+        return {false, 0, 0, 0};
+    }
+};
+
+int main() {
+    Solution sol;
+
+    TreeNode* root1 = buildTree({10, 5, 15, 1, 8, -1, 7});
+    cout << sol.largestBstSubtree(root1) << "\n"; // 3
+
+    TreeNode* root2 = buildTree({4, 2, 7, 2, 3, 5, -1, 2, -1, -1, -1, -1, -1, 1});
+    cout << sol.largestBstSubtree(root2) << "\n"; // 2
+
+    return 0;
+}
+```
+
 ---
 
 ## 67. Binary Tree Cameras
@@ -2534,6 +6146,82 @@ Dry run on Example 1 `[0,0,null,0,0]`:
 - Root sees child `2`, returns `1`.
 - Root is covered, answer is `1`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct TreeNode {
+    int val;
+    TreeNode* left;
+    TreeNode* right;
+    TreeNode(int x) : val(x), left(nullptr), right(nullptr) {}
+};
+
+// Build binary tree from level-order list where -1 means missing node.
+TreeNode* buildTree(const vector<int>& values) {
+    if (values.empty() || values[0] == -1) return nullptr;
+    TreeNode* root = new TreeNode(values[0]);
+    queue<TreeNode*> q;
+    q.push(root);
+    size_t i = 1;
+    while (!q.empty() && i < values.size()) {
+        TreeNode* node = q.front();
+        q.pop();
+        if (i < values.size() && values[i] != -1) {
+            node->left = new TreeNode(values[i]);
+            q.push(node->left);
+        }
+        ++i;
+        if (i < values.size() && values[i] != -1) {
+            node->right = new TreeNode(values[i]);
+            q.push(node->right);
+        }
+        ++i;
+    }
+    return root;
+}
+
+class Solution {
+public:
+    int minCameraCover(TreeNode* root) {
+        cameras = 0;
+        if (dfs(root) == 0) cameras++; // root still needs cover
+        return cameras;
+    }
+
+private:
+    int cameras;
+
+    // 0 = not covered, 1 = covered no camera, 2 = has camera
+    int dfs(TreeNode* node) {
+        if (!node) return 1; // null is treated as covered
+        int left = dfs(node->left);
+        int right = dfs(node->right);
+
+        if (left == 0 || right == 0) {
+            cameras++;
+            return 2;
+        }
+        if (left == 2 || right == 2) {
+            return 1;
+        }
+        return 0;
+    }
+};
+
+int main() {
+    Solution sol;
+
+    cout << sol.minCameraCover(buildTree({0, 0, -1, 0, 0})) << "\n"; // 1
+    cout << sol.minCameraCover(buildTree({0})) << "\n"; // 1
+    cout << sol.minCameraCover(buildTree({0, 0, -1, 0, -1, 0, -1, -1, 0})) << "\n"; // 2
+
+    return 0;
+}
+```
+
 ---
 
 ## 68. Recover Binary Search Tree
@@ -2568,6 +6256,108 @@ Dry run on Example 2, inorder values seen: `3,1,2,4`.
 - `3 > 2`: second violation, `second=2`.
 - Swap `3` and `2` -> `[1,2,3,4]`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct TreeNode {
+    int val;
+    TreeNode* left;
+    TreeNode* right;
+    TreeNode(int x) : val(x), left(nullptr), right(nullptr) {}
+};
+
+// Build binary tree from level-order list where -1 means missing node.
+TreeNode* buildTree(const vector<int>& values) {
+    if (values.empty() || values[0] == -1) return nullptr;
+    TreeNode* root = new TreeNode(values[0]);
+    queue<TreeNode*> q;
+    q.push(root);
+    size_t i = 1;
+    while (!q.empty() && i < values.size()) {
+        TreeNode* node = q.front();
+        q.pop();
+        if (i < values.size() && values[i] != -1) {
+            node->left = new TreeNode(values[i]);
+            q.push(node->left);
+        }
+        ++i;
+        if (i < values.size() && values[i] != -1) {
+            node->right = new TreeNode(values[i]);
+            q.push(node->right);
+        }
+        ++i;
+    }
+    return root;
+}
+
+vector<int> inorderValues(TreeNode* root) {
+    vector<int> result;
+    function<void(TreeNode*)> dfs = [&](TreeNode* node) {
+        if (!node) return;
+        dfs(node->left);
+        result.push_back(node->val);
+        dfs(node->right);
+    };
+    dfs(root);
+    return result;
+}
+
+class Solution {
+public:
+    void recoverTree(TreeNode* root) {
+        prev = first = second = nullptr;
+        inorder(root);
+        if (first && second) swap(first->val, second->val);
+    }
+
+private:
+    TreeNode* prev;
+    TreeNode* first;
+    TreeNode* second;
+
+    void inorder(TreeNode* node) {
+        if (!node) return;
+        inorder(node->left);
+        if (prev && prev->val > node->val) {
+            if (!first) first = prev;
+            second = node;
+        }
+        prev = node;
+        inorder(node->right);
+    }
+};
+
+void printVec(const vector<int>& v) {
+    cout << "[";
+    for (size_t i = 0; i < v.size(); ++i) {
+        cout << v[i];
+        if (i + 1 < v.size()) cout << ",";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    Solution sol;
+
+    TreeNode* root1 = buildTree({1, 3, -1, -1, 2});
+    sol.recoverTree(root1);
+    printVec(inorderValues(root1)); // [1,2,3]
+
+    TreeNode* root2 = buildTree({3, 1, 4, -1, -1, 2});
+    sol.recoverTree(root2);
+    printVec(inorderValues(root2)); // [1,2,3,4]
+
+    TreeNode* root3 = buildTree({2, 3, 1});
+    sol.recoverTree(root3);
+    printVec(inorderValues(root3)); // [1,2,3]
+
+    return 0;
+}
+```
+
 ---
 
 ## 69. Vertical Order Traversal of a Binary Tree
@@ -2596,6 +6386,104 @@ Dry run on Example 2:
 - Collect: `(0,0,1), (-1,1,2), (1,1,3), (-2,2,4), (0,2,5), (0,2,6), (2,2,7)`.
 - Sort: `(-2,2,4), (-1,1,2), (0,0,1), (0,2,5), (0,2,6), (1,1,3), (2,2,7)`.
 - Group by col: `[[4],[2],[1,5,6],[3],[7]]`.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct TreeNode {
+    int val;
+    TreeNode* left;
+    TreeNode* right;
+    TreeNode(int x) : val(x), left(nullptr), right(nullptr) {}
+};
+
+// Build binary tree from level-order list where -1 means missing node.
+TreeNode* buildTree(const vector<int>& values) {
+    if (values.empty() || values[0] == -1) return nullptr;
+    TreeNode* root = new TreeNode(values[0]);
+    queue<TreeNode*> q;
+    q.push(root);
+    size_t i = 1;
+    while (!q.empty() && i < values.size()) {
+        TreeNode* node = q.front();
+        q.pop();
+        if (i < values.size() && values[i] != -1) {
+            node->left = new TreeNode(values[i]);
+            q.push(node->left);
+        }
+        ++i;
+        if (i < values.size() && values[i] != -1) {
+            node->right = new TreeNode(values[i]);
+            q.push(node->right);
+        }
+        ++i;
+    }
+    return root;
+}
+
+class Solution {
+public:
+    vector<vector<int>> verticalTraversal(TreeNode* root) {
+        if (!root) return {};
+        vector<tuple<int, int, int>> nodes; // (col, row, val)
+        queue<tuple<TreeNode*, int, int>> q; // (node, col, row)
+        q.push({root, 0, 0});
+
+        while (!q.empty()) {
+            auto [node, col, row] = q.front();
+            q.pop();
+            nodes.push_back({col, row, node->val});
+            if (node->left) q.push({node->left, col - 1, row + 1});
+            if (node->right) q.push({node->right, col + 1, row + 1});
+        }
+
+        sort(nodes.begin(), nodes.end());
+
+        vector<vector<int>> result;
+        int currentCol = INT_MIN;
+        for (const auto& [col, row, val] : nodes) {
+            if (result.empty() || col != currentCol) {
+                result.push_back({});
+                currentCol = col;
+            }
+            result.back().push_back(val);
+        }
+        return result;
+    }
+};
+
+void printResult(const vector<vector<int>>& res) {
+    cout << "[";
+    for (size_t i = 0; i < res.size(); ++i) {
+        cout << "[";
+        for (size_t j = 0; j < res[i].size(); ++j) {
+            cout << res[i][j];
+            if (j + 1 < res[i].size()) cout << ",";
+        }
+        cout << "]";
+        if (i + 1 < res.size()) cout << ",";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    Solution sol;
+
+    printResult(sol.verticalTraversal(buildTree({3, 9, 20, -1, -1, 15, 7})));
+    // [[9],[3,15],[20],[7]]
+
+    printResult(sol.verticalTraversal(buildTree({1, 2, 3, 4, 5, 6, 7})));
+    // [[4],[2],[1,5,6],[3],[7]]
+
+    printResult(sol.verticalTraversal(buildTree({1, 2, 3, 4, 6, 5, 7})));
+    // [[4],[2],[1,5,6],[3],[7]]
+
+    return 0;
+}
+```
 
 ---
 
@@ -2630,6 +6518,153 @@ Dry run on Example 2 (burn from 5):
 - Minute 3: {3,6}
 - All visited, answer 3.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct TreeNode {
+    int val;
+    TreeNode* left;
+    TreeNode* right;
+    TreeNode(int x) : val(x), left(nullptr), right(nullptr) {}
+};
+
+// Build binary tree from level-order list where -1 means missing node.
+TreeNode* buildTree(const vector<int>& values) {
+    if (values.empty() || values[0] == -1) return nullptr;
+    TreeNode* root = new TreeNode(values[0]);
+    queue<TreeNode*> q;
+    q.push(root);
+    size_t i = 1;
+    while (!q.empty() && i < values.size()) {
+        TreeNode* node = q.front();
+        q.pop();
+        if (i < values.size() && values[i] != -1) {
+            node->left = new TreeNode(values[i]);
+            q.push(node->left);
+        }
+        ++i;
+        if (i < values.size() && values[i] != -1) {
+            node->right = new TreeNode(values[i]);
+            q.push(node->right);
+        }
+        ++i;
+    }
+    return root;
+}
+
+class Solution {
+public:
+    vector<int> distanceK(TreeNode* root, int targetVal, int k) {
+        if (!root) return {};
+        auto [parent, targetNode] = mapParentsAndFind(root, targetVal);
+        if (!targetNode) return {};
+
+        queue<TreeNode*> q;
+        unordered_set<TreeNode*> visited;
+        q.push(targetNode);
+        visited.insert(targetNode);
+        int dist = 0;
+
+        while (!q.empty()) {
+            int sz = (int)q.size();
+            if (dist == k) {
+                vector<int> ans;
+                for (int i = 0; i < sz; ++i) {
+                    ans.push_back(q.front()->val);
+                    q.pop();
+                }
+                return ans;
+            }
+            for (int i = 0; i < sz; ++i) {
+                TreeNode* node = q.front();
+                q.pop();
+                for (TreeNode* nei : {node->left, node->right, parent[node]}) {
+                    if (nei && !visited.count(nei)) {
+                        visited.insert(nei);
+                        q.push(nei);
+                    }
+                }
+            }
+            ++dist;
+        }
+        return {};
+    }
+
+    int burnTime(TreeNode* root, int targetVal) {
+        if (!root) return 0;
+        auto [parent, targetNode] = mapParentsAndFind(root, targetVal);
+        if (!targetNode) return 0;
+
+        queue<TreeNode*> q;
+        unordered_set<TreeNode*> visited;
+        q.push(targetNode);
+        visited.insert(targetNode);
+        int minutes = -1;
+
+        while (!q.empty()) {
+            int sz = (int)q.size();
+            ++minutes;
+            for (int i = 0; i < sz; ++i) {
+                TreeNode* node = q.front();
+                q.pop();
+                for (TreeNode* nei : {node->left, node->right, parent[node]}) {
+                    if (nei && !visited.count(nei)) {
+                        visited.insert(nei);
+                        q.push(nei);
+                    }
+                }
+            }
+        }
+        return minutes;
+    }
+
+private:
+    pair<unordered_map<TreeNode*, TreeNode*>, TreeNode*>
+    mapParentsAndFind(TreeNode* root, int targetVal) {
+        unordered_map<TreeNode*, TreeNode*> parent;
+        parent[root] = nullptr;
+        TreeNode* targetNode = nullptr;
+        queue<TreeNode*> q;
+        q.push(root);
+        while (!q.empty()) {
+            TreeNode* node = q.front();
+            q.pop();
+            if (node->val == targetVal) targetNode = node;
+            if (node->left) { parent[node->left] = node; q.push(node->left); }
+            if (node->right) { parent[node->right] = node; q.push(node->right); }
+        }
+        return {parent, targetNode};
+    }
+};
+
+void printVec(const vector<int>& v) {
+    cout << "[";
+    for (size_t i = 0; i < v.size(); ++i) {
+        cout << v[i];
+        if (i + 1 < v.size()) cout << ",";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    Solution sol;
+
+    TreeNode* root1 = buildTree({3, 5, 1, 6, 2, 0, 8, -1, -1, 7, 4});
+    printVec(sol.distanceK(root1, 5, 2)); // [7,4,1] (order may vary)
+
+    TreeNode* root2 = buildTree({1, 2, 3, 4, 5, -1, 6, -1, -1, 7, 8});
+    cout << sol.burnTime(root2, 5) << "\n"; // 3
+
+    TreeNode* root3 = buildTree({1});
+    printVec(sol.distanceK(root3, 1, 3)); // []
+
+    return 0;
+}
+```
+
 ---
 
 ## 71. Construct Tree from Inorder and Postorder
@@ -2661,6 +6696,85 @@ Pattern: **recursion with inorder index map**.
 - Consume postorder from the end: set root, build right subtree first, then left subtree.
 - Use hashmap `value -> index` for $O(1)$ lookup.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct TreeNode {
+    int val;
+    TreeNode* left;
+    TreeNode* right;
+    TreeNode(int x) : val(x), left(nullptr), right(nullptr) {}
+};
+
+vector<int> levelOrder(TreeNode* root) {
+    if (!root) return {};
+    queue<TreeNode*> q;
+    q.push(root);
+    vector<int> res;
+    while (!q.empty()) {
+        TreeNode* node = q.front();
+        q.pop();
+        if (node) {
+            res.push_back(node->val);
+            q.push(node->left);
+            q.push(node->right);
+        } else {
+            res.push_back(-1);
+        }
+    }
+    while (!res.empty() && res.back() == -1) res.pop_back();
+    return res;
+}
+
+class Solution {
+public:
+    TreeNode* buildTree(vector<int>& inorder, vector<int>& postorder) {
+        unordered_map<int, int> index;
+        for (int i = 0; i < (int)inorder.size(); ++i) index[inorder[i]] = i;
+        int postIdx = (int)postorder.size() - 1;
+        return build(inorder, postorder, 0, (int)inorder.size() - 1, postIdx, index);
+    }
+
+private:
+    TreeNode* build(const vector<int>& inorder, const vector<int>& postorder,
+                    int left, int right, int& postIdx, unordered_map<int, int>& index) {
+        if (left > right) return nullptr;
+        int rootVal = postorder[postIdx--];
+        TreeNode* root = new TreeNode(rootVal);
+        int mid = index[rootVal];
+        root->right = build(inorder, postorder, mid + 1, right, postIdx, index);
+        root->left = build(inorder, postorder, left, mid - 1, postIdx, index);
+        return root;
+    }
+};
+
+void printVec(const vector<int>& v) {
+    cout << "[";
+    for (size_t i = 0; i < v.size(); ++i) {
+        if (v[i] == -1) cout << "null";
+        else cout << v[i];
+        if (i + 1 < v.size()) cout << ",";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    Solution sol;
+    vector<int> in1 = {9, 3, 15, 20, 7};
+    vector<int> post1 = {9, 15, 7, 20, 3};
+    printVec(levelOrder(sol.buildTree(in1, post1)));
+
+    vector<int> in2 = {2, 1};
+    vector<int> post2 = {2, 1};
+    printVec(levelOrder(sol.buildTree(in2, post2)));
+
+    return 0;
+}
+```
+
 ---
 
 ## 72. Count Complete Tree Nodes
@@ -2690,6 +6804,74 @@ Pattern: **height check / divide and conquer**.
 
 Why: perfect subtrees can be counted by formula; only boundary explored.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct TreeNode {
+    int val;
+    TreeNode* left;
+    TreeNode* right;
+    TreeNode(int x) : val(x), left(nullptr), right(nullptr) {}
+};
+
+TreeNode* buildTree(const vector<int>& values) {
+    if (values.empty() || values[0] == -1) return nullptr;
+    TreeNode* root = new TreeNode(values[0]);
+    queue<TreeNode*> q;
+    q.push(root);
+    size_t i = 1;
+    while (!q.empty() && i < values.size()) {
+        TreeNode* node = q.front();
+        q.pop();
+        if (i < values.size() && values[i] != -1) {
+            node->left = new TreeNode(values[i]);
+            q.push(node->left);
+        }
+        ++i;
+        if (i < values.size() && values[i] != -1) {
+            node->right = new TreeNode(values[i]);
+            q.push(node->right);
+        }
+        ++i;
+    }
+    return root;
+}
+
+class Solution {
+public:
+    int countNodes(TreeNode* root) {
+        if (!root) return 0;
+        int lh = leftHeight(root);
+        int rh = rightHeight(root);
+        if (lh == rh) return (1 << lh) - 1; // 2^lh - 1
+        return 1 + countNodes(root->left) + countNodes(root->right);
+    }
+
+private:
+    int leftHeight(TreeNode* node) {
+        int h = 0;
+        while (node) { h++; node = node->left; }
+        return h;
+    }
+    int rightHeight(TreeNode* node) {
+        int h = 0;
+        while (node) { h++; node = node->right; }
+        return h;
+    }
+};
+
+int main() {
+    Solution sol;
+    cout << sol.countNodes(buildTree({1,2,3,4,5,6})) << "\n"; // 6
+    cout << sol.countNodes(buildTree({})) << "\n"; // 0
+    cout << sol.countNodes(buildTree({1,2,3,4,5,6,7,8})) << "\n"; // 8
+    return 0;
+}
+```
+
 ---
 
 ## 73. Merge K Sorted Lists
@@ -2718,6 +6900,91 @@ Pattern: **k-way merge using min-heap**.
 - Push `(val, index, node)` for each non-empty list head.
 - `index` is tie-breaker (avoids comparing nodes).
 - Pop smallest, append to result, push its `next`.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct ListNode {
+    int val;
+    ListNode* next;
+    ListNode(int x) : val(x), next(nullptr) {}
+};
+
+ListNode* buildList(const vector<int>& values) {
+    ListNode dummy(0);
+    ListNode* tail = &dummy;
+    for (int v : values) {
+        tail->next = new ListNode(v);
+        tail = tail->next;
+    }
+    return dummy.next;
+}
+
+vector<int> toList(ListNode* head) {
+    vector<int> out;
+    while (head) {
+        out.push_back(head->val);
+        head = head->next;
+    }
+    return out;
+}
+
+struct NodeCmp {
+    bool operator()(const pair<int, ListNode*>& a, const pair<int, ListNode*>& b) const {
+        return a.first > b.first; // min-heap by value
+    }
+};
+
+class Solution {
+public:
+    ListNode* mergeKLists(vector<ListNode*>& lists) {
+        // min-heap of (val, node)
+        priority_queue<pair<int, ListNode*>, vector<pair<int, ListNode*>>, greater<pair<int, ListNode*>>> pq;
+        for (ListNode* node : lists) {
+            if (node) pq.push({node->val, node});
+        }
+
+        ListNode dummy(0);
+        ListNode* tail = &dummy;
+        while (!pq.empty()) {
+            auto [val, node] = pq.top();
+            pq.pop();
+            tail->next = node;
+            tail = node;
+            if (node->next) pq.push({node->next->val, node->next});
+        }
+        tail->next = nullptr;
+        return dummy.next;
+    }
+};
+
+void printVec(const vector<int>& v) {
+    cout << "[";
+    for (size_t i = 0; i < v.size(); ++i) {
+        cout << v[i];
+        if (i + 1 < v.size()) cout << ",";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    Solution sol;
+
+    vector<ListNode*> lists1 = {buildList({1,4,5}), buildList({1,3,4}), buildList({2,6})};
+    printVec(toList(sol.mergeKLists(lists1))); // [1,1,2,3,4,4,5,6]
+
+    vector<ListNode*> lists2 = {buildList({}), buildList({})};
+    printVec(toList(sol.mergeKLists(lists2))); // []
+
+    vector<ListNode*> lists3 = {buildList({-2,-1,-1}), buildList({}), buildList({-3})};
+    printVec(toList(sol.mergeKLists(lists3))); // [-3,-2,-1,-1]
+
+    return 0;
+}
+```
 
 ---
 
@@ -2750,6 +7017,47 @@ Pattern: **two heaps**.
 - Add: push to `low`, move `low.top` to `high`, if `high.size > low.size` move back.
 - Median: if odd, `low.top`; if even, `(low.top + high.top)/2`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class MedianFinder {
+public:
+    MedianFinder() {}
+
+    void addNum(int num) {
+        low.push(num); // max-heap
+        high.push(low.top());
+        low.pop();
+        if (high.size() > low.size()) {
+            low.push(high.top());
+            high.pop();
+        }
+    }
+
+    double findMedian() {
+        if (low.size() > high.size()) return (double)low.top();
+        return (low.top() + high.top()) / 2.0;
+    }
+
+private:
+    priority_queue<int> low;                 // max-heap
+    priority_queue<int, vector<int>, greater<int>> high; // min-heap
+};
+
+int main() {
+    MedianFinder mf;
+    mf.addNum(1);
+    mf.addNum(2);
+    cout << mf.findMedian() << "\n"; // 1.5
+    mf.addNum(3);
+    cout << mf.findMedian() << "\n"; // 2.0
+    return 0;
+}
+```
+
 ---
 
 ## 75. IPO
@@ -2776,6 +7084,49 @@ Pattern: **greedy + min-capital sort + max-profit heap**.
 - For up to k rounds: unlock all projects with `cap <= w` into max-profit heap; if empty break; `w += popped max profit`.
 
 Why optimal: among affordable, max profit gives most future capital; capital never decreases.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    int findMaximizedCapital(int k, int w, vector<int>& profits, vector<int>& capital) {
+        int n = profits.size();
+        vector<pair<int,int>> projects(n);
+        for (int i = 0; i < n; ++i) projects[i] = {capital[i], profits[i]};
+        sort(projects.begin(), projects.end());
+
+        priority_queue<int> maxProfit; // max-heap
+        int i = 0;
+        for (int round = 0; round < k; ++round) {
+            while (i < n && projects[i].first <= w) {
+                maxProfit.push(projects[i].second);
+                ++i;
+            }
+            if (maxProfit.empty()) break;
+            w += maxProfit.top();
+            maxProfit.pop();
+        }
+        return w;
+    }
+};
+
+int main() {
+    Solution sol;
+    vector<int> p1 = {1,2,3}, c1 = {0,1,1};
+    cout << sol.findMaximizedCapital(2, 0, p1, c1) << "\n"; // 4
+
+    vector<int> p2 = {1,2,3}, c2 = {0,1,2};
+    cout << sol.findMaximizedCapital(3, 0, p2, c2) << "\n"; // 6
+
+    vector<int> p3 = {5,1}, c3 = {3,1};
+    cout << sol.findMaximizedCapital(1, 2, p3, c3) << "\n"; // 3
+    return 0;
+}
+```
 
 ---
 
@@ -2811,6 +7162,54 @@ Dry run on Example 1 (`target=100, startFuel=10`):
 - Station 30 reachable, push 30.
 - Station 60 reachable, push 40.
 - Target 100: `70 < 100`, pop 40 -> `max_reach=110`, `stops=2`. Reach target.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    int minRefuelStops(int target, int startFuel, vector<vector<int>>& stations) {
+        long long maxReach = startFuel;
+        int stops = 0;
+        priority_queue<int> maxHeap; // fuels from passed stations
+        size_t i = 0;
+        int n = (int)stations.size();
+
+        vector<vector<int>> points = stations;
+        points.push_back({target, 0});
+
+        for (const auto& p : points) {
+            int pos = p[0], fuel = p[1];
+            while (maxReach < pos && !maxHeap.empty()) {
+                maxReach += maxHeap.top();
+                maxHeap.pop();
+                ++stops;
+            }
+            if (maxReach < pos) return -1;
+            if (pos != target) maxHeap.push(fuel);
+        }
+        return stops;
+    }
+};
+
+int main() {
+    Solution sol;
+
+    vector<vector<int>> s1 = {{10,60},{20,30},{30,30},{60,40}};
+    cout << sol.minRefuelStops(100, 10, s1) << "\n"; // 2
+
+    vector<vector<int>> s2 = {{10,100}};
+    cout << sol.minRefuelStops(100, 1, s2) << "\n"; // -1
+
+    vector<vector<int>> s3 = {{25,25},{50,50}};
+    cout << sol.minRefuelStops(100, 50, s3) << "\n"; // 1
+
+    return 0;
+}
+```
 
 ---
 
@@ -2855,6 +7254,83 @@ Steps:
    - Push starts into heap.
    - Pop heap tops whose `end <= x` (they are no longer active).
    - Current height is `-heap[0].height`. If different from last output height, add `[x, current_height]`.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    vector<vector<int>> getSkyline(vector<vector<int>>& buildings) {
+        vector<vector<int>> events;
+        events.reserve(buildings.size() * 2);
+        for (auto& b : buildings) {
+            int left = b[0], right = b[1], height = b[2];
+            events.push_back({left, -height, right}); // start
+            events.push_back({right, 0, 0});          // end
+        }
+        sort(events.begin(), events.end());
+
+        vector<vector<int>> result;
+        // max-heap: (height, endX)
+        priority_queue<pair<int, int>> heap;
+        heap.push({0, INT_MAX}); // ground
+
+        size_t i = 0;
+        int n = (int)events.size();
+        while (i < events.size()) {
+            int x = events[i][0];
+
+            // Process all events at same x.
+            while (i < events.size() && events[i][0] == x) {
+                int negH = events[i][1];
+                int rightX = events[i][2];
+                if (negH != 0) {
+                    heap.push({-negH, rightX}); // start: push height
+                }
+                ++i;
+            }
+
+            // Remove buildings that ended.
+            while (heap.top().second <= x) {
+                heap.pop();
+            }
+
+            int currHeight = heap.top().first;
+            if (result.empty() || result.back()[1] != currHeight) {
+                result.push_back({x, currHeight});
+            }
+        }
+
+        return result;
+    }
+};
+
+void printResult(const vector<vector<int>>& res) {
+    cout << "[";
+    for (size_t i = 0; i < res.size(); ++i) {
+        cout << "[" << res[i][0] << "," << res[i][1] << "]";
+        if (i + 1 < res.size()) cout << ",";
+    }
+    cout << "]\n";
+}
+
+int main() {
+    Solution sol;
+
+    vector<vector<int>> b1 = {{2,9,10},{3,7,15},{5,12,12},{15,20,10},{19,24,8}};
+    printResult(sol.getSkyline(b1));
+    // [[2,10],[3,15],[7,12],[12,0],[15,10],[20,8],[24,0]]
+
+    vector<vector<int>> b2 = {{0,2,3},{2,5,3}};
+    printResult(sol.getSkyline(b2));
+    // [[0,3],[5,0]]
+
+    return 0;
+}
+```
 
 ---
 
@@ -2903,6 +7379,64 @@ Steps:
    - If list `i` has next element `j+1`, push it and update `current_max`.
    - If list `i` is exhausted, stop. We can no longer include all lists.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    vector<int> smallestRange(vector<vector<int>>& nums) {
+        int k = (int)nums.size();
+        // min-heap: (value, listIndex, elementIndex)
+        using T = tuple<int, int, int>;
+        priority_queue<T, vector<T>, greater<T>> minHeap;
+        int currentMax = INT_MIN;
+
+        for (int i = 0; i < k; ++i) {
+            minHeap.push({nums[i][0], i, 0});
+            currentMax = max(currentMax, nums[i][0]);
+        }
+
+        int bestLeft = 0, bestRight = INT_MAX;
+
+        while ((int)minHeap.size() == k) {
+            auto [val, i, j] = minHeap.top();
+            minHeap.pop();
+
+            if ((long long)currentMax - val < (long long)bestRight - bestLeft ||
+                ((long long)currentMax - val == (long long)bestRight - bestLeft && val < bestLeft)) {
+                bestLeft = val;
+                bestRight = currentMax;
+            }
+
+            if (j + 1 == (int)nums[i].size()) break; // cannot cover this list anymore
+
+            int nextVal = nums[i][j + 1];
+            minHeap.push({nextVal, i, j + 1});
+            currentMax = max(currentMax, nextVal);
+        }
+
+        return {bestLeft, bestRight};
+    }
+};
+
+int main() {
+    Solution sol;
+
+    vector<vector<int>> nums1 = {{4,10,15,24,26},{0,9,12,20},{5,18,22,30}};
+    auto r1 = sol.smallestRange(nums1);
+    cout << "[" << r1[0] << "," << r1[1] << "]\n"; // [20,24]
+
+    vector<vector<int>> nums2 = {{1,2,3},{1,2,3},{1,2,3}};
+    auto r2 = sol.smallestRange(nums2);
+    cout << "[" << r2[0] << "," << r2[1] << "]\n"; // [1,1]
+
+    return 0;
+}
+```
+
 ---
 
 ## 79. Candy / Task Scheduler (Greedy)
@@ -2935,6 +7469,69 @@ Formula:
 
 Why: make `max_freq - 1` frames of size `n+1`, put one of most frequent tasks in each frame start. Last frame has `max_count` tasks. If tasks fill all gaps, answer is just total tasks.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    int candy(vector<int>& ratings) {
+        int n = (int)ratings.size();
+        if (n == 0) return 0;
+        vector<int> candies(n, 1);
+
+        for (int i = 1; i < n; ++i) {
+            if (ratings[i] > ratings[i - 1]) {
+                candies[i] = candies[i - 1] + 1;
+            }
+        }
+        for (int i = n - 2; i >= 0; --i) {
+            if (ratings[i] > ratings[i + 1]) {
+                candies[i] = max(candies[i], candies[i + 1] + 1);
+            }
+        }
+
+        int total = 0;
+        for (int c : candies) total += c;
+        return total;
+    }
+
+    int leastInterval(vector<char>& tasks, int n) {
+        if (n == 0) return (int)tasks.size();
+        vector<int> freq(26, 0);
+        for (char t : tasks) freq[t - 'A']++;
+
+        int maxFreq = 0;
+        for (int f : freq) maxFreq = max(maxFreq, f);
+        int maxCount = 0;
+        for (int f : freq) if (f == maxFreq) ++maxCount;
+
+        int formula = (maxFreq - 1) * (n + 1) + maxCount;
+        return max((int)tasks.size(), formula);
+    }
+};
+
+int main() {
+    Solution sol;
+
+    vector<int> r1 = {1, 0, 2};
+    cout << sol.candy(r1) << "\n"; // 5
+
+    vector<int> r2 = {1, 2, 2};
+    cout << sol.candy(r2) << "\n"; // 4
+
+    vector<char> t1 = {'A','A','A','B','B','B'};
+    cout << sol.leastInterval(t1, 2) << "\n"; // 8
+
+    vector<char> t2 = {'A','A','A','B','B','B'};
+    cout << sol.leastInterval(t2, 0) << "\n"; // 6
+
+    return 0;
+}
+```
+
 ---
 
 ## 80. Shortest Palindrome (KMP)
@@ -2966,6 +7563,58 @@ The KMP prefix value at last index of `temp` tells how much of `s` prefix matche
 
 Answer = `rev.substr(0, n - pal_prefix_len) + s`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    string shortestPalindrome(string s) {
+        if (s.empty()) return s;
+        string rev = s;
+        reverse(rev.begin(), rev.end());
+        string temp = s + "#" + rev;
+
+        vector<int> lps = buildLPS(temp);
+        int palPrefixLen = lps.back();
+        string addPart = rev.substr(0, (int)s.size() - palPrefixLen);
+        return addPart + s;
+    }
+
+private:
+    vector<int> buildLPS(const string& pattern) {
+        int m = (int)pattern.size();
+        vector<int> lps(m, 0);
+        int length = 0; // length of current matched prefix
+        int i = 1;
+        while (i < m) {
+            if (pattern[i] == pattern[length]) {
+                ++length;
+                lps[i] = length;
+                ++i;
+            } else if (length != 0) {
+                length = lps[length - 1];
+            } else {
+                lps[i] = 0;
+                ++i;
+            }
+        }
+        return lps;
+    }
+};
+
+int main() {
+    Solution sol;
+
+    cout << sol.shortestPalindrome("aacecaaa") << "\n"; // aaacecaaa
+    cout << sol.shortestPalindrome("abcd") << "\n";     // dcbabcd
+
+    return 0;
+}
+```
+
 ---
 
 ## 81. Longest Duplicate Substring (Rolling Hash)
@@ -2990,6 +7639,73 @@ Pattern: **Binary Search on answer length + Rolling Hash**.
 ### Step-by-step data changes (example)
 Dry run `banana`, length 3:
 windows hashes for "ban","ana","nan","ana" -> "ana" seen again, duplicate exists.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    string longestDupSubstring(const string& s) {
+        int n = (int)s.size();
+        if (n < 2) return "";
+
+        vector<int> nums(n);
+        for (int i = 0; i < n; ++i) nums[i] = s[i] - 'a' + 1;
+
+        const unsigned long long base = 1315423911ULL;
+        vector<unsigned long long> powB(n + 1, 1);
+        for (int i = 1; i <= n; ++i) powB[i] = powB[i - 1] * base;
+
+        auto dupOfLength = [&](int L) -> int {
+            if (L == 0) return 0;
+            unsigned long long h = 0;
+            for (int i = 0; i < L; ++i) h = h * base + nums[i];
+
+            unordered_map<unsigned long long, vector<int>> seen;
+            seen.reserve(n - L + 1);
+            seen[h].push_back(0);
+
+            for (int i = 1; i + L <= n; ++i) {
+                h = h * base - (unsigned long long)nums[i - 1] * powB[L] + nums[i + L - 1];
+                auto it = seen.find(h);
+                if (it != seen.end()) {
+                    for (int j : it->second) {
+                        if (s.compare(j, L, s, i, L) == 0) return i;
+                    }
+                    it->second.push_back(i);
+                } else {
+                    seen[h].push_back(i);
+                }
+            }
+            return -1;
+        };
+
+        int lo = 1, hi = n - 1, start = -1, bestLen = 0;
+        while (lo <= hi) {
+            int mid = lo + (hi - lo) / 2;
+            int pos = dupOfLength(mid);
+            if (pos != -1) {
+                start = pos;
+                bestLen = mid;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return start == -1 ? string("") : s.substr(start, bestLen);
+    }
+};
+
+int main() {
+    Solution sol;
+    cout << sol.longestDupSubstring("banana") << "\n"; // ana
+    cout << sol.longestDupSubstring("abcd") << "\n";   // empty line
+    return 0;
+}
+```
 
 ---
 
@@ -3022,6 +7738,61 @@ Pattern: **Manacher's Algorithm**.
 
 ### Step-by-step data changes (example)
 Dry run `"babad"` -> transformed has max radius at center for "bab" or "aba", length 3.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    string longestPalindrome(const string& s) {
+        if (s.empty()) return "";
+
+        string t = "^#";
+        for (char c : s) {
+            t += c;
+            t += '#';
+        }
+        t += '$';
+
+        int n = (int)t.size();
+        vector<int> p(n, 0);
+        int center = 0, right = 0;
+
+        for (int i = 1; i < n - 1; ++i) {
+            int mirror = 2 * center - i;
+            if (i < right) p[i] = min(right - i, p[mirror]);
+
+            while (t[i + p[i] + 1] == t[i - p[i] - 1]) ++p[i];
+
+            if (i + p[i] > right) {
+                center = i;
+                right = i + p[i];
+            }
+        }
+
+        int maxLen = 0, centerIndex = 0;
+        for (int i = 1; i < n - 1; ++i) {
+            if (p[i] > maxLen) {
+                maxLen = p[i];
+                centerIndex = i;
+            }
+        }
+
+        int start = (centerIndex - maxLen - 1) / 2;
+        return s.substr(start, maxLen);
+    }
+};
+
+int main() {
+    Solution sol;
+    cout << sol.longestPalindrome("babad") << "\n"; // bab or aba
+    cout << sol.longestPalindrome("cbbd") << "\n";  // bb
+    return 0;
+}
+```
 
 ---
 
@@ -3058,6 +7829,113 @@ Pattern: **Trie (prefix tree) + Backtracking DFS**.
 ### Step-by-step data changes (example)
 Dry run sample 1: starting at "o" leads to "oa...th" matching "oath"; starting at "e" can find "eat".
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct TrieNode {
+    array<TrieNode*, 26> children{};
+    string word;
+    TrieNode() { children.fill(nullptr); }
+};
+
+class Solution {
+    vector<string> result;
+    int rows = 0, cols = 0;
+
+    void insert(TrieNode* root, const string& w) {
+        TrieNode* node = root;
+        for (char c : w) {
+            int idx = c - 'a';
+            if (!node->children[idx]) node->children[idx] = new TrieNode();
+            node = node->children[idx];
+        }
+        node->word = w;
+    }
+
+    void dfs(vector<vector<char>>& board, int r, int c, TrieNode* node) {
+        char ch = board[r][c];
+        if (ch == '#' ) return;
+        int idx = ch - 'a';
+        TrieNode* nextNode = node->children[idx];
+        if (!nextNode) return;
+
+        if (!nextNode->word.empty()) {
+            result.push_back(nextNode->word);
+            nextNode->word.clear(); // avoid duplicates
+        }
+
+        board[r][c] = '#';
+        static const int dr[4] = {1, -1, 0, 0};
+        static const int dc[4] = {0, 0, 1, -1};
+        for (int k = 0; k < 4; ++k) {
+            int nr = r + dr[k], nc = c + dc[k];
+            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && board[nr][nc] != '#') {
+                dfs(board, nr, nc, nextNode);
+            }
+        }
+        board[r][c] = ch;
+
+        bool hasChild = false;
+        for (auto* child : nextNode->children) {
+            if (child) { hasChild = true; break; }
+        }
+        if (!hasChild && nextNode->word.empty()) {
+            delete nextNode;
+            node->children[idx] = nullptr;
+        }
+    }
+
+    void freeTrie(TrieNode* node) {
+        if (!node) return;
+        for (auto* child : node->children) freeTrie(child);
+        delete node;
+    }
+
+public:
+    vector<string> findWords(vector<vector<char>> board, const vector<string>& words) {
+        result.clear();
+        if (board.empty() || board[0].empty() || words.empty()) return result;
+        rows = (int)board.size();
+        cols = (int)board[0].size();
+
+        TrieNode* root = new TrieNode();
+        for (const string& w : words) insert(root, w);
+
+        for (int r = 0; r < rows; ++r) {
+            for (int c = 0; c < cols; ++c) {
+                dfs(board, r, c, root);
+            }
+        }
+
+        freeTrie(root);
+        return result;
+    }
+};
+
+int main() {
+    Solution sol;
+    vector<vector<char>> board1 = {
+        {'o','a','a','n'},
+        {'e','t','a','e'},
+        {'i','h','k','r'},
+        {'i','f','l','v'}
+    };
+    vector<string> words1 = {"oath", "pea", "eat", "rain"};
+    vector<string> ans1 = sol.findWords(board1, words1);
+    for (const string& w : ans1) cout << w << " ";
+    cout << "\n";
+
+    vector<vector<char>> board2 = {{'a','b'}, {'c','d'}};
+    vector<string> words2 = {"abcb"};
+    vector<string> ans2 = sol.findWords(board2, words2);
+    cout << ans2.size() << "\n"; // 0
+    return 0;
+}
+```
+
 ---
 
 ## 84. Maximum XOR of Two Numbers (Trie)
@@ -3086,6 +7964,81 @@ Pattern: **Bit Trie (Trie over bits)**.
 Dry run sample 2, numbers `[1,2,3,4]` (3-bit view):
 - 1=`001`,2=`010`,3=`011`,4=`100`.
 - Query 4=`100`: best opposite path gives 3=`011`, XOR=`111`=7.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct BitTrieNode {
+    BitTrieNode* child[2] = {nullptr, nullptr};
+};
+
+class BitTrie {
+    BitTrieNode* root;
+    int maxBit;
+
+public:
+    explicit BitTrie(int maxBit_ = 31) : root(new BitTrieNode()), maxBit(maxBit_) {}
+
+    void insert(int num) {
+        BitTrieNode* node = root;
+        for (int b = maxBit; b >= 0; --b) {
+            int bit = (num >> b) & 1;
+            if (!node->child[bit]) node->child[bit] = new BitTrieNode();
+            node = node->child[bit];
+        }
+    }
+
+    int maxXor(int num) const {
+        BitTrieNode* node = root;
+        int best = 0;
+        for (int b = maxBit; b >= 0; --b) {
+            int bit = (num >> b) & 1;
+            int want = 1 - bit;
+            if (node->child[want]) {
+                best |= (1 << b);
+                node = node->child[want];
+            } else {
+                node = node->child[bit];
+            }
+        }
+        return best;
+    }
+
+    void freeNode(BitTrieNode* node) {
+        if (!node) return;
+        freeNode(node->child[0]);
+        freeNode(node->child[1]);
+        delete node;
+    }
+
+    ~BitTrie() { freeNode(root); }
+};
+
+class Solution {
+public:
+    int findMaximumXOR(const vector<int>& nums) {
+        if (nums.size() < 2) return 0;
+        BitTrie trie;
+        int ans = 0;
+        trie.insert(nums[0]);
+        for (size_t i = 1; i < nums.size(); ++i) {
+            ans = max(ans, trie.maxXor(nums[i]));
+            trie.insert(nums[i]);
+        }
+        return ans;
+    }
+};
+
+int main() {
+    Solution sol;
+    cout << sol.findMaximumXOR({3, 10, 5, 25, 2, 8}) << "\n"; // 28
+    cout << sol.findMaximumXOR({1, 2, 3, 4}) << "\n";          // 7
+    return 0;
+}
+```
 
 ---
 
@@ -3125,6 +8078,76 @@ Pattern: **Greedy packing + space distribution**.
 ### Step-by-step data changes (example)
 Dry run Example 1, line 1: words `This,is,an`, chars 8, width 16, spaces 8, gaps 2 -> 4 and 4.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    vector<string> fullJustify(const vector<string>& words, int maxWidth) {
+        vector<string> res;
+        int i = 0, n = (int)words.size();
+
+        while (i < n) {
+            int lineLen = (int)words[i].size();
+            int j = i + 1;
+            while (j < n && lineLen + 1 + (int)words[j].size() <= maxWidth) {
+                lineLen += 1 + (int)words[j].size();
+                ++j;
+            }
+
+            int gaps = j - i - 1;
+            bool isLastLine = (j == n);
+            string line;
+
+            if (isLastLine || gaps == 0) {
+                for (int k = i; k < j; ++k) {
+                    if (k > i) line += ' ';
+                    line += words[k];
+                }
+                line += string(maxWidth - (int)line.size(), ' ');
+            } else {
+                int totalChars = 0;
+                for (int k = i; k < j; ++k) totalChars += (int)words[k].size();
+                int totalSpaces = maxWidth - totalChars;
+                int spaceEach = totalSpaces / gaps;
+                int extra = totalSpaces % gaps;
+
+                for (int k = i; k < j; ++k) {
+                    line += words[k];
+                    if (k < j - 1) {
+                        int spaces = spaceEach + (k - i < extra ? 1 : 0);
+                        line += string(spaces, ' ');
+                    }
+                }
+            }
+
+            res.push_back(line);
+            i = j;
+        }
+
+        return res;
+    }
+};
+
+int main() {
+    Solution sol;
+    vector<string> words1 = {"This", "is", "an", "example", "of", "text", "justification."};
+    vector<string> words2 = {"What", "must", "be", "acknowledgment", "shall", "be"};
+
+    for (const string& line : sol.fullJustify(words1, 16)) {
+        cout << '"' << line << "\"\n";
+    }
+    cout << "---\n";
+    for (const string& line : sol.fullJustify(words2, 16)) {
+        cout << '"' << line << "\"\n";
+    }
+    return 0;
+}
+```
+
 ---
 
 ## 86. Sum of Scores of Built Strings (Z-algorithm)
@@ -3156,6 +8179,46 @@ Dry run `babab`:
 `z = [0,0,3,0,1]`, sum with n=5 gives `5+0+3+0+1=9`.
 
 ### Reusable Z template
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    vector<int> zArray(const string& s) {
+        int n = (int)s.size();
+        vector<int> z(n, 0);
+        int l = 0, r = 0;
+        for (int i = 1; i < n; ++i) {
+            if (i <= r) z[i] = min(r - i + 1, z[i - l]);
+            while (i + z[i] < n && s[z[i]] == s[i + z[i]]) ++z[i];
+            if (i + z[i] - 1 > r) {
+                l = i;
+                r = i + z[i] - 1;
+            }
+        }
+        return z;
+    }
+
+    long long sumScores(const string& s) {
+        int n = (int)s.size();
+        vector<int> z = zArray(s);
+        long long ans = n;
+        for (int i = 1; i < n; ++i) ans += z[i];
+        return ans;
+    }
+};
+
+int main() {
+    Solution sol;
+    cout << sol.sumScores("babab") << "\n";     // 9
+    cout << sol.sumScores("azbazbzaz") << "\n"; // 14
+    return 0;
+}
+```
 
 ---
 
@@ -3194,6 +8257,52 @@ Dry run on `[3, 1, 2]`:
 | 2 | 2 | 1 | 3 | (2-1)*(3-2)=1 | 2 |
 
 Total = 3 + 4 + 2 = 9.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    long long sumSubarrayMins(const vector<int>& arr) {
+        int n = (int)arr.size();
+        if (n == 0) return 0;
+
+        vector<int> prev(n, -1), next(n, n);
+        vector<int> st;
+
+        for (int i = 0; i < n; ++i) {
+            while (!st.empty() && arr[st.back()] > arr[i]) st.pop_back();
+            prev[i] = st.empty() ? -1 : st.back();
+            st.push_back(i);
+        }
+
+        st.clear();
+        for (int i = n - 1; i >= 0; --i) {
+            while (!st.empty() && arr[st.back()] >= arr[i]) st.pop_back();
+            next[i] = st.empty() ? n : st.back();
+            st.push_back(i);
+        }
+
+        long long total = 0;
+        for (int i = 0; i < n; ++i) {
+            long long count = (long long)(i - prev[i]) * (next[i] - i);
+            total += (long long)arr[i] * count;
+        }
+        return total;
+    }
+};
+
+int main() {
+    Solution sol;
+    cout << sol.sumSubarrayMins({3, 1, 2}) << "\n";    // 9
+    cout << sol.sumSubarrayMins({1, 2, 3, 4}) << "\n"; // 20
+    cout << sol.sumSubarrayMins({1, 1, 1}) << "\n";    // 6
+    return 0;
+}
+```
 
 ---
 
@@ -3246,6 +8355,117 @@ Pattern: **grammar levels + recursion on parentheses**.
 - Unary signs are handled in `factor`.
 - Why it works: the grammar gives precedence by structure instead of by a stack, and recursion naturally handles nested brackets.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+    static long long truncateDivide(long long a, long long b) {
+        long long q = llabs(a) / llabs(b);
+        return ((a >= 0) == (b >= 0)) ? q : -q;
+    }
+
+public:
+    long long calculateII(const string& expression) {
+        vector<long long> st;
+        long long num = 0;
+        char op = '+';
+
+        for (size_t i = 0; i <= expression.size(); ++i) {
+            char c = (i < expression.size()) ? expression[i] : ' ';
+            if (isdigit(static_cast<unsigned char>(c))) {
+                num = num * 10 + (c - '0');
+            } else if (c == ' ') {
+                continue;
+            }
+
+            if (i == expression.size() || (!isdigit(static_cast<unsigned char>(c)) && c != ' ')) {
+                if (op == '+') st.push_back(num);
+                else if (op == '-') st.push_back(-num);
+                else if (op == '*') st.back() *= num;
+                else if (op == '/') st.back() = truncateDivide(st.back(), num);
+                op = c;
+                num = 0;
+            }
+        }
+
+        long long ans = 0;
+        for (long long v : st) ans += v;
+        return ans;
+    }
+
+    long long calculateIII(string expression) {
+        expression.erase(remove_if(expression.begin(), expression.end(),
+                                   [](char c) { return c == ' '; }), expression.end());
+        int pos = 0;
+
+        function<long long()> parseExpression;
+        function<long long()> parseTerm;
+        function<long long()> parseFactor;
+
+        parseExpression = [&]() -> long long {
+            long long value = parseTerm();
+            while (pos < (int)expression.size() && (expression[pos] == '+' || expression[pos] == '-')) {
+                char oper = expression[pos++];
+                long long other = parseTerm();
+                value = (oper == '+') ? value + other : value - other;
+            }
+            return value;
+        };
+
+        parseTerm = [&]() -> long long {
+            long long value = parseFactor();
+            while (pos < (int)expression.size() && (expression[pos] == '*' || expression[pos] == '/')) {
+                char oper = expression[pos++];
+                long long other = parseFactor();
+                if (oper == '*') value *= other;
+                else value = truncateDivide(value, other);
+            }
+            return value;
+        };
+
+        parseFactor = [&]() -> long long {
+            int sign = 1;
+            while (pos < (int)expression.size() && (expression[pos] == '+' || expression[pos] == '-')) {
+                if (expression[pos] == '-') sign = -sign;
+                ++pos;
+            }
+            if (pos < (int)expression.size() && expression[pos] == '(') {
+                ++pos; // '('
+                long long value = parseExpression();
+                ++pos; // ')'
+                return sign * value;
+            }
+            long long num = 0;
+            while (pos < (int)expression.size() && isdigit(static_cast<unsigned char>(expression[pos]))) {
+                num = num * 10 + (expression[pos] - '0');
+                ++pos;
+            }
+            return sign * num;
+        };
+
+        return parseExpression();
+    }
+};
+
+int main() {
+    Solution sol;
+
+    cout << "Calculator II:\n";
+    cout << sol.calculateII("3+2*2") << "\n";      // 7
+    cout << sol.calculateII(" 3+5 / 2 ") << "\n";   // 5
+    cout << sol.calculateII("1-2+3*4/2") << "\n";  // 5
+
+    cout << "Calculator III:\n";
+    cout << sol.calculateIII("(1+(4+5+2)-3)+(6+8)") << "\n"; // 23
+    cout << sol.calculateIII("1-( 2+3 )") << "\n";           // -4
+
+    return 0;
+}
+```
+
 ---
 
 ## 89. 132 Pattern
@@ -3282,6 +8502,41 @@ Dry run on `[3, 1, 4, 2]`:
 | i=1 | 1 | [4] | 1 < 2 | 2 | yes |
 
 The triple is `i=1` (value 1), `j=2` (value 4), `k=3` (value 2).
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    bool find132pattern(const vector<int>& nums) {
+        long long third = LLONG_MIN;
+        vector<int> st;
+        for (int i = (int)nums.size() - 1; i >= 0; --i) {
+            long long value = nums[i];
+            if (value < third) return true;
+            while (!st.empty() && st.back() < value) {
+                third = st.back();
+                st.pop_back();
+            }
+            st.push_back((int)value);
+        }
+        return false;
+    }
+};
+
+int main() {
+    Solution sol;
+    cout << boolalpha;
+    cout << sol.find132pattern({3, 1, 4, 2}) << "\n";      // true
+    cout << sol.find132pattern({1, 2, 3, 4}) << "\n";      // false
+    cout << sol.find132pattern({3, 5, 0, 3, 4}) << "\n";   // true
+    cout << sol.find132pattern({1, 0, 1, -4, -3}) << "\n"; // false
+    return 0;
+}
+```
 
 ---
 
@@ -3322,6 +8577,64 @@ Dry run idea for `n = 4`:
 | 0 | col 1 | succeeds with columns 1, 3, 0, 2 |
 | 0 | col 2 | succeeds with columns 2, 0, 3, 1 |
 | 0 | col 3 | fails and backtracks |
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+    vector<vector<string>> answers;
+    vector<string> board;
+    vector<bool> cols, diag1, diag2;
+    int n = 0;
+
+    void backtrack(int row) {
+        if (row == n) {
+            answers.push_back(board);
+            return;
+        }
+        for (int col = 0; col < n; ++col) {
+            int d1 = row - col + n - 1;
+            int d2 = row + col;
+            if (cols[col] || diag1[d1] || diag2[d2]) continue;
+
+            board[row][col] = 'Q';
+            cols[col] = diag1[d1] = diag2[d2] = true;
+
+            backtrack(row + 1);
+
+            board[row][col] = '.';
+            cols[col] = diag1[d1] = diag2[d2] = false;
+        }
+    }
+
+public:
+    vector<vector<string>> solveNQueens(int n_) {
+        n = n_;
+        answers.clear();
+        board.assign(n, string(n, '.'));
+        cols.assign(n, false);
+        diag1.assign(2 * n - 1, false);
+        diag2.assign(2 * n - 1, false);
+        if (n <= 0) return answers;
+        backtrack(0);
+        return answers;
+    }
+};
+
+int main() {
+    Solution sol;
+    auto boards = sol.solveNQueens(4);
+    for (const auto& b : boards) {
+        for (const string& row : b) cout << row << " ";
+        cout << "\n";
+    }
+    cout << sol.solveNQueens(5).size() << "\n"; // 10
+    return 0;
+}
+```
 
 ---
 
@@ -3392,6 +8705,106 @@ Pattern: **backtracking with row, column, and box sets**.
 
 Why it works: the sets guarantee that a placed digit never repeats in its row, column, or box. Backtracking explores choices in a depth-first way and undoes bad ones. Choosing the most constrained cell first greatly reduces the search.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+    array<array<bool, 10>, 9> rows{}, cols{}, boxes{};
+    vector<pair<int, int>> empties;
+
+    static int boxIndex(int r, int c) { return (r / 3) * 3 + (c / 3); }
+
+    bool backtrack(vector<vector<char>>& board, int k) {
+        if (k == (int)empties.size()) return true;
+
+        int best = k;
+        vector<int> bestOptions;
+        for (int i = k; i < (int)empties.size(); ++i) {
+            auto [r, c] = empties[i];
+            int b = boxIndex(r, c);
+            vector<int> options;
+            for (int d = 1; d <= 9; ++d) {
+                if (!rows[r][d] && !cols[c][d] && !boxes[b][d]) options.push_back(d);
+            }
+            if (i == k || options.size() < bestOptions.size()) {
+                best = i;
+                bestOptions = options;
+                if (options.empty()) return false;
+                if (options.size() == 1) break;
+            }
+        }
+
+        swap(empties[k], empties[best]);
+        auto [r, c] = empties[k];
+        int b = boxIndex(r, c);
+
+        for (int d : bestOptions) {
+            board[r][c] = char('0' + d);
+            rows[r][d] = cols[c][d] = boxes[b][d] = true;
+
+            if (backtrack(board, k + 1)) return true;
+
+            board[r][c] = '.';
+            rows[r][d] = cols[c][d] = boxes[b][d] = false;
+        }
+
+        swap(empties[k], empties[best]);
+        return false;
+    }
+
+public:
+    bool solveSudoku(vector<vector<char>>& board) {
+        for (auto& r : rows) r.fill(false);
+        for (auto& c : cols) c.fill(false);
+        for (auto& b : boxes) b.fill(false);
+        empties.clear();
+
+        for (int r = 0; r < 9; ++r) {
+            for (int c = 0; c < 9; ++c) {
+                char v = board[r][c];
+                if (v == '.') {
+                    empties.push_back({r, c});
+                    continue;
+                }
+                int d = v - '0';
+                int b = boxIndex(r, c);
+                if (rows[r][d] || cols[c][d] || boxes[b][d]) return false;
+                rows[r][d] = cols[c][d] = boxes[b][d] = true;
+            }
+        }
+        return backtrack(board, 0);
+    }
+};
+
+int main() {
+    Solution sol;
+    vector<vector<char>> board = {
+        {'5','3','.','.','7','.','.','.','.'},
+        {'6','.','.','1','9','5','.','.','.'},
+        {'.','9','8','.','.','.','.','6','.'},
+        {'8','.','.','.','6','.','.','.','3'},
+        {'4','.','.','8','.','3','.','.','1'},
+        {'7','.','.','.','2','.','.','.','6'},
+        {'.','6','.','.','.','.','2','8','.'},
+        {'.','.','.','4','1','9','.','.','5'},
+        {'.','.','.','.','8','.','.','7','9'}
+    };
+
+    if (sol.solveSudoku(board)) {
+        for (const auto& row : board) {
+            for (char c : row) cout << c;
+            cout << "\n";
+        }
+    } else {
+        cout << "No solution\n";
+    }
+    return 0;
+}
+```
+
 ---
 
 ## 92. Expression Add Operators
@@ -3437,6 +8850,65 @@ Pattern: **DFS backtracking with running value and last term**.
 - Return all answers.
 
 Why it works: `last` is the value of the most recent term as it currently contributes. For `2+3*2`, after `2+3`, value is 5 and last is 3. Applying `*2` gives `5 - 3 + 3*2 = 8`, which correctly treats `3*2` as one term.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+    vector<string> answers;
+    string num;
+    long long target = 0;
+    int n = 0;
+
+    void dfs(int pos, const string& expr, long long value, long long last) {
+        if (pos == n) {
+            if (value == target) answers.push_back(expr);
+            return;
+        }
+
+        for (int end = pos + 1; end <= n; ++end) {
+            string part = num.substr(pos, end - pos);
+            if (part.size() > 1 && part[0] == '0') break;
+            long long number = stoll(part);
+
+            if (pos == 0) {
+                dfs(end, part, number, number);
+            } else {
+                dfs(end, expr + "+" + part, value + number, number);
+                dfs(end, expr + "-" + part, value - number, -number);
+                dfs(end, expr + "*" + part, value - last + last * number, last * number);
+            }
+        }
+    }
+
+public:
+    vector<string> addOperators(const string& num_, long long target_) {
+        answers.clear();
+        num = num_;
+        target = target_;
+        n = (int)num.size();
+        if (n == 0) return answers;
+        dfs(0, "", 0, 0);
+        return answers;
+    }
+};
+
+int main() {
+    Solution sol;
+    for (const auto& s : sol.addOperators("123", 6)) cout << s << " ";
+    cout << "\n";
+    for (const auto& s : sol.addOperators("232", 8)) cout << s << " ";
+    cout << "\n";
+    for (const auto& s : sol.addOperators("105", 5)) cout << s << " ";
+    cout << "\n";
+    for (const auto& s : sol.addOperators("00", 0)) cout << s << " ";
+    cout << "\n";
+    return 0;
+}
+```
 
 ---
 
@@ -3490,6 +8962,62 @@ Pattern: **backtracking with k buckets and symmetry pruning**.
 
 Why it works: the target sum is forced by the total. The symmetry rule removes duplicate states where buckets are merely renamed. The "failed in an empty bucket, stop" rule is safe because all empty buckets are equivalent.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+    vector<int> nums;
+    vector<int> buckets;
+    int target = 0;
+
+    bool dfs(int index) {
+        if (index == (int)nums.size()) return true;
+
+        int value = nums[index];
+        unordered_set<int> tried;
+        for (int b = 0; b < (int)buckets.size(); ++b) {
+            if (buckets[b] + value > target) continue;
+            if (tried.count(buckets[b])) continue;
+            tried.insert(buckets[b]);
+
+            buckets[b] += value;
+            if (dfs(index + 1)) return true;
+            buckets[b] -= value;
+
+            if (buckets[b] == 0) break;
+        }
+        return false;
+    }
+
+public:
+    bool canPartitionKSubsets(vector<int> nums_, int k) {
+        nums = std::move(nums_);
+        int total = accumulate(nums.begin(), nums.end(), 0);
+        if (k <= 0 || k > (int)nums.size() || total % k != 0) return false;
+
+        target = total / k;
+        sort(nums.begin(), nums.end(), greater<int>());
+        if (nums[0] > target) return false;
+
+        buckets.assign(k, 0);
+        return dfs(0);
+    }
+};
+
+int main() {
+    Solution sol;
+    cout << boolalpha;
+    cout << sol.canPartitionKSubsets({4, 3, 2, 3, 5, 2, 1}, 4) << "\n"; // true
+    cout << sol.canPartitionKSubsets({1, 2, 3, 4}, 3) << "\n";           // false
+    cout << sol.canPartitionKSubsets({1, 1, 1, 1}, 2) << "\n";           // true
+    cout << sol.canPartitionKSubsets({2, 2, 2, 2, 3, 4, 5}, 4) << "\n";  // false
+    return 0;
+}
+```
+
 ---
 
 ## 94. Single Number II / III
@@ -3542,6 +9070,59 @@ Dry run on `[1, 2, 1, 3, 2, 5]`:
 - Group with bit 1 clear: `1, 1, 5`; XOR gives 5.
 - Answer `[3, 5]`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    int singleNumberII(const vector<int>& nums) {
+        unsigned int answer = 0;
+        for (int bit = 0; bit < 32; ++bit) {
+            int count = 0;
+            for (int value : nums) {
+                unsigned int u = static_cast<unsigned int>(value);
+                if ((u >> bit) & 1U) ++count;
+            }
+            if (count % 3 == 1) answer |= (1U << bit);
+        }
+        return static_cast<int>(answer);
+    }
+
+    vector<int> singleNumberIII(const vector<int>& nums) {
+        long long xorAll = 0;
+        for (int value : nums) xorAll ^= value;
+
+        long long diff = xorAll & -xorAll; // lowest set bit
+        int first = 0, second = 0;
+        for (int value : nums) {
+            if ((static_cast<long long>(value) & diff) != 0) first ^= value;
+            else second ^= value;
+        }
+        return {first, second};
+    }
+};
+
+int main() {
+    Solution sol;
+
+    cout << "Single Number II:\n";
+    cout << sol.singleNumberII({2, 2, 3, 2}) << "\n";           // 3
+    cout << sol.singleNumberII({0, 1, 0, 1, 0, 1, 99}) << "\n"; // 99
+    cout << sol.singleNumberII({-1, -1, -1, -2}) << "\n";        // -2
+
+    cout << "Single Number III:\n";
+    vector<int> ans1 = sol.singleNumberIII({1, 2, 1, 3, 2, 5});
+    cout << ans1[0] << " " << ans1[1] << "\n"; // 3 5 (order may vary)
+    vector<int> ans2 = sol.singleNumberIII({0, 1});
+    cout << ans2[0] << " " << ans2[1] << "\n"; // 0 1 (order may vary)
+
+    return 0;
+}
+```
+
 ---
 
 ## 95. Kth Permutation Sequence
@@ -3585,6 +9166,47 @@ Answer: `"213"`.
 
 ### Pseudo-code
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    string getPermutation(int n, int k) {
+        vector<int> numbers;
+        numbers.reserve(n);
+        for (int i = 1; i <= n; ++i) numbers.push_back(i);
+
+        vector<int> fact(n, 1);
+        for (int i = 1; i < n; ++i) fact[i] = fact[i - 1] * i;
+
+        k -= 1; // 0-based
+        string result;
+        result.reserve(n);
+
+        for (int remaining = n - 1; remaining >= 0; --remaining) {
+            int f = fact[remaining];
+            int index = k / f;
+            result.push_back(char('0' + numbers[index]));
+            numbers.erase(numbers.begin() + index);
+            k %= f;
+        }
+
+        return result;
+    }
+};
+
+int main() {
+    Solution sol;
+    cout << sol.getPermutation(3, 3) << "\n"; // 213
+    cout << sol.getPermutation(4, 9) << "\n"; // 2314
+    cout << sol.getPermutation(3, 1) << "\n"; // 123
+    return 0;
+}
+```
+
 ---
 
 ## 96. nCr mod p (modular inverse)
@@ -3621,6 +9243,65 @@ Dry run (n = 5, r = 2, p = 1000000007)
 - answer = `fact[5] * invFact[2] % p * invFact[3] % p = 120 * inv(2) * inv(6) mod p = 10`
 
 ### Pseudo-code
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    long long modPow(long long base, long long exp, long long mod) {
+        long long result = 1 % mod;
+        base %= mod;
+        while (exp > 0) {
+            if (exp & 1LL) result = (__int128)result * base % mod;
+            base = (__int128)base * base % mod;
+            exp >>= 1LL;
+        }
+        return result;
+    }
+
+    pair<vector<long long>, vector<long long>> buildFactorials(int n, long long mod) {
+        vector<long long> fact(n + 1, 1), invFact(n + 1, 1);
+        for (int i = 1; i <= n; ++i) fact[i] = fact[i - 1] * i % mod;
+
+        invFact[n] = modPow(fact[n], mod - 2, mod);
+        for (int i = n; i >= 1; --i) invFact[i - 1] = invFact[i] * i % mod;
+        return {fact, invFact};
+    }
+
+    long long nCrModP(int n, int r, long long p) {
+        if (r < 0 || r > n) return 0;
+        if (r == 0 || r == n) return 1 % p;
+        auto [fact, invFact] = buildFactorials(n, p);
+        return fact[n] * invFact[r] % p * invFact[n - r] % p;
+    }
+
+    long long nCrWithPrecomputed(int n, int r, const vector<long long>& fact,
+                                 const vector<long long>& invFact, long long p) {
+        if (r < 0 || r > n) return 0;
+        return fact[n] * invFact[r] % p * invFact[n - r] % p;
+    }
+};
+
+int main() {
+    Solution sol;
+    const long long MOD = 1000000007LL;
+
+    cout << sol.nCrModP(5, 2, MOD) << "\n";    // 10
+    cout << sol.nCrModP(10, 3, 13) << "\n";     // 3
+    cout << sol.nCrModP(1000, 500, MOD) << "\n"; // 159835829
+
+    auto [fact, invFact] = sol.buildFactorials(10, MOD);
+    vector<pair<int, int>> queries = {{10, 3}, {10, 5}, {6, 2}, {0, 0}};
+    for (auto [n, r] : queries) {
+        cout << sol.nCrWithPrecomputed(n, r, fact, invFact, MOD) << "\n";
+    }
+    return 0;
+}
+```
 
 ---
 
@@ -3659,6 +9340,74 @@ Dry run for `n = 10`:
 3. For each base prime `p`, mark its multiples inside the window. The first multiple to mark is
    `start = max(p*p, smallest multiple of p that is >= L)`.
 4. Count the unmarked cells. We do not store numbers below `L`.
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+class Solution {
+public:
+    vector<int> simpleSieve(int limit) {
+        if (limit < 2) return {};
+        vector<bool> isPrime(limit + 1, true);
+        isPrime[0] = isPrime[1] = false;
+        for (int p = 2; (long long)p * p <= limit; ++p) {
+            if (isPrime[p]) {
+                for (long long m = 1LL * p * p; m <= limit; m += p) isPrime[(int)m] = false;
+            }
+        }
+        vector<int> primes;
+        for (int i = 2; i <= limit; ++i) if (isPrime[i]) primes.push_back(i);
+        return primes;
+    }
+
+    int countPrimes(int n) {
+        if (n <= 2) return 0;
+        vector<bool> isPrime(n, true);
+        isPrime[0] = isPrime[1] = false;
+        for (int p = 2; (long long)p * p < n; ++p) {
+            if (isPrime[p]) {
+                for (long long m = 1LL * p * p; m < n; m += p) isPrime[(int)m] = false;
+            }
+        }
+        return (int)count(isPrime.begin(), isPrime.end(), true);
+    }
+
+    int countPrimesInRange(long long L, long long R) {
+        if (R <= 2 || L >= R) return 0;
+        L = max(L, 2LL);
+        int width = (int)(R - L);
+        vector<char> isPrime(width, 1);
+
+        int limit = (int)floor(sqrt((long double)(R - 1)));
+        vector<int> basePrimes = simpleSieve(limit);
+
+        for (int p : basePrimes) {
+            long long first = ((L + p - 1) / p) * 1LL * p;
+            long long start = max(1LL * p * p, first);
+            for (long long m = start; m < R; m += p) {
+                isPrime[(int)(m - L)] = 0;
+            }
+        }
+
+        return (int)count(isPrime.begin(), isPrime.end(), (char)1);
+    }
+
+    int countPrimesSegmented(int n) { return countPrimesInRange(2, n); }
+};
+
+int main() {
+    Solution sol;
+    cout << sol.countPrimes(10) << "\n";               // 4
+    cout << sol.countPrimes(2) << "\n";                // 0
+    cout << sol.countPrimes(100) << "\n";              // 25
+    cout << sol.countPrimesInRange(10, 20) << "\n";    // 4
+    cout << sol.countPrimesSegmented(10) << "\n";      // 4
+    return 0;
+}
+```
 
 ---
 
@@ -3701,6 +9450,107 @@ Dry run for `[1,2,3,4,5]`, `k = 2`:
   Node 1 points to 4; group_prev becomes 3.
 - Group 3: from 3 we reach 5 then `nullptr`, only one node left, so stop. Result `[2,1,4,3,5]`.
 
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct ListNode {
+    int val;
+    ListNode* next;
+    ListNode(int v = 0, ListNode* n = nullptr) : val(v), next(n) {}
+};
+
+ListNode* buildList(const vector<int>& values) {
+    ListNode dummy;
+    ListNode* tail = &dummy;
+    for (int v : values) {
+        tail->next = new ListNode(v);
+        tail = tail->next;
+    }
+    return dummy.next;
+}
+
+vector<int> toList(ListNode* head) {
+    vector<int> result;
+    while (head) {
+        result.push_back(head->val);
+        head = head->next;
+    }
+    return result;
+}
+
+void freeList(ListNode* head) {
+    while (head) {
+        ListNode* nxt = head->next;
+        delete head;
+        head = nxt;
+    }
+}
+
+class Solution {
+public:
+    ListNode* reverseKGroup(ListNode* head, int k) {
+        if (!head || k <= 1) return head;
+
+        ListNode dummy(0);
+        dummy.next = head;
+        ListNode* groupPrev = &dummy;
+
+        while (true) {
+            ListNode* kth = groupPrev;
+            for (int i = 0; i < k && kth; ++i) kth = kth->next;
+            if (!kth) return dummy.next;
+
+            ListNode* groupNext = kth->next;
+            ListNode* prev = groupNext;
+            ListNode* cur = groupPrev->next;
+            while (cur != groupNext) {
+                ListNode* nxt = cur->next;
+                cur->next = prev;
+                prev = cur;
+                cur = nxt;
+            }
+
+            ListNode* newTail = groupPrev->next;
+            groupPrev->next = kth;
+            groupPrev = newTail;
+        }
+    }
+};
+
+int main() {
+    Solution sol;
+
+    ListNode* h1 = buildList({1, 2, 3, 4, 5});
+    h1 = sol.reverseKGroup(h1, 2);
+    for (int x : toList(h1)) cout << x << " ";
+    cout << "\n";
+    freeList(h1);
+
+    ListNode* h2 = buildList({1, 2, 3, 4, 5});
+    h2 = sol.reverseKGroup(h2, 3);
+    for (int x : toList(h2)) cout << x << " ";
+    cout << "\n";
+    freeList(h2);
+
+    ListNode* h3 = buildList({1, 2, 3, 4, 5});
+    h3 = sol.reverseKGroup(h3, 1);
+    for (int x : toList(h3)) cout << x << " ";
+    cout << "\n";
+    freeList(h3);
+
+    ListNode* h4 = buildList({1, 2, 3, 4, 5});
+    h4 = sol.reverseKGroup(h4, 5);
+    for (int x : toList(h4)) cout << x << " ";
+    cout << "\n";
+    freeList(h4);
+
+    return 0;
+}
+```
+
 ---
 
 ## 99. LRU Cache
@@ -3742,6 +9592,111 @@ Dry run for capacity 2:
 - `get(1)` = -1, `get(3)` = 3 (moves 3 to front), `get(4)` = 4.
 
 Note: C++ `std::list` + `unordered_map` can do this with `splice`; we write the list by hand to show why it is O(1).
+
+
+### C++ Code
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct Node {
+    int key;
+    int value;
+    Node* prev;
+    Node* next;
+    Node(int k = 0, int v = 0) : key(k), value(v), prev(nullptr), next(nullptr) {}
+};
+
+class LRUCache {
+    int capacity;
+    unordered_map<int, Node*> data;
+    Node* head;
+    Node* tail;
+
+    void removeNode(Node* node) {
+        node->prev->next = node->next;
+        node->next->prev = node->prev;
+    }
+
+    void addFront(Node* node) {
+        Node* first = head->next;
+        node->prev = head;
+        node->next = first;
+        head->next = node;
+        first->prev = node;
+    }
+
+public:
+    explicit LRUCache(int cap) : capacity(cap) {
+        head = new Node();
+        tail = new Node();
+        head->next = tail;
+        tail->prev = head;
+    }
+
+    ~LRUCache() {
+        Node* cur = head;
+        while (cur) {
+            Node* nxt = cur->next;
+            delete cur;
+            cur = nxt;
+        }
+    }
+
+    int get(int key) {
+        auto it = data.find(key);
+        if (it == data.end()) return -1;
+        Node* node = it->second;
+        removeNode(node);
+        addFront(node);
+        return node->value;
+    }
+
+    void put(int key, int value) {
+        auto it = data.find(key);
+        if (it != data.end()) {
+            Node* node = it->second;
+            node->value = value;
+            removeNode(node);
+            addFront(node);
+            return;
+        }
+        if (capacity == 0) return;
+        if ((int)data.size() == capacity) {
+            Node* victim = tail->prev;
+            removeNode(victim);
+            data.erase(victim->key);
+            delete victim;
+        }
+        Node* node = new Node(key, value);
+        data[key] = node;
+        addFront(node);
+    }
+};
+
+int main() {
+    LRUCache cache(2);
+    cache.put(1, 1);
+    cache.put(2, 2);
+    cout << cache.get(1) << "\n"; // 1
+    cache.put(3, 3);
+    cout << cache.get(2) << "\n"; // -1
+    cache.put(4, 4);
+    cout << cache.get(1) << "\n"; // -1
+    cout << cache.get(3) << "\n"; // 3
+    cout << cache.get(4) << "\n"; // 4
+
+    LRUCache small(1);
+    small.put(2, 1);
+    small.put(2, 2);
+    cout << small.get(2) << "\n"; // 2
+    small.put(3, 3);
+    cout << small.get(2) << "\n"; // -1
+    cout << small.get(3) << "\n"; // 3
+
+    return 0;
+}
+```
 
 ---
 
