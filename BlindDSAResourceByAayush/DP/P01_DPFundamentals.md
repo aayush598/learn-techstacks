@@ -36,16 +36,21 @@ Find `F(5)` using DP.
 | 5 | 5 |
 
 ```python
-def fib(n):
-    # dp[i] = Fibonacci(i)
+def fibonacci(n):
+    # dp[i] = ith Fibonacci number
     dp = [0] * (n + 1)
+
     if n >= 1:
         dp[1] = 1
+
     for i in range(2, n + 1):
-        dp[i] = dp[i - 1] + dp[i - 2]
+        dp[i] = dp[i - 1] + dp[i - 2]  # use previous two answers
+
     return dp[n]
 
-print(fib(5))  # 5
+
+# Example
+print(fibonacci(5))  # 5
 ```
 
 ---
@@ -113,16 +118,24 @@ Transition: `dp[i]=min(dp[i-1]+cost[i-1], dp[i-2]+cost[i-2])`
 | 3 | min(10+20,0+15)=15 |
 
 ```python
-def min_cost_climbing(cost):
+def min_cost_climbing_stairs(cost):
     n = len(cost)
+
+    # dp[i] = minimum cost to reach step i
     dp = [0] * (n + 1)
     dp[0] = 0
     dp[1] = 0
+
     for i in range(2, n + 1):
-        dp[i] = min(dp[i - 1] + cost[i - 1], dp[i - 2] + cost[i - 2])
+        come_from_one_step = dp[i - 1] + cost[i - 1]
+        come_from_two_steps = dp[i - 2] + cost[i - 2]
+        dp[i] = min(come_from_one_step, come_from_two_steps)
+
     return dp[n]
 
-print(min_cost_climbing([10,15,20]))  # 15
+
+# Example
+print(min_cost_climbing_stairs([10, 15, 20]))  # 15
 ```
 
 ---
