@@ -1,11 +1,16 @@
-# P04 — Knapsack DP
+# P04 — Knapsack DP (Easy)
 
-## Pattern
-Choose items under limit (weight/capacity/sum/count).
+## Easy way to think
+For every item ask:
+- **Skip it**
+- **Take it** (if possible)
 
-- 0/1: each item once
-- Unbounded: unlimited use
-- Bounded: limited count
+Then store best answer for each capacity/sum.
+
+Types:
+- **0/1 Knapsack**: item can be used only once.
+- **Unbounded**: item can be used many times.
+- **Bounded**: item can be used limited times.
 
 ---
 
@@ -21,29 +26,54 @@ Max value with capacity `W`, each item used once.
 `9` (items weight 3 and 4)
 
 ### Procedure
-`dp[i][w]=max value using first i items`
+`dp[i][cap]` = best value using first `i` items and capacity `cap`.
 
-| i\w |0|1|2|3|4|5|6|7|
+For each item:
+- `not_take = dp[i-1][cap]`
+- `take = val + dp[i-1][cap-wt]` (only if it fits)
+
+| i\cap |0|1|2|3|4|5|6|7|
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-|0|0|0|0|0|0|0|0|0|
-|1(1,1)|0|1|1|1|1|1|1|1|
-|2(3,4)|0|1|1|4|5|5|5|5|
-|3(4,5)|0|1|1|4|5|6|6|9|
-|4(5,7)|0|1|1|4|5|7|8|9|
+|0 items|0|0|0|0|0|0|0|0|
+|item(1,1)|0|1|1|1|1|1|1|1|
+|item(3,4)|0|1|1|4|5|5|5|5|
+|item(4,5)|0|1|1|4|5|6|6|9|
+|item(5,7)|0|1|1|4|5|7|8|9|
 
 ```python
-def knapsack_01(wt, val, W):
-    n = len(wt)
-    dp = [[0] * (W + 1) for _ in range(n + 1)]
-    for i in range(1, n + 1):
-        for w in range(W + 1):
-            dp[i][w] = dp[i - 1][w]  # skip
-            if wt[i - 1] <= w:
-                dp[i][w] = max(dp[i][w], val[i - 1] + dp[i - 1][w - wt[i - 1]])
-    return dp[n][W]
+def knapsack_01(weights, values, capacity):
+    n = len(weights)
 
-print(knapsack_01([1,3,4,5],[1,4,5,7],7))  # 9
+    # dp[i][cap] = best value using first i items with capacity cap
+    dp = [[0] * (capacity + 1) for _ in range(n + 1)]
+
+    for i in range(1, n + 1):
+        wt = weights[i - 1]    # current item weight
+        val = values[i - 1]    # current item value
+
+        for cap in range(capacity + 1):
+            # Option 1: skip current item
+            not_take = dp[i - 1][cap]
+
+            # Option 2: take current item (if it fits)
+            take = 0
+            if wt <= cap:
+                remaining_capacity = cap - wt
+                take = val + dp[i - 1][remaining_capacity]
+
+            # choose better option
+            dp[i][cap] = max(not_take, take)
+
+    return dp[n][capacity]
+
+
+# Example
+print(knapsack_01([1, 3, 4, 5], [1, 4, 5, 7], 7))  # 9
 ```
+
+### Why `i-1`?
+Because in 0/1 knapsack one item can be used only once.
+So when we take current item, we must come from previous row (`i-1`).
 
 ---
 
@@ -59,29 +89,46 @@ Can we form target sum using subset?
 `True` (3+8)
 
 ### Procedure
-`dp[i][s]` = possible using first i items.
+`dp[i][s]` = True if sum `s` is possible using first `i` numbers.
 
-| sum | 0 |1|2|3|4|5|6|7|8|9|10|11 |
+| after item | 0 |1|2|3|4|5|6|7|8|9|10|11 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-|after 2|T|F|T|F|F|F|F|F|F|F|F|F|
-|after 3|T|F|T|T|F|T|F|F|F|F|F|F|
-|after 7|T|F|T|T|F|T|F|T|F|T|T|F|
-|after 8|T|F|T|T|F|T|F|T|T|T|T|T|
+|none|T|F|F|F|F|F|F|F|F|F|F|F|
+|2|T|F|T|F|F|F|F|F|F|F|F|F|
+|3|T|F|T|T|F|T|F|F|F|F|F|F|
+|7|T|F|T|T|F|T|F|T|F|T|T|F|
+|8|T|F|T|T|F|T|F|T|T|T|T|T|
 
 ```python
-def subset_sum(arr, target):
-    n = len(arr)
+def subset_sum(nums, target):
+    n = len(nums)
+
+    # dp[i][s] = can we make sum s using first i numbers?
     dp = [[False] * (target + 1) for _ in range(n + 1)]
+
+    # sum 0 is always possible
     for i in range(n + 1):
         dp[i][0] = True
+
     for i in range(1, n + 1):
+        num = nums[i - 1]
+
         for s in range(1, target + 1):
-            dp[i][s] = dp[i - 1][s]
-            if arr[i - 1] <= s:
-                dp[i][s] = dp[i][s] or dp[i - 1][s - arr[i - 1]]
+            # Option 1: skip this number
+            skip = dp[i - 1][s]
+
+            # Option 2: take this number
+            take = False
+            if num <= s:
+                take = dp[i - 1][s - num]
+
+            dp[i][s] = skip or take
+
     return dp[n][target]
 
-print(subset_sum([2,3,7,8,10], 11))  # True
+
+# Example
+print(subset_sum([2, 3, 7, 8, 10], 11))  # True
 ```
 
 ---
@@ -95,33 +142,48 @@ Count subsets with sum = k.
 `arr=[1,2,2,3], k=3`
 
 ### Output
-`3` ([1,2],[1,2],[3])
+`3` ([1,2], [1,2], [3])
 
 ### Procedure
-`dp[i][s] = number of subsets`
+`dp[i][s]` = number of subsets using first `i` numbers to make sum `s`.
 
 | i\sum |0|1|2|3|
 |---|---:|---:|---:|---:|
-|0|1|0|0|0|
+|no items|1|0|0|0|
 |1|1|1|0|0|
-|2|1|1|1|1|
-|2|1|1|2|2|
-|3|1|1|2|3|
+|1,2|1|1|1|1|
+|1,2,2|1|1|2|2|
+|1,2,2,3|1|1|2|3|
 
 ```python
-def count_subsets(arr, k):
-    n = len(arr)
-    dp = [[0] * (k + 1) for _ in range(n + 1)]
+def count_subsets(nums, target_sum):
+    n = len(nums)
+
+    # dp[i][s] = number of ways to make sum s using first i nums
+    dp = [[0] * (target_sum + 1) for _ in range(n + 1)]
+
+    # one way to make sum 0: pick nothing
     for i in range(n + 1):
         dp[i][0] = 1
-    for i in range(1, n + 1):
-        for s in range(k + 1):
-            dp[i][s] = dp[i - 1][s]
-            if arr[i - 1] <= s:
-                dp[i][s] += dp[i - 1][s - arr[i - 1]]
-    return dp[n][k]
 
-print(count_subsets([1,2,2,3], 3))  # 3
+    for i in range(1, n + 1):
+        num = nums[i - 1]
+
+        for s in range(target_sum + 1):
+            # skip current number
+            ways = dp[i - 1][s]
+
+            # take current number
+            if num <= s:
+                ways += dp[i - 1][s - num]
+
+            dp[i][s] = ways
+
+    return dp[n][target_sum]
+
+
+# Example
+print(count_subsets([1, 2, 2, 3], 3))  # 3
 ```
 
 ---
@@ -138,23 +200,39 @@ Can array be split into two subsets with equal sum?
 `True` ([1,5,5] and [11])
 
 ### Procedure
-Total=22, target=11. Use subset sum DP.
+Total = 22. Each part must be 11.
+So problem becomes: "Is there subset with sum 11?"
 
 ```python
-def can_partition(arr):
-    total = sum(arr)
+def can_partition(nums):
+    total = sum(nums)
+
+    # odd total cannot be split equally
     if total % 2 == 1:
         return False
+
     target = total // 2
+
+    # dp[s] = can we make sum s?
     dp = [False] * (target + 1)
     dp[0] = True
-    for x in arr:
-        for s in range(target, x - 1, -1):
-            dp[s] = dp[s] or dp[s - x]
+
+    for num in nums:
+        # go backward so same number is not used twice
+        for s in range(target, num - 1, -1):
+            if dp[s - num]:
+                dp[s] = True
+
     return dp[target]
 
-print(can_partition([1,5,11,5]))  # True
+
+# Example
+print(can_partition([1, 5, 11, 5]))  # True
 ```
+
+### Easy rule
+- 0/1 (use once) -> loop capacity/sum **backward** in 1D.
+- Unbounded (use many times) -> loop **forward**.
 
 ---
 
@@ -170,9 +248,10 @@ Max value with unlimited items.
 `27` (4+4+2 => 11+11+5)
 
 ### Procedure
-For unbounded, allow same item again: `dp[w] = max(dp[w], dp[w-wt]+val)`.
+`dp[cap]` = best value for capacity `cap`.
+Because item can be reused, we use `dp[cap - wt]` from same array.
 
-| w | best dp[w] |
+| cap | best dp[cap] |
 |---:|---:|
 |0|0|
 |2|5|
@@ -182,15 +261,25 @@ For unbounded, allow same item again: `dp[w] = max(dp[w], dp[w-wt]+val)`.
 |10|27|
 
 ```python
-def unbounded_knapsack(wt, val, W):
-    dp = [0] * (W + 1)
-    for w in range(W + 1):
-        for i in range(len(wt)):
-            if wt[i] <= w:
-                dp[w] = max(dp[w], dp[w - wt[i]] + val[i])
-    return dp[W]
+def unbounded_knapsack(weights, values, capacity):
+    # dp[cap] = maximum value possible with capacity cap
+    dp = [0] * (capacity + 1)
 
-print(unbounded_knapsack([2,4,6],[5,11,13],10))  # 27
+    for cap in range(capacity + 1):
+        for i in range(len(weights)):
+            wt = weights[i]
+            val = values[i]
+
+            if wt <= cap:
+                # item can be reused, so use dp[cap - wt]
+                take = val + dp[cap - wt]
+                dp[cap] = max(dp[cap], take)
+
+    return dp[capacity]
+
+
+# Example
+print(unbounded_knapsack([2, 4, 6], [5, 11, 13], 10))  # 27
 ```
 
 ---
@@ -207,7 +296,7 @@ Minimum coins to make amount. Infinite coins.
 `3` (5+5+1)
 
 ### Procedure
-`dp[a]=min coins for amount a`
+`dp[a]` = minimum coins needed for amount `a`.
 
 | a | dp[a] |
 |---:|---:|
@@ -227,15 +316,23 @@ Minimum coins to make amount. Infinite coins.
 ```python
 def coin_change_min(coins, amount):
     INF = 10**9
-    dp = [INF] * (amount + 1)
-    dp[0] = 0
-    for a in range(1, amount + 1):
-        for c in coins:
-            if a - c >= 0:
-                dp[a] = min(dp[a], dp[a - c] + 1)
-    return -1 if dp[amount] == INF else dp[amount]
 
-print(coin_change_min([1,2,5], 11))  # 3
+    # dp[a] = minimum coins to make amount a
+    dp = [INF] * (amount + 1)
+    dp[0] = 0  # 0 coins for amount 0
+
+    for a in range(1, amount + 1):
+        for coin in coins:
+            if coin <= a:
+                dp[a] = min(dp[a], 1 + dp[a - coin])
+
+    if dp[amount] == INF:
+        return -1
+    return dp[amount]
+
+
+# Example
+print(coin_change_min([1, 2, 5], 11))  # 3
 ```
 
 ---
@@ -256,14 +353,20 @@ Ways: [5], [2+2+1], [2+1+1+1], [1+1+1+1+1]
 
 ```python
 def coin_change_ways(amount, coins):
+    # dp[a] = number of ways to make amount a
     dp = [0] * (amount + 1)
     dp[0] = 1
-    for c in coins:  # coins outer => combinations
-        for a in range(c, amount + 1):
-            dp[a] += dp[a - c]
+
+    # coins outer loop => combinations (not permutations)
+    for coin in coins:
+        for a in range(coin, amount + 1):
+            dp[a] = dp[a] + dp[a - coin]
+
     return dp[amount]
 
-print(coin_change_ways(5, [1,2,5]))  # 4
+
+# Example
+print(coin_change_ways(5, [1, 2, 5]))  # 4
 ```
 
 ---
@@ -286,17 +389,27 @@ Count subsets with sum 4 => 5.
 ```python
 def target_sum(nums, target):
     total = sum(nums)
+
+    # P must be integer and valid
     if (total + target) % 2 == 1 or abs(target) > total:
         return 0
+
     P = (total + target) // 2
+
+    # dp[s] = number of subsets with sum s
     dp = [0] * (P + 1)
     dp[0] = 1
-    for x in nums:
-        for s in range(P, x - 1, -1):
-            dp[s] += dp[s - x]
+
+    # 0/1 subset count => go backward
+    for num in nums:
+        for s in range(P, num - 1, -1):
+            dp[s] += dp[s - num]
+
     return dp[P]
 
-print(target_sum([1,1,1,1,1], 3))  # 5
+
+# Example
+print(target_sum([1, 1, 1, 1, 1], 3))  # 5
 ```
 
 ---
@@ -327,16 +440,25 @@ Rod length `n`, price for each length. Max profit.
 |8|22|2+6|
 
 ```python
-def rod_cutting(price, n):
+def rod_cutting(prices, n):
+    # dp[length] = maximum profit for rod of this length
     dp = [0] * (n + 1)
+
     for length in range(1, n + 1):
         best = 0
+
         for cut in range(1, length + 1):
-            best = max(best, price[cut - 1] + dp[length - cut])
+            cut_price = prices[cut - 1]
+            remaining_length = length - cut
+            best = max(best, cut_price + dp[remaining_length])
+
         dp[length] = best
+
     return dp[n]
 
-print(rod_cutting([1,5,8,9,10,17,17,20], 8))  # 22
+
+# Example
+print(rod_cutting([1, 5, 8, 9, 10, 17, 17, 20], 8))  # 22
 ```
 
 ---
@@ -353,22 +475,29 @@ Each item has limited count. Max value within capacity.
 `13` (two items of wt2 and one of wt3)
 
 ### Procedure
-Expand by count or use k-loop.
-
-| choice | weight | value |
-|---|---:|---:|
-|2,2,3|7|13|
+Simple way: use the same item one time, repeat that count times.
 
 ```python
-def bounded_knapsack(wt, val, count, W):
-    dp = [0] * (W + 1)
-    for i in range(len(wt)):
-        for _ in range(count[i]):
-            for w in range(W, wt[i]-1, -1):
-                dp[w] = max(dp[w], dp[w-wt[i]] + val[i])
-    return dp[W]
+def bounded_knapsack(weights, values, counts, capacity):
+    # dp[cap] = best value for capacity cap
+    dp = [0] * (capacity + 1)
 
-print(bounded_knapsack([2,3],[4,5],[2,1],7))  # 13
+    for i in range(len(weights)):
+        wt = weights[i]
+        val = values[i]
+        item_count = counts[i]
+
+        # use this item one-by-one, up to item_count times
+        for _ in range(item_count):
+            for cap in range(capacity, wt - 1, -1):
+                take = val + dp[cap - wt]
+                dp[cap] = max(dp[cap], take)
+
+    return dp[capacity]
+
+
+# Example
+print(bounded_knapsack([2, 3], [4, 5], [2, 1], 7))  # 13
 ```
 
 ---
@@ -382,34 +511,36 @@ Pick at most one item from each group. Max value.
 `groups=[[(2,4),(3,5)],[(1,3),(4,7)]], W=5`
 
 ### Output
-`10` (pick value 3 from group2 wt1 and value 7? no, choose (3,5)+(1,3)=8 or (2,4)+(1,3)=7 or (4,7)=7 or (3,5)? wait W=5: (2,4)+(1,3)=7, (3,5)=5, (4,7) too heavy)
+`7`
 
 ### Procedure
-For each group, try options on previous dp.
-
-| group | option taken | dp best at W=5 |
-|---|---|---:|
-|init|none|0|
-|g1|(2,4)|4|
-|g1|(3,5)|5|
-|g2 + g1(2,4)|(1,3)|7|
+For each group, build a new dp from previous group dp.
 
 ```python
-def group_knapsack(groups, W):
-    dp = [-10**9] * (W + 1)
+def group_knapsack(groups, capacity):
+    # dp[cap] = best value after processing previous groups
+    dp = [-10**9] * (capacity + 1)
     dp[0] = 0
+
     for group in groups:
-        new = dp[:]
-        for w in range(W + 1):
-            if dp[w] < 0:
+        new_dp = dp[:]  # option: take nothing from this group
+
+        for cap in range(capacity + 1):
+            if dp[cap] < 0:
                 continue
+
             for wt, val in group:
-                if w + wt <= W:
-                    new[w+wt] = max(new[w+wt], dp[w] + val)
-        dp = new
+                new_cap = cap + wt
+                if new_cap <= capacity:
+                    new_dp[new_cap] = max(new_dp[new_cap], dp[cap] + val)
+
+        dp = new_dp
+
     return max(dp)
 
-print(group_knapsack([[(2,4),(3,5)],[(1,3),(4,7)]], 5))  # 7
+
+# Example
+print(group_knapsack([[(2, 4), (3, 5)], [(1, 3), (4, 7)]], 5))  # 7
 ```
 
 ---
@@ -426,26 +557,37 @@ Item has weight and volume. Max value.
 `22`
 
 ### Procedure
-`dp[w][v]=max value`.
+Use 2D capacity state: `dp[w][v]`.
 
 ```python
-def two_constraint_knapsack(wt, vol, val, W, V):
-    dp = [[0]*(V+1) for _ in range(W+1)]
-    for i in range(len(wt)):
-        for w in range(W, wt[i]-1, -1):
-            for v in range(V, vol[i]-1, -1):
-                dp[w][v] = max(dp[w][v], dp[w-wt[i]][v-vol[i]] + val[i])
-    return dp[W][V]
+def two_constraint_knapsack(weights, volumes, values, max_weight, max_volume):
+    # dp[w][v] = max value with weight w and volume v
+    dp = [[0] * (max_volume + 1) for _ in range(max_weight + 1)]
 
-print(two_constraint_knapsack([1,2,3],[2,1,3],[6,10,12],5,5))  # 22
+    for i in range(len(weights)):
+        wt = weights[i]
+        vol = volumes[i]
+        val = values[i]
+
+        # backward because 0/1 (use once)
+        for w in range(max_weight, wt - 1, -1):
+            for v in range(max_volume, vol - 1, -1):
+                take = val + dp[w - wt][v - vol]
+                dp[w][v] = max(dp[w][v], take)
+
+    return dp[max_weight][max_volume]
+
+
+# Example
+print(two_constraint_knapsack([1, 2, 3], [2, 1, 3], [6, 10, 12], 5, 5))  # 22
 ```
 
 ---
 
-## 13) Knapsack with Exact Weight / Reconstruction
+## 13) Knapsack with Reconstruction
 
 ### Question
-Can achieve exact weight? also return chosen item indices.
+Return max value and chosen item indices.
 
 ### Input
 `wt=[1,3,4,5], val=[1,4,5,7], W=7`
@@ -454,22 +596,35 @@ Can achieve exact weight? also return chosen item indices.
 `(9, [1,2])`
 
 ### Procedure
-Backtrack from dp table.
+Build dp table, then move backward to see which items were taken.
 
 ```python
-def knapsack_reconstruct(wt, val, W):
-    n=len(wt)
-    dp=[[0]*(W+1) for _ in range(n+1)]
-    for i in range(1,n+1):
-        for w in range(W+1):
-            dp[i][w]=dp[i-1][w]
-            if wt[i-1]<=w:
-                dp[i][w]=max(dp[i][w], dp[i-1][w-wt[i-1]]+val[i-1])
-    w=W; chosen=[]
-    for i in range(n,0,-1):
-        if dp[i][w]!=dp[i-1][w]:
-            chosen.append(i-1); w-=wt[i-1]
-    return dp[n][W], chosen[::-1]
+def knapsack_reconstruct(weights, values, capacity):
+    n = len(weights)
+    dp = [[0] * (capacity + 1) for _ in range(n + 1)]
 
-print(knapsack_reconstruct([1,3,4,5],[1,4,5,7],7))  # (9, [1,2])
+    # build table
+    for i in range(1, n + 1):
+        wt = weights[i - 1]
+        val = values[i - 1]
+        for cap in range(capacity + 1):
+            dp[i][cap] = dp[i - 1][cap]  # skip
+            if wt <= cap:
+                dp[i][cap] = max(dp[i][cap], val + dp[i - 1][cap - wt])
+
+    # reconstruct chosen items
+    cap = capacity
+    chosen = []
+    for i in range(n, 0, -1):
+        if dp[i][cap] != dp[i - 1][cap]:
+            item_index = i - 1
+            chosen.append(item_index)
+            cap -= weights[item_index]
+
+    chosen.reverse()
+    return dp[n][capacity], chosen
+
+
+# Example
+print(knapsack_reconstruct([1, 3, 4, 5], [1, 4, 5, 7], 7))  # (9, [1, 2])
 ```
