@@ -32,19 +32,33 @@ Options:
 |A1A2A3|1 or 2|min(0+9000+10*30*60,1500+0+10*5*60)=4500|4500|
 
 ```python
-def mcm(p):
-    n = len(p) - 1
+def matrix_chain_multiplication(dimensions):
+    # dimensions example: [10,30,5,60]
+    # matrix 1: 10x30, matrix 2: 30x5, matrix 3: 5x60
+    n = len(dimensions) - 1
+
+    # dp[i][j] = minimum cost to multiply matrices i..j
     dp = [[0] * (n + 1) for _ in range(n + 1)]
-    for L in range(2, n + 1):
-        for i in range(1, n - L + 2):
-            j = i + L - 1
+
+    for length in range(2, n + 1):  # interval length
+        for i in range(1, n - length + 2):
+            j = i + length - 1
             dp[i][j] = float('inf')
+
+            # try every split point
             for k in range(i, j):
-                cost = dp[i][k] + dp[k + 1][j] + p[i - 1] * p[k] * p[j]
-                dp[i][j] = min(dp[i][j], cost)
+                cost_left = dp[i][k]
+                cost_right = dp[k + 1][j]
+                cost_multiply = dimensions[i - 1] * dimensions[k] * dimensions[j]
+
+                total_cost = cost_left + cost_right + cost_multiply
+                dp[i][j] = min(dp[i][j], total_cost)
+
     return dp[1][n] if n >= 1 else 0
 
-print(mcm([10,30,5,60]))  # 4500
+
+# Example
+print(matrix_chain_multiplication([10, 30, 5, 60]))  # 4500
 ```
 
 ---
@@ -76,19 +90,30 @@ Add 0 and n: `[0,1,3,4,5,7]`.
 |0,5|0..7|2|16|
 
 ```python
-def min_cut_stick(n, cuts):
+def min_cost_cut_stick(n, cuts):
+    # add stick ends
     cuts = sorted([0] + cuts + [n])
     m = len(cuts)
+
+    # dp[i][j] = minimum cost to cut between cuts[i] and cuts[j]
     dp = [[0] * m for _ in range(m)]
-    for L in range(2, m):
-        for i in range(0, m - L):
-            j = i + L
+
+    for length in range(2, m):
+        for i in range(0, m - length):
+            j = i + length
             dp[i][j] = float('inf')
+
             for k in range(i + 1, j):
-                dp[i][j] = min(dp[i][j], dp[i][k] + dp[k][j] + (cuts[j] - cuts[i]))
+                left_cost = dp[i][k]
+                right_cost = dp[k][j]
+                current_cut_cost = cuts[j] - cuts[i]
+                dp[i][j] = min(dp[i][j], left_cost + right_cost + current_cut_cost)
+
     return dp[0][m - 1]
 
-print(min_cut_stick(7,[1,3,4,5]))  # 16
+
+# Example
+print(min_cost_cut_stick(7, [1, 3, 4, 5]))  # 16
 ```
 
 ---

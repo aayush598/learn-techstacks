@@ -105,23 +105,29 @@ Track `prev` index.
 def print_lis(nums):
     n = len(nums)
     dp = [1] * n
-    prev = [-1] * n
-    best = 0
+    prev_index = [-1] * n
+    best_end = 0
+
     for i in range(n):
         for j in range(i):
             if nums[j] < nums[i] and dp[j] + 1 > dp[i]:
                 dp[i] = dp[j] + 1
-                prev[i] = j
-        if dp[i] > dp[best]:
-            best = i
-    ans = []
-    cur = best
-    while cur != -1:
-        ans.append(nums[cur])
-        cur = prev[cur]
-    return ans[::-1]
+                prev_index[i] = j
+        if dp[i] > dp[best_end]:
+            best_end = i
 
-print(print_lis([10,9,2,5,3,7,101,18]))
+    # rebuild sequence by walking back
+    result = []
+    current = best_end
+    while current != -1:
+        result.append(nums[current])
+        current = prev_index[current]
+
+    return result[::-1]
+
+
+# Example
+print(print_lis([10, 9, 2, 5, 3, 7, 101, 18]))
 ```
 
 ---
