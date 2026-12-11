@@ -30,15 +30,20 @@ Track minimum price so far.
 |5|4|1|3|
 
 ```python
-def stock_1(prices):
-    min_price = 10**18
-    ans = 0
-    for p in prices:
-        min_price = min(min_price, p)
-        ans = max(ans, p - min_price)
-    return ans
+def stock_buy_sell_one(prices):
+    min_price_so_far = float('inf')
+    best_profit = 0
 
-print(stock_1([7,1,5,3,6,4]))  # 5
+    for price in prices:
+        min_price_so_far = min(min_price_so_far, price)
+        profit_if_sell_today = price - min_price_so_far
+        best_profit = max(best_profit, profit_if_sell_today)
+
+    return best_profit
+
+
+# Example
+print(stock_buy_sell_one([7, 1, 5, 3, 6, 4]))  # 5
 ```
 
 ---
@@ -70,15 +75,22 @@ DP states:
 |5|4|max(1,3)=3|max(7,3+4)=7|
 
 ```python
-def stock_2(prices):
-    hold = -10**18
-    cash = 0
-    for p in prices:
-        hold = max(hold, cash - p)   # buy
-        cash = max(cash, hold + p)   # sell
+def stock_unlimited(prices):
+    hold = -10**18  # max profit when holding a stock
+    cash = 0        # max profit when not holding
+
+    for price in prices:
+        buy_today = cash - price
+        hold = max(hold, buy_today)
+
+        sell_today = hold + price
+        cash = max(cash, sell_today)
+
     return cash
 
-print(stock_2([7,1,5,3,6,4]))  # 7
+
+# Example
+print(stock_unlimited([7, 1, 5, 3, 6, 4]))  # 7
 ```
 
 ---
@@ -109,17 +121,25 @@ At most 2 buy-sell transactions.
 |4|0|4|2|6|
 
 ```python
-def stock_3(prices):
-    buy1 = buy2 = float('inf')
-    sell1 = sell2 = 0
-    for p in prices:
-        buy1 = min(buy1, p)
-        sell1 = max(sell1, p - buy1)
-        buy2 = min(buy2, p - sell1)
-        sell2 = max(sell2, p - buy2)
-    return sell2
+def stock_at_most_two(prices):
+    buy1_cost = float('inf')
+    profit_after_sell1 = 0
+    buy2_cost = float('inf')
+    profit_after_sell2 = 0
 
-print(stock_3([3,3,5,0,0,3,1,4]))  # 6
+    for price in prices:
+        buy1_cost = min(buy1_cost, price)
+        profit_after_sell1 = max(profit_after_sell1, price - buy1_cost)
+
+        # second buy uses profit from first sell
+        buy2_cost = min(buy2_cost, price - profit_after_sell1)
+        profit_after_sell2 = max(profit_after_sell2, price - buy2_cost)
+
+    return profit_after_sell2
+
+
+# Example
+print(stock_at_most_two([3, 3, 5, 0, 0, 3, 1, 4]))  # 6
 ```
 
 ---
@@ -139,19 +159,30 @@ At most `k` transactions.
 DP arrays by transaction number.
 
 ```python
-def stock_4(k, prices):
+def stock_at_most_k_transactions(k, prices):
     n = len(prices)
-    if k >= n // 2:
-        return sum(max(0, prices[i] - prices[i-1]) for i in range(1, n))
-    buy = [float('inf')] * (k + 1)
-    sell = [0] * (k + 1)
-    for p in prices:
-        for t in range(1, k + 1):
-            buy[t] = min(buy[t], p - sell[t - 1])
-            sell[t] = max(sell[t], p - buy[t])
-    return sell[k]
 
-print(stock_4(2,[2,4,1]))  # 2
+    # if many transactions allowed, take every positive rise
+    if k >= n // 2:
+        profit = 0
+        for i in range(1, n):
+            if prices[i] > prices[i - 1]:
+                profit += prices[i] - prices[i - 1]
+        return profit
+
+    buy_cost = [float('inf')] * (k + 1)
+    sell_profit = [0] * (k + 1)
+
+    for price in prices:
+        for t in range(1, k + 1):
+            buy_cost[t] = min(buy_cost[t], price - sell_profit[t - 1])
+            sell_profit[t] = max(sell_profit[t], price - buy_cost[t])
+
+    return sell_profit[k]
+
+
+# Example
+print(stock_at_most_k_transactions(2, [2, 4, 1]))  # 2
 ```
 
 ---
@@ -179,18 +210,23 @@ States: `hold`, `sold`, `rest`.
 |4|2|1|3|2|
 
 ```python
-def stock_cooldown(prices):
-    hold = -10**18
-    sold = 0
-    rest = 0
-    for p in prices:
-        prev_sold = sold
-        sold = hold + p
-        hold = max(hold, rest - p)
-        rest = max(rest, prev_sold)
+def stock_with_cooldown(prices):
+    hold = -10**18  # holding stock
+    sold = 0        # just sold today
+    rest = 0        # doing nothing / cooldown
+
+    for price in prices:
+        previous_sold = sold
+
+        sold = hold + price                 # sell today
+        hold = max(hold, rest - price)      # buy today (only after rest)
+        rest = max(rest, previous_sold)     # cooldown/rest
+
     return max(sold, rest)
 
-print(stock_cooldown([1,2,3,0,2]))  # 3
+
+# Example
+print(stock_with_cooldown([1, 2, 3, 0, 2]))  # 3
 ```
 
 ---
@@ -217,15 +253,22 @@ Unlimited transactions but pay fee on each sell.
 |9|1|8|
 
 ```python
-def stock_fee(prices, fee):
-    hold = -prices[0]
-    cash = 0
-    for p in prices[1:]:
-        cash = max(cash, hold + p - fee)
-        hold = max(hold, cash - p)
+def stock_with_fee(prices, fee):
+    hold = -prices[0]  # bought first stock
+    cash = 0           # no stock
+
+    for price in prices[1:]:
+        sell_today = hold + price - fee
+        cash = max(cash, sell_today)
+
+        buy_today = cash - price
+        hold = max(hold, buy_today)
+
     return cash
 
-print(stock_fee([1,3,2,8,4,9], 2))  # 8
+
+# Example
+print(stock_with_fee([1, 3, 2, 8, 4, 9], 2))  # 8
 ```
 
 ---
@@ -251,20 +294,36 @@ Max profit with exactly/at most k transactions.
 |2|0|0|4|4|4|7|
 
 ```python
-def stock_at_most_k(k, prices):
-    n=len(prices)
-    if n==0: return 0
-    if k>=n//2:
-        return sum(max(0,prices[i]-prices[i-1]) for i in range(1,n))
-    dp=[[0]*n for _ in range(k+1)]
-    for t in range(1,k+1):
-        best=-prices[0]
-        for d in range(1,n):
-            dp[t][d]=max(dp[t][d-1], prices[d]+best)
-            best=max(best, dp[t-1][d]-prices[d])
-    return dp[k][n-1]
+def stock_at_most_k_table(k, prices):
+    n = len(prices)
+    if n == 0:
+        return 0
 
-print(stock_at_most_k(2,[3,2,6,5,0,3]))  # 7
+    # quick case: unlimited transactions
+    if k >= n // 2:
+        profit = 0
+        for i in range(1, n):
+            if prices[i] > prices[i - 1]:
+                profit += prices[i] - prices[i - 1]
+        return profit
+
+    # dp[t][day] = max profit using at most t transactions up to day
+    dp = [[0] * n for _ in range(k + 1)]
+
+    for t in range(1, k + 1):
+        best_buy_state = -prices[0]  # max(dp[t-1][day] - prices[day])
+        for day in range(1, n):
+            do_nothing = dp[t][day - 1]
+            sell_today = prices[day] + best_buy_state
+            dp[t][day] = max(do_nothing, sell_today)
+
+            best_buy_state = max(best_buy_state, dp[t - 1][day] - prices[day])
+
+    return dp[k][n - 1]
+
+
+# Example
+print(stock_at_most_k_table(2, [3, 2, 6, 5, 0, 3]))  # 7
 ```
 
 ---
@@ -284,14 +343,22 @@ Must hold at least 1 day after buy (sell not on same day) - standard; mandatory 
 State machine enforces not-holding end by returning max(cash, sold).
 
 ```python
-def stock_mandatory_flat(prices):
-    hold=-10**9
-    cash=0
-    for p in prices:
-        new_cash=max(cash, hold+p)  # can sell => flat
-        new_hold=max(hold, cash-p)  # can buy
-        hold,cash=new_hold,new_cash
-    return cash  # mandatory flat
+def stock_must_end_flat(prices):
+    hold = -10**9  # holding stock
+    cash = 0       # not holding stock
 
-print(stock_mandatory_flat([1,2,3,0,2]))  # 3
+    for price in prices:
+        sell_today = hold + price
+        buy_today = cash - price
+
+        new_cash = max(cash, sell_today)
+        new_hold = max(hold, buy_today)
+
+        hold, cash = new_hold, new_cash
+
+    return cash  # must not hold stock at end
+
+
+# Example
+print(stock_must_end_flat([1, 2, 3, 0, 2]))  # 3
 ```

@@ -42,23 +42,30 @@ class Node:
         self.right = right
 
 
-def max_sum_non_adjacent(root):
-    # returns (skip, take)
+def max_sum_non_adjacent_nodes(root):
+    # returns (best_if_skip_node, best_if_take_node)
     def dfs(node):
         if not node:
             return (0, 0)
-        ls, lt = dfs(node.left)
-        rs, rt = dfs(node.right)
-        take = node.val + ls + rs
-        skip = max(ls, lt) + max(rs, rt)
-        return (skip, take)
 
-    return max(dfs(root))
+        left_skip, left_take = dfs(node.left)
+        right_skip, right_take = dfs(node.right)
+
+        # if we take this node, children cannot be taken
+        take_this = node.val + left_skip + right_skip
+
+        # if we skip this node, children may be taken or skipped
+        skip_this = max(left_skip, left_take) + max(right_skip, right_take)
+
+        return (skip_this, take_this)
+
+    skip_root, take_root = dfs(root)
+    return max(skip_root, take_root)
 
 
 # Example
 root = Node(1, Node(2, None, Node(4)), Node(3, None, Node(5)))
-print(max_sum_non_adjacent(root))  # 10
+print(max_sum_non_adjacent_nodes(root))  # 10
 ```
 
 ---
@@ -99,24 +106,29 @@ class Node:
         self.right = right
 
 
-def diameter(root):
-    ans = 0
+def tree_diameter(root):
+    best_diameter = 0
 
     def height(node):
-        nonlocal ans
+        nonlocal best_diameter
         if not node:
             return 0
-        lh = height(node.left)
-        rh = height(node.right)
-        ans = max(ans, lh + rh)
-        return 1 + max(lh, rh)
+
+        left_height = height(node.left)
+        right_height = height(node.right)
+
+        # path passing through this node
+        best_diameter = max(best_diameter, left_height + right_height)
+
+        return 1 + max(left_height, right_height)
 
     height(root)
-    return ans
+    return best_diameter
 
 
+# Example
 root = Node(1, Node(2, Node(4), Node(5)), Node(3))
-print(diameter(root))  # 3
+print(tree_diameter(root))  # 3
 ```
 
 ---

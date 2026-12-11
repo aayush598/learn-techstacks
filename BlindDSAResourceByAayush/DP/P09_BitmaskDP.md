@@ -23,22 +23,31 @@ Mask 0000 -> 0
 Assign worker 0 to job 1 (cost 2), worker 1 to job 2 (cost 3), worker 2 to job 0 (cost 5), worker 3 to job 3 (cost 4) total 13.
 
 ```python
-def assign_jobs(cost):
+def assign_jobs_min_cost(cost):
     n = len(cost)
-    N = 1 << n
-    dp = [10**9] * N
+    total_masks = 1 << n
+
+    # dp[mask] = minimum cost after assigning jobs in mask
+    dp = [10**9] * total_masks
     dp[0] = 0
-    for mask in range(N):
-        worker = bin(mask).count('1')
+
+    for mask in range(total_masks):
+        worker = bin(mask).count('1')  # next worker index
         if worker >= n:
             continue
-        for job in range(n):
-            if not (mask & (1 << job)):
-                nmask = mask | (1 << job)
-                dp[nmask] = min(dp[nmask], dp[mask] + cost[worker][job])
-    return dp[N - 1]
 
-print(assign_jobs([[9,2,7,8],[6,4,3,7],[5,8,1,8],[7,6,9,4]]))  # 13
+        for job in range(n):
+            job_is_free = (mask & (1 << job)) == 0
+            if job_is_free:
+                new_mask = mask | (1 << job)
+                new_cost = dp[mask] + cost[worker][job]
+                dp[new_mask] = min(dp[new_mask], new_cost)
+
+    return dp[total_masks - 1]
+
+
+# Example
+print(assign_jobs_min_cost([[9, 2, 7, 8], [6, 4, 3, 7], [5, 8, 1, 8], [7, 6, 9, 4]]))  # 13
 ```
 
 ---
@@ -61,30 +70,41 @@ Start at 0.
 Example route: 0->1->3->2->0 = 10+25+30+15 = 80.
 
 ```python
-def tsp(dist):
+def tsp_min_cost(dist):
     n = len(dist)
-    N = 1 << n
+    total_masks = 1 << n
     INF = 10**9
-    dp = [[INF] * n for _ in range(N)]
-    dp[1][0] = 0  # visited city 0, at 0
-    for mask in range(N):
+
+    # dp[mask][i] = min cost to visit cities in mask and end at city i
+    dp = [[INF] * n for _ in range(total_masks)]
+    dp[1][0] = 0  # start at city 0
+
+    for mask in range(total_masks):
         for i in range(n):
             if dp[mask][i] == INF:
                 continue
             if not (mask & (1 << i)):
                 continue
+
             for j in range(n):
                 if mask & (1 << j):
-                    continue
-                nmask = mask | (1 << j)
-                dp[nmask][j] = min(dp[nmask][j], dp[mask][i] + dist[i][j])
-    ans = INF
-    full = N - 1
-    for i in range(n):
-        ans = min(ans, dp[full][i] + dist[i][0])
-    return ans
+                    continue  # already visited
 
-print(tsp([[0,10,15,20],[10,0,35,25],[15,35,0,30],[20,25,30,0]]))  # 80
+                new_mask = mask | (1 << j)
+                new_cost = dp[mask][i] + dist[i][j]
+                dp[new_mask][j] = min(dp[new_mask][j], new_cost)
+
+    # return to start city
+    full_mask = total_masks - 1
+    answer = INF
+    for i in range(n):
+        answer = min(answer, dp[full_mask][i] + dist[i][0])
+
+    return answer
+
+
+# Example
+print(tsp_min_cost([[0, 10, 15, 20], [10, 0, 35, 25], [15, 35, 0, 30], [20, 25, 30, 0]]))  # 80
 ```
 
 ---
@@ -115,21 +135,30 @@ N people, N tasks. `can[i][j]` is 1 if person i can do task j. Count assignments
 |111|3|3|
 
 ```python
-def count_assignments(can):
-    n = len(can)
-    N = 1 << n
-    dp = [0] * N
+def count_assignments(can_do):
+    n = len(can_do)
+    total_masks = 1 << n
+
+    # dp[mask] = number of ways to assign tasks in mask to first k people
+    dp = [0] * total_masks
     dp[0] = 1
-    for mask in range(N):
+
+    for mask in range(total_masks):
         person = bin(mask).count('1')
         if person >= n:
             continue
-        for task in range(n):
-            if not (mask & (1 << task)) and can[person][task]:
-                dp[mask | (1 << task)] += dp[mask]
-    return dp[N - 1]
 
-print(count_assignments([[1,1,0],[0,1,1],[1,0,1]]))  # 3
+        for task in range(n):
+            task_free = (mask & (1 << task)) == 0
+            if task_free and can_do[person][task] == 1:
+                new_mask = mask | (1 << task)
+                dp[new_mask] += dp[mask]
+
+    return dp[total_masks - 1]
+
+
+# Example
+print(count_assignments([[1, 1, 0], [0, 1, 1], [1, 0, 1]]))  # 3
 ```
 
 ---
@@ -151,30 +180,42 @@ Total 20, each subset sum 5.
 ```python
 from functools import lru_cache
 
-def can_partition_k(nums, k):
+
+def can_partition_k_subsets(nums, k):
     total = sum(nums)
     if total % k != 0:
         return False
-    target = total // k
+
+    target_sum = total // k
     nums.sort(reverse=True)
-    if nums[0] > target:
+    if nums[0] > target_sum:
         return False
 
     @lru_cache(None)
-    def dp(mask, cur_sum):
+    def can_make(mask, current_sum):
         if mask == (1 << len(nums)) - 1:
             return True
-        for i in range(len(nums)):
-            if mask & (1 << i):
-                continue
-            if cur_sum + nums[i] > target:
-                continue
-            if dp(mask | (1 << i), (cur_sum + nums[i]) % target):
-                return True
-        return False
-    return dp(0, 0)
 
-print(can_partition_k([4,3,2,3,5,2,1], 4))  # True
+        for i in range(len(nums)):
+            already_used = mask & (1 << i)
+            if already_used:
+                continue
+
+            if current_sum + nums[i] > target_sum:
+                continue
+
+            next_mask = mask | (1 << i)
+            next_sum = (current_sum + nums[i]) % target_sum
+            if can_make(next_mask, next_sum):
+                return True
+
+        return False
+
+    return can_make(0, 0)
+
+
+# Example
+print(can_partition_k_subsets([4, 3, 2, 3, 5, 2, 1], 4))  # True
 ```
 
 ---
@@ -195,20 +236,37 @@ Count paths that visit every node exactly once in a small graph.
 
 ```python
 def count_hamiltonian_paths(adj):
-    n=len(adj)
-    N=1<<n
-    dp=[[0]*n for _ in range(N)]
-    for i in range(n): dp[1<<i][i]=1
-    for mask in range(N):
-        for i in range(n):
-            if not (mask&(1<<i)) or dp[mask][i]==0: continue
-            for j in range(n):
-                if mask&(1<<j) or not adj[i][j]: continue
-                dp[mask|(1<<j)][j]+=dp[mask][i]
-    full=N-1
-    return sum(dp[full][i] for i in range(n))
+    n = len(adj)
+    total_masks = 1 << n
 
-print(count_hamiltonian_paths([[0,1,1,0],[1,0,1,1],[1,1,0,1],[0,1,1,0]]))  # 8
+    # dp[mask][i] = number of paths visiting mask and ending at i
+    dp = [[0] * n for _ in range(total_masks)]
+
+    for i in range(n):
+        dp[1 << i][i] = 1  # path starting at i
+
+    for mask in range(total_masks):
+        for i in range(n):
+            if not (mask & (1 << i)):
+                continue
+            if dp[mask][i] == 0:
+                continue
+
+            for j in range(n):
+                if mask & (1 << j):
+                    continue
+                if adj[i][j] == 0:
+                    continue
+
+                new_mask = mask | (1 << j)
+                dp[new_mask][j] += dp[mask][i]
+
+    full_mask = total_masks - 1
+    return sum(dp[full_mask][i] for i in range(n))
+
+
+# Example
+print(count_hamiltonian_paths([[0, 1, 1, 0], [1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 1, 0]]))
 ```
 
 ---
