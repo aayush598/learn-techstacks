@@ -41,3 +41,10 @@ Master greedy thinking: identify decision rule, prove/justify correctness, detec
 - `P22_PythonGreedyMastery.md`
 - `P23_TestingEdgeCases.md`
 - `P24_DifficultyLadder.md`
+
+## Complete coverage
+- `P25_CompleteQuestionBank.md` contains full question checklist across all greedy parts (fundamentals to approximation). Solve in order.
+
+## Extra coverage
+- `P25_CompleteQuestionBank.md` - full checklist across all greedy parts.
+- `P26_ExtraGreedyProblems.md` - additional solved problems.
