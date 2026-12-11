@@ -1,27 +1,40 @@
-# P07 — Array and Sequence Greedy
+# P07 — Array / Sequence Greedy (Easy)
 
 ---
 
 ## 1) Maximum Subarray (Kadane)
 
 ### Question
-Max contiguous sum.
+Find the contiguous subarray with maximum sum.
+
+### Easy explanation
+At each index decide:
+- start new subarray here
+- or extend previous subarray
 
 ### Input
 `[-2,1,-3,4,-1,2,1,-5,4]`
 
 ### Output
-`6`
+`6` (`[4,-1,2,1]`)
 
 ```python
-def max_subarray(nums):
-    cur=best=nums[0]
-    for x in nums[1:]:
-        cur=max(x,cur+x)
-        best=max(best,cur)
-    return best
+def max_subarray_sum(nums):
+    current_sum = nums[0]
+    best_sum = nums[0]
 
-print(max_subarray([-2,1,-3,4,-1,2,1,-5,4]))  # 6
+    for number in nums[1:]:
+        start_new = number
+        extend_old = current_sum + number
+        current_sum = max(start_new, extend_old)
+
+        best_sum = max(best_sum, current_sum)
+
+    return best_sum
+
+
+# Example
+print(max_subarray_sum([-2, 1, -3, 4, -1, 2, 1, -5, 4]))  # 6
 ```
 
 ---
@@ -29,7 +42,11 @@ print(max_subarray([-2,1,-3,4,-1,2,1,-5,4]))  # 6
 ## 2) Partition Labels
 
 ### Question
-Partition string into as many parts as possible so each letter appears in at most one part.
+Split string into as many parts as possible so each letter appears in only one part.
+
+### Easy explanation
+For each char, know its last index.
+Keep extending current part until we reach the farthest last index seen.
 
 ### Input
 `"ababcbacadefegdehijhklij"`
@@ -39,15 +56,26 @@ Partition string into as many parts as possible so each letter appears in at mos
 
 ```python
 def partition_labels(s):
-    last={c:i for i,c in enumerate(s)}
-    res=[]; start=end=0
-    for i,c in enumerate(s):
-        end=max(end,last[c])
-        if i==end:
-            res.append(end-start+1); start=i+1
-    return res
+    last_index = {}
+    for i, ch in enumerate(s):
+        last_index[ch] = i
 
-print(partition_labels("ababcbacadefegdehijhklij"))  # [9,7,8]
+    result = []
+    part_start = 0
+    part_end = 0
+
+    for i, ch in enumerate(s):
+        part_end = max(part_end, last_index[ch])
+
+        if i == part_end:
+            result.append(part_end - part_start + 1)
+            part_start = i + 1
+
+    return result
+
+
+# Example
+print(partition_labels("ababcbacadefegdehijhklij"))  # [9, 7, 8]
 ```
 
 ---
@@ -55,7 +83,11 @@ print(partition_labels("ababcbacadefegdehijhklij"))  # [9,7,8]
 ## 3) Non-decreasing Array
 
 ### Question
-Can make array non-decreasing by modifying at most one element?
+Can you make array non-decreasing by changing at most one element?
+
+### Easy explanation
+When `nums[i] < nums[i-1]`, fix one of them.
+Prefer changing `nums[i-1]` when possible, else change `nums[i]`.
 
 ### Input
 `[4,2,3]`
@@ -65,15 +97,25 @@ Can make array non-decreasing by modifying at most one element?
 
 ```python
 def check_possibility(nums):
-    changed=False
-    for i in range(1,len(nums)):
-        if nums[i]<nums[i-1]:
-            if changed: return False
-            changed=True
-            if i>=2 and nums[i]<nums[i-2]: nums[i]=nums[i-1]
+    changed = False
+
+    for i in range(1, len(nums)):
+        if nums[i] < nums[i - 1]:
+            if changed:
+                return False
+
+            changed = True
+
+            # if nums[i] is too small, raise nums[i]
+            if i >= 2 and nums[i] < nums[i - 2]:
+                nums[i] = nums[i - 1]
+            # else lowering nums[i-1] is fine
+
     return True
 
-print(check_possibility([4,2,3]))  # True
+
+# Example
+print(check_possibility([4, 2, 3]))  # True
 ```
 
 ---
@@ -81,7 +123,7 @@ print(check_possibility([4,2,3]))  # True
 ## 4) Wiggle Subsequence
 
 ### Question
-Longest wiggle up/down subsequence length.
+Find length of longest subsequence where differences alternate positive/negative.
 
 ### Input
 `[1,7,4,9,2,5]`
@@ -91,22 +133,35 @@ Longest wiggle up/down subsequence length.
 
 ```python
 def wiggle_max_length(nums):
-    if len(nums)<2: return len(nums)
-    up=down=1
-    for i in range(1,len(nums)):
-        if nums[i]>nums[i-1]: up=down+1
-        elif nums[i]<nums[i-1]: down=up+1
-    return max(up,down)
+    if len(nums) < 2:
+        return len(nums)
 
-print(wiggle_max_length([1,7,4,9,2,5]))  # 6
+    up = 1
+    down = 1
+
+    for i in range(1, len(nums)):
+        if nums[i] > nums[i - 1]:
+            up = down + 1
+        elif nums[i] < nums[i - 1]:
+            down = up + 1
+
+    return max(up, down)
+
+
+# Example
+print(wiggle_max_length([1, 7, 4, 9, 2, 5]))  # 6
 ```
 
 ---
 
-## 5) Minimum Moves to Make Array Equal II
+## 5) Minimum Moves to Equal Array Elements II
 
 ### Question
-Minimum moves to make all equal (inc/dec by 1).
+In one move, increment or decrement one element by 1.
+Find minimum moves to make all elements equal.
+
+### Easy explanation
+Best meeting point is median.
 
 ### Input
 `[1,2,3]`
@@ -115,11 +170,19 @@ Minimum moves to make all equal (inc/dec by 1).
 `2`
 
 ```python
-def min_moves2(nums):
-    nums.sort(); m=nums[len(nums)//2]
-    return sum(abs(x-m) for x in nums)
+def min_moves_to_equal(nums):
+    nums.sort()
+    median = nums[len(nums) // 2]
 
-print(min_moves2([1,2,3]))  # 2
+    moves = 0
+    for number in nums:
+        moves += abs(number - median)
+
+    return moves
+
+
+# Example
+print(min_moves_to_equal([1, 2, 3]))  # 2
 ```
 
 ---
@@ -127,7 +190,10 @@ print(min_moves2([1,2,3]))  # 2
 ## 6) Max Chunks To Make Sorted
 
 ### Question
-Max chunks so sorting chunks then concatenating gives sorted array.
+Split array into maximum chunks so that sorting each chunk and concatenating gives sorted array.
+
+### Easy explanation
+If maximum value seen so far equals current index, we can cut a chunk.
 
 ### Input
 `[1,0,2,3,4]`
@@ -137,11 +203,17 @@ Max chunks so sorting chunks then concatenating gives sorted array.
 
 ```python
 def max_chunks_to_sorted(arr):
-    ans=mx=0
-    for i,x in enumerate(arr):
-        mx=max(mx,x)
-        if mx==i: ans+=1
-    return ans
+    chunks = 0
+    max_seen = 0
 
-print(max_chunks_to_sorted([1,0,2,3,4]))  # 4
+    for i, value in enumerate(arr):
+        max_seen = max(max_seen, value)
+        if max_seen == i:
+            chunks += 1
+
+    return chunks
+
+
+# Example
+print(max_chunks_to_sorted([1, 0, 2, 3, 4]))  # 4
 ```
