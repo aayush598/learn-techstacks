@@ -1,11 +1,18 @@
-# P04 — Interval and Scheduling Greedy
+# P04 — Interval / Scheduling Greedy (Easy)
+
+## Pattern
+Sort intervals by start or end, then handle overlaps greedily.
 
 ---
 
 ## 1) Merge Intervals
 
 ### Question
-Merge overlapping intervals.
+Given intervals, merge all overlapping intervals.
+
+### Easy explanation
+After sorting by start time, overlapping intervals will be next to each other.
+If current starts before previous ends, merge them.
 
 ### Input
 `[[1,3],[2,6],[8,10],[15,18]]`
@@ -14,15 +21,24 @@ Merge overlapping intervals.
 `[[1,6],[8,10],[15,18]]`
 
 ```python
-def merge(intervals):
-    intervals.sort()
-    res=[intervals[0]]
-    for s,e in intervals[1:]:
-        if s<=res[-1][1]: res[-1][1]=max(res[-1][1],e)
-        else: res.append([s,e])
-    return res
+def merge_intervals(intervals):
+    intervals.sort(key=lambda x: x[0])
+    merged = [intervals[0][:]]
 
-print(merge([[1,3],[2,6],[8,10],[15,18]]))
+    for start, end in intervals[1:]:
+        last_start, last_end = merged[-1]
+
+        if start <= last_end:
+            # overlap: extend end
+            merged[-1][1] = max(last_end, end)
+        else:
+            merged.append([start, end])
+
+    return merged
+
+
+# Example
+print(merge_intervals([[1, 3], [2, 6], [8, 10], [15, 18]]))
 ```
 
 ---
@@ -30,7 +46,7 @@ print(merge([[1,3],[2,6],[8,10],[15,18]]))
 ## 2) Insert Interval
 
 ### Question
-Insert and merge interval.
+Insert a new interval into sorted non-overlapping intervals and merge if needed.
 
 ### Input
 `intervals=[[1,3],[6,9]], new=[2,5]`
@@ -39,15 +55,35 @@ Insert and merge interval.
 `[[1,5],[6,9]]`
 
 ```python
-def insert(intervals,new):
-    res=[]; i=0; n=len(intervals)
-    while i<n and intervals[i][1] < new[0]: res.append(intervals[i]); i+=1
-    while i<n and intervals[i][0] <= new[1]:
-        new[0]=min(new[0],intervals[i][0]); new[1]=max(new[1],intervals[i][1]); i+=1
-    res.append(new); res.extend(intervals[i:])
-    return res
+def insert_interval(intervals, new_interval):
+    result = []
+    i = 0
+    n = len(intervals)
+    start, end = new_interval
 
-print(insert([[1,3],[6,9]],[2,5]))
+    # intervals completely before new interval
+    while i < n and intervals[i][1] < start:
+        result.append(intervals[i])
+        i += 1
+
+    # merge overlapping intervals with new interval
+    while i < n and intervals[i][0] <= end:
+        start = min(start, intervals[i][0])
+        end = max(end, intervals[i][1])
+        i += 1
+
+    result.append([start, end])
+
+    # remaining intervals
+    while i < n:
+        result.append(intervals[i])
+        i += 1
+
+    return result
+
+
+# Example
+print(insert_interval([[1, 3], [6, 9]], [2, 5]))
 ```
 
 ---
@@ -55,7 +91,12 @@ print(insert([[1,3],[6,9]],[2,5]))
 ## 3) Minimum Meeting Rooms
 
 ### Question
-Min rooms so no overlap.
+Given meeting intervals, find minimum rooms needed so no meetings overlap in same room.
+
+### Easy explanation
+Sort by start.
+Use a min-heap of meeting end times.
+If earliest ending room is free, reuse it; else open a new room.
 
 ### Input
 `[[0,30],[5,10],[15,20]]`
@@ -66,25 +107,37 @@ Min rooms so no overlap.
 ```python
 import heapq
 
-def min_meeting_rooms(intervals):
-    intervals.sort()
-    heap=[] # end times
-    for s,e in intervals:
-        if heap and heap[0] <= s:
-            heapq.heapreplace(heap,e)
-        else:
-            heapq.heappush(heap,e)
-    return len(heap)
 
-print(min_meeting_rooms([[0,30],[5,10],[15,20]]))  # 2
+def min_meeting_rooms(intervals):
+    intervals.sort(key=lambda x: x[0])
+
+    # heap stores end times of rooms currently in use
+    end_times_heap = []
+
+    for start, end in intervals:
+        if end_times_heap and end_times_heap[0] <= start:
+            # reuse room
+            heapq.heapreplace(end_times_heap, end)
+        else:
+            # need new room
+            heapq.heappush(end_times_heap, end)
+
+    return len(end_times_heap)
+
+
+# Example
+print(min_meeting_rooms([[0, 30], [5, 10], [15, 20]]))  # 2
 ```
 
 ---
 
-## 4) Non-overlapping Intervals (min removals)
+## 4) Non-overlapping Intervals
 
 ### Question
-Minimum removals to make intervals non-overlapping.
+Remove minimum intervals so the rest do not overlap.
+
+### Easy explanation
+Keep intervals that end earlier (same as activity selection).
 
 ### Input
 `[[1,2],[2,3],[3,4],[1,3]]`
@@ -94,49 +147,76 @@ Minimum removals to make intervals non-overlapping.
 
 ```python
 def erase_overlap_intervals(intervals):
-    intervals.sort(key=lambda x:x[1])
-    end=-10**18; keep=0
-    for s,e in intervals:
-        if s>=end:
-            keep+=1; end=e
-    return len(intervals)-keep
+    intervals.sort(key=lambda x: x[1])
 
-print(erase_overlap_intervals([[1,2],[2,3],[3,4],[1,3]]))  # 1
+    kept_count = 0
+    current_end = -10**18
+
+    for start, end in intervals:
+        if start >= current_end:
+            kept_count += 1
+            current_end = end
+
+    return len(intervals) - kept_count
+
+
+# Example
+print(erase_overlap_intervals([[1, 2], [2, 3], [3, 4], [1, 3]]))  # 1
 ```
 
 ---
 
-## 5) Interval Covering (minimum intervals to cover range)
+## 5) Video Stitching (Cover range)
 
 ### Question
-Minimum intervals to cover [0,target].
+Clips are intervals `[start,end]`.
+Find minimum clips to cover `[0, time]`.
+
+### Easy explanation
+From current covered end, pick the clip that starts before/at end and goes farthest.
 
 ### Input
-`clips=[[0,2],[4,6],[8,10],[1,9],[1,5],[2,6]], target=10`
+`clips=[[0,2],[4,6],[8,10],[1,9],[1,5],[2,6]], time=10`
 
 ### Output
 `3`
 
 ```python
-def video_stitching(clips,time):
+def video_stitching(clips, time):
     clips.sort()
-    ans=end=i=0; far=0
-    while end < time:
-        while i < len(clips) and clips[i][0] <= end:
-            far=max(far, clips[i][1]); i+=1
-        if far==end: return -1
-        ans+=1; end=far
-    return ans
 
-print(video_stitching([[0,2],[4,6],[8,10],[1,9],[1,5],[2,6]],10))  # 3
+    clips_used = 0
+    covered_end = 0
+    farthest = 0
+    i = 0
+    n = len(clips)
+
+    while covered_end < time:
+        # extend as far as possible using clips that start within covered_end
+        while i < n and clips[i][0] <= covered_end:
+            farthest = max(farthest, clips[i][1])
+            i += 1
+
+        if farthest == covered_end:
+            return -1  # cannot extend
+
+        clips_used += 1
+        covered_end = farthest
+
+    return clips_used
+
+
+# Example
+print(video_stitching([[0, 2], [4, 6], [8, 10], [1, 9], [1, 5], [2, 6]], 10))  # 3
 ```
 
 ---
 
-## 6) Employee Free Time / Merge busy
+## 6) Merge Employee Schedules
 
 ### Question
-Merge all employee intervals to find busy union.
+Each employee has busy intervals.
+Merge all busy intervals into one union.
 
 ### Input
 `[[[1,2],[5,6]],[[1,3]],[[4,10]]]`
@@ -145,14 +225,24 @@ Merge all employee intervals to find busy union.
 `[[1,3],[4,10]]`
 
 ```python
-def merge_all(schedule):
-    all_int=[iv for emp in schedule for iv in emp]
-    all_int.sort()
-    res=[all_int[0][:]]
-    for s,e in all_int[1:]:
-        if s<=res[-1][1]: res[-1][1]=max(res[-1][1],e)
-        else: res.append([s,e])
-    return res
+def merge_employee_schedules(schedule):
+    all_intervals = []
+    for employee_intervals in schedule:
+        for interval in employee_intervals:
+            all_intervals.append(interval[:])
 
-print(merge_all([[[1,2],[5,6]],[[1,3]],[[4,10]]]))
+    all_intervals.sort(key=lambda x: x[0])
+
+    merged = [all_intervals[0]]
+    for start, end in all_intervals[1:]:
+        if start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+
+    return merged
+
+
+# Example
+print(merge_employee_schedules([[[1, 2], [5, 6]], [[1, 3]], [[4, 10]]]))
 ```
