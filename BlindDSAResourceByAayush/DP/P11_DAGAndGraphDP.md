@@ -160,3 +160,73 @@ def shortest_path_dag(n, edges, src):
 
 print(shortest_path_dag(4, [(0,1,1),(0,2,4),(1,2,-2),(2,3,2)], 0))  # [0,1,-1,1]
 ```
+
+---
+
+## 4) Hamiltonian Path in Graph (bitmask DP)
+
+### Question
+Is there path visiting every node once?
+
+### Input
+`adj=[[0,1,1,0],[1,0,1,1],[1,1,0,1],[0,1,1,0]]`
+
+### Output
+`True`
+
+### Procedure
+`dp[mask][i]` possible to end at i with visited mask.
+
+```python
+def has_hamiltonian_path(adj):
+    n=len(adj)
+    N=1<<n
+    dp=[[False]*n for _ in range(N)]
+    for i in range(n): dp[1<<i][i]=True
+    for mask in range(N):
+        for i in range(n):
+            if not dp[mask][i]: continue
+            for j in range(n):
+                if mask&(1<<j)==0 and adj[i][j]:
+                    dp[mask|(1<<j)][j]=True
+    full=N-1
+    return any(dp[full][i] for i in range(n))
+
+print(has_hamiltonian_path([[0,1,1,0],[1,0,1,1],[1,1,0,1],[0,1,1,0]]))  # True
+```
+
+---
+
+## 5) DP on State Graph (shortest supersequence style)
+
+### Question
+Minimum string containing both "ab" and "ba" as subsequence (state graph idea).
+
+### Input
+`a="ab", b="ba"`
+
+### Output
+`3` ("aba")
+
+### Procedure
+BFS/DP over states (i matched in a, j matched in b).
+
+```python
+from collections import deque
+
+def shortest_common_supersequence_len(a,b):
+    n,m=len(a),len(b)
+    q=deque([(0,0,0)]) # i,j,len
+    seen={(0,0)}
+    while q:
+        i,j,l=q.popleft()
+        if i==n and j==m: return l
+        for ch in set([a[i] if i<n else None, b[j] if j<m else None]):
+            if ch is None: continue
+            ni=i+1 if i<n and a[i]==ch else i
+            nj=j+1 if j<m and b[j]==ch else j
+            if (ni,nj) not in seen:
+                seen.add((ni,nj)); q.append((ni,nj,l+1))
+
+print(shortest_common_supersequence_len("ab","ba"))  # 3
+```

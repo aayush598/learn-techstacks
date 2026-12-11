@@ -246,3 +246,97 @@ def egg_drop(e, f):
 
 print(egg_drop(2, 10))  # 4
 ```
+
+---
+
+## 7) Minimum Score Triangulation of Polygon
+
+### Question
+Triangulate convex polygon with minimum score product.
+
+### Input
+`values=[1,2,3]`
+
+### Output
+`6`
+
+### Procedure
+`dp[i][j]=min score for polygon i..j`.
+
+```python
+def min_score_triangulation(values):
+    n=len(values)
+    dp=[[0]*n for _ in range(n)]
+    for L in range(3,n+1):
+        for i in range(n-L+1):
+            j=i+L-1
+            dp[i][j]=10**9
+            for k in range(i+1,j):
+                dp[i][j]=min(dp[i][j], dp[i][k]+dp[k][j]+values[i]*values[k]*values[j])
+    return dp[0][n-1]
+
+print(min_score_triangulation([1,2,3]))  # 6
+```
+
+---
+
+## 8) Stone Game (interval game)
+
+### Question
+Max score difference first player can get.
+
+### Input
+`piles=[5,3,4,5]`
+
+### Output
+`1` (Alex wins)
+
+### Procedure
+`dp[i][j]=max(current-first-other) for interval`.
+
+```python
+def stone_game_score(piles):
+    n=len(piles)
+    dp=[[0]*n for _ in range(n)]
+    for i in range(n): dp[i][i]=piles[i]
+    for L in range(2,n+1):
+        for i in range(n-L+1):
+            j=i+L-1
+            dp[i][j]=max(piles[i]-dp[i+1][j], piles[j]-dp[i][j-1])
+    return dp[0][n-1]
+
+print(stone_game_score([5,3,4,5]))  # 1
+```
+
+---
+
+## 9) Merge Stones (minimum cost)
+
+### Question
+Merge adjacent piles; merging cost is sum. Min total cost (k=2).
+
+### Input
+`stones=[3,2,4,1]`
+
+### Output
+`20`
+
+### Procedure
+Prefix sums + interval split.
+
+```python
+def min_merge_stones(stones):
+    n=len(stones)
+    pref=[0]*(n+1)
+    for i in range(n): pref[i+1]=pref[i]+stones[i]
+    dp=[[0]*n for _ in range(n)]
+    for L in range(2,n+1):
+        for i in range(n-L+1):
+            j=i+L-1
+            dp[i][j]=10**9
+            for k in range(i,j):
+                dp[i][j]=min(dp[i][j], dp[i][k]+dp[k+1][j]+pref[j+1]-pref[i])
+    return dp[0][n-1]
+
+print(min_merge_stones([3,2,4,1]))  # 20
+```

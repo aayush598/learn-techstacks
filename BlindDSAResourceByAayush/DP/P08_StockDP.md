@@ -227,3 +227,71 @@ def stock_fee(prices, fee):
 
 print(stock_fee([1,3,2,8,4,9], 2))  # 8
 ```
+
+---
+
+## 7) Exactly K Transactions (DP table form)
+
+### Question
+Max profit with exactly/at most k transactions.
+
+### Input
+`k=2, prices=[3,2,6,5,0,3]`
+
+### Output
+`7`
+
+### Procedure
+`dp[t][d]=max profit using at most t transactions till day d`.
+
+| t\day |0(3)|1(2)|2(6)|3(5)|4(0)|5(3)|
+|---:|---:|---:|---:|---:|---:|---:|
+|0|0|0|0|0|0|0|
+|1|0|0|4|4|4|4|
+|2|0|0|4|4|4|7|
+
+```python
+def stock_at_most_k(k, prices):
+    n=len(prices)
+    if n==0: return 0
+    if k>=n//2:
+        return sum(max(0,prices[i]-prices[i-1]) for i in range(1,n))
+    dp=[[0]*n for _ in range(k+1)]
+    for t in range(1,k+1):
+        best=-prices[0]
+        for d in range(1,n):
+            dp[t][d]=max(dp[t][d-1], prices[d]+best)
+            best=max(best, dp[t-1][d]-prices[d])
+    return dp[k][n-1]
+
+print(stock_at_most_k(2,[3,2,6,5,0,3]))  # 7
+```
+
+---
+
+## 8) Stock with Minimum Holding Period / Mandatory Sell
+
+### Question
+Must hold at least 1 day after buy (sell not on same day) - standard; mandatory sell at end: return max profit but must be not holding at end.
+
+### Input
+`prices=[1,2,3,0,2]`
+
+### Output
+`3`
+
+### Procedure
+State machine enforces not-holding end by returning max(cash, sold).
+
+```python
+def stock_mandatory_flat(prices):
+    hold=-10**9
+    cash=0
+    for p in prices:
+        new_cash=max(cash, hold+p)  # can sell => flat
+        new_hold=max(hold, cash-p)  # can buy
+        hold,cash=new_hold,new_cash
+    return cash  # mandatory flat
+
+print(stock_mandatory_flat([1,2,3,0,2]))  # 3
+```

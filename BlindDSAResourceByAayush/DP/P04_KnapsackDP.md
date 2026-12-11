@@ -338,3 +338,138 @@ def rod_cutting(price, n):
 
 print(rod_cutting([1,5,8,9,10,17,17,20], 8))  # 22
 ```
+
+---
+
+## 10) Bounded Knapsack
+
+### Question
+Each item has limited count. Max value within capacity.
+
+### Input
+`wt=[2,3], val=[4,5], count=[2,1], W=7`
+
+### Output
+`13` (two items of wt2 and one of wt3)
+
+### Procedure
+Expand by count or use k-loop.
+
+| choice | weight | value |
+|---|---:|---:|
+|2,2,3|7|13|
+
+```python
+def bounded_knapsack(wt, val, count, W):
+    dp = [0] * (W + 1)
+    for i in range(len(wt)):
+        for _ in range(count[i]):
+            for w in range(W, wt[i]-1, -1):
+                dp[w] = max(dp[w], dp[w-wt[i]] + val[i])
+    return dp[W]
+
+print(bounded_knapsack([2,3],[4,5],[2,1],7))  # 13
+```
+
+---
+
+## 11) Group / Multiple-Choice Knapsack
+
+### Question
+Pick at most one item from each group. Max value.
+
+### Input
+`groups=[[(2,4),(3,5)],[(1,3),(4,7)]], W=5`
+
+### Output
+`10` (pick value 3 from group2 wt1 and value 7? no, choose (3,5)+(1,3)=8 or (2,4)+(1,3)=7 or (4,7)=7 or (3,5)? wait W=5: (2,4)+(1,3)=7, (3,5)=5, (4,7) too heavy)
+
+### Procedure
+For each group, try options on previous dp.
+
+| group | option taken | dp best at W=5 |
+|---|---|---:|
+|init|none|0|
+|g1|(2,4)|4|
+|g1|(3,5)|5|
+|g2 + g1(2,4)|(1,3)|7|
+
+```python
+def group_knapsack(groups, W):
+    dp = [-10**9] * (W + 1)
+    dp[0] = 0
+    for group in groups:
+        new = dp[:]
+        for w in range(W + 1):
+            if dp[w] < 0:
+                continue
+            for wt, val in group:
+                if w + wt <= W:
+                    new[w+wt] = max(new[w+wt], dp[w] + val)
+        dp = new
+    return max(dp)
+
+print(group_knapsack([[(2,4),(3,5)],[(1,3),(4,7)]], 5))  # 7
+```
+
+---
+
+## 12) Multi-Constraint Knapsack
+
+### Question
+Item has weight and volume. Max value.
+
+### Input
+`wt=[1,2,3], vol=[2,1,3], val=[6,10,12], W=5, V=5`
+
+### Output
+`22`
+
+### Procedure
+`dp[w][v]=max value`.
+
+```python
+def two_constraint_knapsack(wt, vol, val, W, V):
+    dp = [[0]*(V+1) for _ in range(W+1)]
+    for i in range(len(wt)):
+        for w in range(W, wt[i]-1, -1):
+            for v in range(V, vol[i]-1, -1):
+                dp[w][v] = max(dp[w][v], dp[w-wt[i]][v-vol[i]] + val[i])
+    return dp[W][V]
+
+print(two_constraint_knapsack([1,2,3],[2,1,3],[6,10,12],5,5))  # 22
+```
+
+---
+
+## 13) Knapsack with Exact Weight / Reconstruction
+
+### Question
+Can achieve exact weight? also return chosen item indices.
+
+### Input
+`wt=[1,3,4,5], val=[1,4,5,7], W=7`
+
+### Output
+`(9, [1,2])`
+
+### Procedure
+Backtrack from dp table.
+
+```python
+def knapsack_reconstruct(wt, val, W):
+    n=len(wt)
+    dp=[[0]*(W+1) for _ in range(n+1)]
+    for i in range(1,n+1):
+        for w in range(W+1):
+            dp[i][w]=dp[i-1][w]
+            if wt[i-1]<=w:
+                dp[i][w]=max(dp[i][w], dp[i-1][w-wt[i-1]]+val[i-1])
+    w=W; chosen=[]
+    for i in range(n,0,-1):
+        if dp[i][w]!=dp[i-1][w]:
+            chosen.append(i-1); w-=wt[i-1]
+    return dp[n][W], chosen[::-1]
+
+print(knapsack_reconstruct([1,3,4,5],[1,4,5,7],7))  # (9, [1,2])
+```

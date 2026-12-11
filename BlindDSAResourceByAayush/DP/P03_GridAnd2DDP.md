@@ -282,3 +282,131 @@ def cherry_pickup_2(grid):
 
 print(cherry_pickup_2([[3,1,1],[2,5,1],[1,5,5],[2,1,1]]))  # 24
 ```
+
+---
+
+## 8) Cherry Pickup I (two traversals)
+
+### Question
+Collect max cherries in grid from (0,0) to (n-1,n-1) going right/down, then return left/up. A cherry can be picked once.
+
+### Input
+`grid=[[0,1,-1],[1,0,-1],[1,1,1]]`
+
+### Output
+`5`
+
+### Procedure
+Use two walkers at same time: positions `(r1,c1)` and `(r2,c2)`, with `r1+c1=r2+c2=k`. State `dp[r1][r2][k]`.
+
+| k | (r1,c1) | (r2,c2) | cherries gained | best |
+|---:|---|---|---:|---:|
+|0|(0,0)|(0,0)|0|0|
+|1|(0,1)|(1,0)|1+1|2|
+|2|(1,1)|(1,1)|0|3|
+|3|(1,2)|(2,1)|1+1|5|
+|4|(2,2)|(2,2)|1|5|
+
+```python
+from functools import lru_cache
+
+def cherry_pickup(grid):
+    n = len(grid)
+
+    @lru_cache(None)
+    def dp(r1, c1, r2):
+        c2 = r1 + c1 - r2
+        if r1 >= n or c1 >= n or r2 >= n or c2 >= n:
+            return -10**9
+        if grid[r1][c1] == -1 or grid[r2][c2] == -1:
+            return -10**9
+        if r1 == c1 == n - 1:
+            return grid[r1][c1]
+        cherries = grid[r1][c1]
+        if (r1, c1) != (r2, c2):
+            cherries += grid[r2][c2]
+        best = max(dp(r1+1, c1, r2+1), dp(r1, c1+1, r2), dp(r1+1, c1, r2), dp(r1, c1+1, r2+1))
+        return -10**9 if best == -10**9 else cherries + best
+
+    return max(0, dp(0, 0, 0))
+
+print(cherry_pickup([[0,1,-1],[1,0,-1],[1,1,1]]))  # 5
+```
+
+---
+
+## 9) Grid with Exactly K Moves / Obstacles Budget
+
+### Question
+Count paths from top-left to bottom-right with exactly `k` moves (right/down) in a grid without obstacles.
+
+### Input
+`m=2,n=2,k=2`
+
+### Output
+`2`
+
+### Procedure
+For 2x2, reaching (1,1) needs 2 moves: Right,Down or Down,Right.
+
+| moves used | pos | ways |
+|---:|---|---:|
+|0|(0,0)|1|
+|1|(0,1),(1,0)|1,1|
+|2|(1,1)|(1,1) total 2|
+
+```python
+from functools import lru_cache
+
+def paths_exact_k(m, n, k):
+    @lru_cache(None)
+    def dp(r, c, moves):
+        if r < 0 or c < 0 or moves < 0:
+            return 0
+        if r == 0 and c == 0:
+            return 1 if moves == 0 else 0
+        return dp(r-1, c, moves-1) + dp(r, c-1, moves-1)
+    return dp(m-1, n-1, k)
+
+print(paths_exact_k(2,2,2))  # 2
+```
+
+---
+
+## 10) Grid DP with Bitmask / State Compression
+
+### Question
+Travelling over small grid columns with profile/bitmask-like visited state is common; simple form: minimum path sum but keep only previous row (space compression).
+
+### Input
+`grid=[[1,3,1],[1,5,1],[4,2,1]]`
+
+### Output
+`7`
+
+### Procedure
+Only current row depends on previous row.
+
+| row | compressed dp |
+|---|---|
+|0|[1,4,5]|
+|1|[2,7,6]|
+|2|[6,8,7]|
+
+```python
+def min_path_sum_compressed(grid):
+    m, n = len(grid), len(grid[0])
+    dp = [10**9] * n
+    dp[0] = grid[0][0]
+    for j in range(1, n):
+        dp[j] = dp[j-1] + grid[0][j]
+    for i in range(1, m):
+        new = [0] * n
+        new[0] = dp[0] + grid[i][0]
+        for j in range(1, n):
+            new[j] = grid[i][j] + min(dp[j], new[j-1])
+        dp = new
+    return dp[n-1]
+
+print(min_path_sum_compressed([[1,3,1],[1,5,1],[4,2,1]]))  # 7
+```

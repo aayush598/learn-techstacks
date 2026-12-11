@@ -276,3 +276,72 @@ def sum_of_distances(n, edges):
 print(sum_of_distances(6, [[0,1],[0,2],[2,3],[2,4],[2,5]]))
 # [8, 12, 6, 10, 10, 10]
 ```
+
+---
+
+## 6) Maximum Independent Set on Tree
+
+### Question
+Pick nodes with max total weight, no two adjacent.
+
+### Input
+weights by node: 1-based `[0,1,2,3,4,5]`, edges `1-2,1-3,2-4,2-5`
+
+### Output
+`13` (pick 1,4,5,3 => 1+4+5+3)
+
+### Procedure
+`take[u]=w[u]+sum(skip[v])`, `skip[u]=sum(max(take[v],skip[v]))`.
+
+```python
+import sys
+sys.setrecursionlimit(10**7)
+
+def max_independent_set(n, weights, edges, root=1):
+    g=[[] for _ in range(n+1)]
+    for u,v in edges: g[u].append(v); g[v].append(u)
+    def dfs(u,p):
+        take=weights[u]; skip=0
+        for v in g[u]:
+            if v==p: continue
+            t,s=dfs(v,u)
+            take+=s
+            skip+=max(t,s)
+        return take,skip
+    return max(dfs(root,0))
+
+print(max_independent_set(5,[0,1,2,3,4,5],[(1,2),(1,3),(2,4),(2,5)]))  # 13
+```
+
+---
+
+## 7) Tree DP with K Constraint (select K nodes)
+
+### Question
+Pick k nodes in line tree to maximize sum, no adjacent (small example).
+
+### Input
+`nums=[5,2,1,7,3], k=2`
+
+### Output
+`12`
+
+### Procedure
+Tree/line DP with dimension k.
+
+```python
+def max_non_adjacent_k(nums,k):
+    n=len(nums)
+    NEG=-10**9
+    dp=[[[NEG,NEG] for _ in range(k+1)] for __ in range(n)]
+    # dp[i][j][0/1]=max using 0..i pick j, last not picked/picked
+    dp[0][0][0]=0; dp[0][1][1]=nums[0]
+    for i in range(1,n):
+        for j in range(k+1):
+            dp[i][j][0]=max(dp[i-1][j][0],dp[i-1][j][1])
+            if j>0 and dp[i-1][j-1][0]!=NEG:
+                dp[i][j][1]=dp[i-1][j-1][0]+nums[i]
+    return max(dp[n-1][k][0],dp[n-1][k][1])
+
+print(max_non_adjacent_k([5,2,1,7,3],2))  # 12
+```

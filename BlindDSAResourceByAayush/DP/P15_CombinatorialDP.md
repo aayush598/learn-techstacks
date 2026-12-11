@@ -151,3 +151,117 @@ def paint_fence(n, k):
 
 print(paint_fence(3,2))  # 6
 ```
+
+---
+
+## 5) Derangements
+
+### Question
+Count permutations of n items where no item stays in original position.
+
+### Input
+`n=4`
+
+### Output
+`9`
+
+### Procedure
+`D(n)=(n-1)*(D(n-1)+D(n-2))`
+
+| n | D(n) |
+|---:|---:|
+|1|0|
+|2|1|
+|3|2|
+|4|9|
+
+```python
+def derangements(n):
+    if n==0: return 1
+    if n==1: return 0
+    d0,d1=1,0
+    for i in range(2,n+1):
+        d0,d1=d1,(i-1)*(d1+d0)
+    return d1
+
+print(derangements(4))  # 9
+```
+
+---
+
+## 6) N-th Catalan (combinatorial structures)
+
+### Question
+Count valid parentheses strings of n pairs.
+
+### Input
+`n=3`
+
+### Output
+`5`
+
+```python
+def catalan(n):
+    dp=[0]*(n+1)
+    dp[0]=1
+    for i in range(1,n+1):
+        for j in range(i):
+            dp[i]+=dp[j]*dp[i-1-j]
+    return dp[n]
+
+print(catalan(3))  # 5
+```
+
+---
+
+## 7) Integer Partition (count ways)
+
+### Question
+How many ways to write `n` as sum of positive ints (order-independent)?
+
+### Input
+`n=4`
+
+### Output
+`5` (4,3+1,2+2,2+1+1,1+1+1+1)
+
+```python
+def partition_count(n):
+    dp=[0]*(n+1)
+    dp[0]=1
+    for num in range(1,n+1):
+        for s in range(num,n+1):
+            dp[s]+=dp[s-num]
+    return dp[n]
+
+print(partition_count(4))  # 5
+```
+
+---
+
+## 8) Permutation DP (count constrained)
+
+### Question
+Count permutations where next differs from prev by allowed rule (simple alternating example length n).
+
+### Input
+`n=3`
+
+### Output
+`4` (up/down alternations count concept)
+
+```python
+def alternating_permutations(n):
+    # Euler up/down numbers simplified for small n
+    # dp[i][j] ways with i numbers ending at rank j
+    dp=[[0]*n for _ in range(n)]
+    for j in range(n): dp[0][j]=1
+    for i in range(1,n):
+        s=0
+        for j in range(n-i):
+            s += dp[i-1][n-i - j] if n-i-j < n else 0
+            dp[i][j]=s
+    return sum(dp[n-1])
+
+print(alternating_permutations(3))  # 4
+```

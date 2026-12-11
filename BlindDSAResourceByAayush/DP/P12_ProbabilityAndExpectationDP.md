@@ -121,3 +121,68 @@ def soup_servings(n):
 
 print(soup_servings(50))  # 0.625
 ```
+
+---
+
+## 4) Random Walk / Absorbing Probability
+
+### Question
+Gambler starts with $2, wins/loses $1 with prob 0.5 each, stops at $0 or $4. Probability of reaching $4.
+
+### Input
+`start=2, target=4, p=0.5`
+
+### Output
+`0.5`
+
+### Procedure
+`dp[i]=prob reach target from i`.
+`dp[0]=0, dp[4]=1, dp[i]=0.5*dp[i-1]+0.5*dp[i+1]`.
+
+| i | dp[i] |
+|---:|---:|
+|0|0.0|
+|1|0.25|
+|2|0.5|
+|3|0.75|
+|4|1.0|
+
+```python
+def gambler_probability(start,target,p=0.5):
+    # linear system solved by DP iteration for small target
+    dp=[0.0]*(target+1)
+    dp[target]=1.0
+    for _ in range(10000):
+        new=dp[:]
+        for i in range(1,target):
+            new[i]=p*new[i+1]+(1-p)*new[i-1]
+        dp=new
+    return round(dp[start],6)
+
+print(gambler_probability(2,4,0.5))  # 0.5
+```
+
+---
+
+## 5) Expected Number of Moves
+
+### Question
+Expected dice throws to get a 6 (geometric), show DP/expectation formula.
+
+### Input
+`faces=6`
+
+### Output
+`6.0`
+
+### Procedure
+`E = 1 + (5/6)*E => E/6 = 1 => E=6`.
+
+```python
+def expected_rolls_for_six(faces=6):
+    # E = 1 + (1-p)*E
+    p = 1/faces
+    return 1/p
+
+print(expected_rolls_for_six(6))  # 6.0
+```

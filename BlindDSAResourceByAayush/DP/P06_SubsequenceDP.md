@@ -274,3 +274,94 @@ def longest_str_chain(words):
 
 print(longest_str_chain(["a","b","ba","bca","bda","bdca"]))  # 4
 ```
+
+---
+
+## 8) Longest Decreasing / Non-Decreasing Subsequence
+
+### Question
+Find LDS length.
+
+### Input
+`nums=[5,4,3,2,1]`
+
+### Output
+`5`
+
+### Procedure
+Reverse sign or negate values.
+
+```python
+def lds(nums):
+    n=len(nums)
+    dp=[1]*n
+    for i in range(n):
+        for j in range(i):
+            if nums[j] > nums[i]:
+                dp[i]=max(dp[i], dp[j]+1)
+    return max(dp) if dp else 0
+
+print(lds([5,4,3,2,1]))  # 5
+```
+
+---
+
+## 9) Russian Doll Envelopes (2D LIS)
+
+### Question
+Max envelopes you can nest (`w` and `h` both strictly larger).
+
+### Input
+`envelopes=[[5,4],[6,4],[6,7],[2,3]]`
+
+### Output
+`3` ([2,3],[5,4],[6,7])
+
+### Procedure
+Sort width asc, height desc; LIS on heights.
+
+```python
+import bisect
+
+def max_envelopes(env):
+    env.sort(key=lambda x:(x[0], -x[1]))
+    tails=[]
+    for _,h in env:
+        i=bisect.bisect_left(tails,h)
+        if i==len(tails): tails.append(h)
+        else: tails[i]=h
+    return len(tails)
+
+print(max_envelopes([[5,4],[6,4],[6,7],[2,3]]))  # 3
+```
+
+---
+
+## 10) Longest Arithmetic Subsequence
+
+### Question
+Longest subsequence with same difference.
+
+### Input
+`nums=[3,6,9,12]`
+
+### Output
+`4`
+
+### Procedure
+`dp[i][diff]=length ending at i with diff`.
+
+```python
+def longest_arith_seq(nums):
+    n=len(nums)
+    dp=[{} for _ in range(n)]
+    ans=0
+    for i in range(n):
+        for j in range(i):
+            d=nums[i]-nums[j]
+            dp[i][d]=dp[j].get(d,1)+1
+            ans=max(ans,dp[i][d])
+    return ans
+
+print(longest_arith_seq([3,6,9,12]))  # 4
+```

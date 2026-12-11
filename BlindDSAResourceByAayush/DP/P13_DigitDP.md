@@ -131,3 +131,82 @@ def count_non_decreasing(N):
 
 print(count_non_decreasing(30))  # 27
 ```
+
+---
+
+## 4) Numbers Divisible by K (Digit DP with modulo state)
+
+### Question
+Count numbers from 0 to N divisible by K.
+
+### Input
+`N=20, K=3`
+
+### Output
+`7` (0,3,6,9,12,15,18)
+
+### Procedure
+State includes `mod`.
+
+```python
+from functools import lru_cache
+
+def count_divisible_upto(N, K):
+    digits=list(map(int,str(N)))
+    @lru_cache(None)
+    def dp(pos, mod, tight, started):
+        if pos==len(digits):
+            return 1 if started and mod==0 else (1 if (not started and 0%K==0) else 0)
+        limit=digits[pos] if tight else 9
+        ans=0
+        for d in range(limit+1):
+            nstarted = started or d!=0
+            nmod = (mod*10 + d) % K if nstarted else mod
+            if not nstarted: nmod = 0
+            ans += dp(pos+1, nmod, tight and d==limit, nstarted)
+        return ans
+    return dp(0,0,True,False)
+
+print(count_divisible_upto(20,3))  # 7
+```
+
+---
+
+## 5) Range [L,R] Digit DP
+
+### Question
+Count valid numbers in range [L,R].
+
+### Input
+`L=10, R=20, property: unique digits`
+
+### Output
+`10` (10-20 except 11)
+
+### Procedure
+`ans(R)-ans(L-1)`.
+
+```python
+from functools import lru_cache
+
+def count_unique_upto(n):
+    if n<0: return 0
+    s=list(map(int,str(n)))
+    @lru_cache(None)
+    def dp(pos,mask,tight,started):
+        if pos==len(s): return 1
+        limit=s[pos] if tight else 9
+        ans=0
+        for d in range(limit+1):
+            if started and (mask&(1<<d)): continue
+            nstarted = started or d!=0
+            nmask = mask|(1<<d) if nstarted else mask
+            ans += dp(pos+1,nmask,tight and d==limit,nstarted)
+        return ans
+    return dp(0,0,True,False)
+
+def count_unique_range(L,R):
+    return count_unique_upto(R)-count_unique_upto(L-1)
+
+print(count_unique_range(10,20))  # 10
+```

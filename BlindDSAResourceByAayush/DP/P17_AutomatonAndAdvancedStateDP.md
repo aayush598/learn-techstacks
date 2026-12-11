@@ -126,3 +126,94 @@ def build_lps(p):
 
 print(build_lps("ababcab"))  # [0,0,1,2,0,1,2]
 ```
+
+---
+
+## 4) Finite State Machine DP (vowel/consonant rule example)
+
+### Question
+Count strings of length n with no two vowels adjacent (alphabet simplified: V,C).
+
+### Input
+`n=2`
+
+### Output
+`3` (CC,CV,VC)
+
+```python
+def no_adjacent_vowels(n):
+    # state 0: ends with consonant, state 1: ends with vowel
+    c,v=1,1
+    for _ in range(2,n+1):
+        c,v = c+v, c
+    return c+v
+
+print(no_adjacent_vowels(2))  # 3
+```
+
+---
+
+## 5) Aho-Corasick / Forbidden Pattern DP (concept)
+
+### Question
+Count binary strings of length n not containing "11".
+
+### Input
+`n=3`
+
+### Output
+`5` (000,001,010,100,101)
+
+```python
+def count_no_pattern(n, forbidden="11"):
+    # simple automaton states = length of matched prefix
+    m=len(forbidden)
+    # build prefix transitions
+    from functools import lru_cache
+    @lru_cache(None)
+    def next_state(state, ch):
+        s = forbidden[:state] + ch
+        for k in range(min(len(s), m), -1, -1):
+            if forbidden.startswith(s[len(s)-k:]): return k
+        return 0
+    @lru_cache(None)
+    def dp(i,state):
+        if state==m: return 0
+        if i==n: return 1
+        ans=0
+        for ch in '01':
+            ns=next_state(state,ch)
+            if ns!=m: ans+=dp(i+1,ns)
+        return ans
+    return dp(0,0)
+
+print(count_no_pattern(3,'11'))  # 5
+```
+
+---
+
+## 6) DP with Modular Constraint (remainder state)
+
+### Question
+Count binary strings of length n whose value mod 3 is 0.
+
+### Input
+`n=2`
+
+### Output
+`2` (00,11)
+
+```python
+def count_mod3_binary(n):
+    dp=[0,0,0]
+    dp[0]=1  # empty
+    for _ in range(n):
+        new=[0,0,0]
+        for r in range(3):
+            new[(2*r)%3]+=dp[r]      # append 0
+            new[(2*r+1)%3]+=dp[r]    # append 1
+        dp=new
+    return dp[0]
+
+print(count_mod3_binary(2))  # 2
+```

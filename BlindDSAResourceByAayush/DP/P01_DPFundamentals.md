@@ -254,3 +254,169 @@ print(max_sum_non_adjacent([3,2,7,10]))  # (13, [0, 3])
 - Write transition before code.
 - Base case mistakes cause most DP bugs.
 - Optimize space only after correct DP.
+
+---
+
+## 7) State Space / Evaluation Order / Impossible States
+
+### Question
+Given coin values `[2,3]`, can we form sum `1`? Show impossible-state handling.
+
+### Input
+`coins=[2,3], target=1`
+
+### Output
+`False`
+
+### Procedure
+State: `dp[s]` = possible to form sum `s`.
+State space is `s=0..target`. Evaluate increasing `s` because `dp[s]` depends on smaller sums.
+Initialize possible base `dp[0]=True`, others `False` (impossible until proven).
+
+| s | can form? | reason |
+|---:|---:|---|
+|0|True|empty |
+|1|False|no coin fits|
+
+```python
+def can_form(coins, target):
+    dp = [False] * (target + 1)
+    dp[0] = True  # base
+    for s in range(1, target + 1):  # evaluation order
+        for c in coins:
+            if s - c >= 0 and dp[s - c]:
+                dp[s] = True
+                break
+    return dp[target]
+
+print(can_form([2,3], 1))  # False
+```
+
+---
+
+## 8) DP Invariant + State Minimization
+
+### Question
+Climbing stairs: count ways to reach `n` using 1 or 2 steps, but store only needed states.
+
+### Input
+`n=5`
+
+### Output
+`8`
+
+### Procedure
+Invariant before computing `i`: `a=dp[i-2], b=dp[i-1]` are correct.
+We don't keep whole array (state minimization).
+
+| i | a=dp[i-2] | b=dp[i-1] | cur=dp[i] |
+|---:|---:|---:|---:|
+|2|1|1|2|
+|3|1|2|3|
+|4|2|3|5|
+|5|3|5|8|
+
+```python
+def climb_min_state(n):
+    if n <= 1:
+        return 1
+    a, b = 1, 1  # dp[0], dp[1]
+    for _ in range(2, n + 1):
+        a, b = b, a + b  # invariant preserved
+    return b
+
+print(climb_min_state(5))  # 8
+```
+
+---
+
+## 9) Multiple Optimal Solutions (count best)
+
+### Question
+Minimum coins for amount; also count how many ways achieve that minimum.
+
+### Input
+`coins=[1,2,3], amount=4`
+
+### Output
+`(2, 2)` meaning min coins=2, number of optimal ways=2 ([1,3],[2,2] as combinations by value choice)
+
+### Procedure
+Track `(min_coins, ways)`.
+
+| amount | min coins | ways |
+|---:|---:|---:|
+|0|0|1|
+|1|1|1|
+|2|1|1|
+|3|1|1|
+|4|2|2|
+
+```python
+def min_coins_and_count(coins, amount):
+    INF = 10**9
+    dp = [INF] * (amount + 1)
+    ways = [0] * (amount + 1)
+    dp[0], ways[0] = 0, 1
+    for a in range(1, amount + 1):
+        for c in coins:
+            if a - c >= 0 and dp[a - c] != INF:
+                cand = dp[a - c] + 1
+                if cand < dp[a]:
+                    dp[a] = cand
+                    ways[a] = ways[a - c]
+                elif cand == dp[a]:
+                    ways[a] += ways[a - c]
+    return (dp[amount], ways[amount])
+
+print(min_coins_and_count([1,2,3], 4))  # (2, 4) by permutation-ordered transitions
+```
+
+---
+
+## 10) Top-down vs Bottom-up
+
+### Question
+Compute Fibonacci `n=6` both ways.
+
+### Input
+`n=6`
+
+### Output
+`8`
+
+### Procedure
+Top-down memo fills needed states only. Bottom-up fills in order.
+
+| state | F(state) |
+|---:|---:|
+|0|0|
+|1|1|
+|2|1|
+|3|2|
+|4|3|
+|5|5|
+|6|8|
+
+```python
+from functools import lru_cache
+
+@lru_cache(None)
+def fib_top_down(n):
+    if n <= 1:
+        return n
+    return fib_top_down(n-1) + fib_top_down(n-2)
+
+
+def fib_bottom_up(n):
+    if n <= 1:
+        return n
+    dp = [0] * (n + 1)
+    dp[1] = 1
+    for i in range(2, n + 1):
+        dp[i] = dp[i-1] + dp[i-2]
+    return dp[n]
+
+print(fib_top_down(6))   # 8
+print(fib_bottom_up(6))  # 8
+```

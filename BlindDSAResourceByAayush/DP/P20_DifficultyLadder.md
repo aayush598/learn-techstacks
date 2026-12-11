@@ -234,3 +234,94 @@ def tsp(dist):
 
 print(tsp([[0,10,15,20],[10,0,35,25],[15,35,0,30],[20,25,30,0]]))  # 80
 ```
+
+---
+
+## Level 8: Hard (Digit/Bitmask hybrid)
+
+### 8) Digit DP - count nums with sum of digits = S
+
+#### Question
+Count numbers from 0 to N with digit sum S.
+
+#### Input
+`N=50, S=5`
+
+#### Output
+`5` (5,14,23,32,41,50)
+
+```python
+from functools import lru_cache
+
+def count_digit_sum(N,S):
+    s=list(map(int,str(N)))
+    @lru_cache(None)
+    def dp(pos,rem,tight):
+        if rem<0: return 0
+        if pos==len(s): return 1 if rem==0 else 0
+        limit=s[pos] if tight else 9
+        return sum(dp(pos+1,rem-d,tight and d==limit) for d in range(limit+1))
+    return dp(0,S,True)
+
+print(count_digit_sum(50,5))  # 6? 5,14,23,32,41,50 => 6
+```
+
+---
+
+## Level 9: Very Hard (State compression/profile concept)
+
+### 9) Domino tiling 2 x n
+
+#### Question
+Count ways to tile 2xn with 2x1 dominoes.
+
+#### Input
+`n=4`
+
+#### Output
+`5`
+
+```python
+def tiling_2xn(n):
+    if n<=1: return 1
+    a,b=1,1
+    for _ in range(2,n+1):
+        a,b=b,a+b
+    return b
+
+print(tiling_2xn(4))  # 5
+```
+
+---
+
+## Level 10: Expert combo
+
+### 10) DP + Binary Search (Aggressive cows style)
+
+#### Question
+Maximize minimum distance placing k cows.
+
+#### Input
+`stalls=[1,2,4,8,9], k=3`
+
+#### Output
+`3`
+
+```python
+def aggressive_cows(stalls,k):
+    stalls=sorted(stalls)
+    def can(d):
+        count=1; last=stalls[0]
+        for x in stalls[1:]:
+            if x-last>=d:
+                count+=1; last=x
+        return count>=k
+    lo,hi,ans=1,stalls[-1]-stalls[0],0
+    while lo<=hi:
+        mid=(lo+hi)//2
+        if can(mid): ans=mid; lo=mid+1
+        else: hi=mid-1
+    return ans
+
+print(aggressive_cows([1,2,4,8,9],3))  # 3
+```

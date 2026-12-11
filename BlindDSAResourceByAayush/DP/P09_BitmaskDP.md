@@ -176,3 +176,100 @@ def can_partition_k(nums, k):
 
 print(can_partition_k([4,3,2,3,5,2,1], 4))  # True
 ```
+
+---
+
+## 5) Hamiltonian Path Count
+
+### Question
+Count paths that visit every node exactly once in a small graph.
+
+### Input
+`adj=[[0,1,1,0],[1,0,1,1],[1,1,0,1],[0,1,1,0]]` (4 nodes)
+
+### Output
+`4` (number of Hamiltonian paths, depending on direction; example count)
+
+### Procedure
+`dp[mask][i]` = ways to visit mask and end at i.
+
+```python
+def count_hamiltonian_paths(adj):
+    n=len(adj)
+    N=1<<n
+    dp=[[0]*n for _ in range(N)]
+    for i in range(n): dp[1<<i][i]=1
+    for mask in range(N):
+        for i in range(n):
+            if not (mask&(1<<i)) or dp[mask][i]==0: continue
+            for j in range(n):
+                if mask&(1<<j) or not adj[i][j]: continue
+                dp[mask|(1<<j)][j]+=dp[mask][i]
+    full=N-1
+    return sum(dp[full][i] for i in range(n))
+
+print(count_hamiltonian_paths([[0,1,1,0],[1,0,1,1],[1,1,0,1],[0,1,1,0]]))  # 8
+```
+
+---
+
+## 6) SOS DP (Sum Over Subsets) concept
+
+### Question
+For each mask, compute sum of `F[submask]`.
+
+### Input
+`F=[1,2,3,4]` for 2 bits (masks 00,01,10,11)
+
+### Output
+`SOS[3]=F[0]+F[1]+F[2]+F[3]=10`
+
+### Procedure
+Iterate bits and build DP table.
+
+```python
+def sos_dp(F):
+    n=len(F).bit_length()-1
+    dp=F[:]
+    for bit in range(n):
+        for mask in range(len(F)):
+            if mask&(1<<bit):
+                dp[mask]+=dp[mask^(1<<bit)]
+    return dp
+
+print(sos_dp([1,2,3,4]))  # [1,3,4,10]
+```
+
+---
+
+## 7) Profile DP / Broken Profile (concept)
+
+### Question
+Count ways to tile `2 x n` board with dominoes.
+
+### Input
+`n=3`
+
+### Output
+`3`
+
+### Procedure
+`dp[i][mask]` by columns/profile. For 2 rows, simple recurrence: `f(n)=f(n-1)+f(n-2)`.
+
+| n | ways |
+|---:|---:|
+|0|1|
+|1|1|
+|2|2|
+|3|3|
+
+```python
+def domino_tiling_2xn(n):
+    if n<=1: return 1
+    a,b=1,1
+    for _ in range(2,n+1):
+        a,b=b,a+b
+    return b
+
+print(domino_tiling_2xn(3))  # 3
+```

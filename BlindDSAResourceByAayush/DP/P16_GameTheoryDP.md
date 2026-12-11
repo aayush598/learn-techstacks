@@ -113,3 +113,75 @@ def can_win_nim(n):
 print(can_win_nim(4))  # False
 print(can_win_nim(5))  # True
 ```
+
+---
+
+## 4) Minimax DP
+
+### Question
+Two players pick numbers from ends to maximize own score. Return score difference.
+
+### Input
+`[3,9,1,2]`
+
+### Output
+`7`
+
+```python
+def minimax_diff(nums):
+    n=len(nums)
+    dp=[[0]*n for _ in range(n)]
+    for i in range(n): dp[i][i]=nums[i]
+    for L in range(2,n+1):
+        for i in range(n-L+1):
+            j=i+L-1
+            dp[i][j]=max(nums[i]-dp[i+1][j], nums[j]-dp[i][j-1])
+    return dp[0][n-1]
+
+print(minimax_diff([3,9,1,2]))  # 7
+```
+
+---
+
+## 5) Grundy / Nim XOR
+
+### Question
+Nim piles: who wins if both optimal?
+
+### Input
+`piles=[3,4,5]`
+
+### Output
+`True` (first wins)
+
+```python
+def nim_winner(piles):
+    x=0
+    for p in piles: x^=p
+    return x!=0
+
+print(nim_winner([3,4,5]))  # True
+```
+
+---
+
+## 6) Take-away Game DP
+
+### Question
+Can first player force win with allowed moves {1,3,4} from n stones?
+
+### Input
+`n=5`
+
+### Output
+`True`
+
+```python
+def take_away_win(n, moves=(1,3,4)):
+    dp=[False]*(n+1)
+    for i in range(1,n+1):
+        dp[i]=any(i-m>=0 and not dp[i-m] for m in moves)
+    return dp[n]
+
+print(take_away_win(5))  # True
+```

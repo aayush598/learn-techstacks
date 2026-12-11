@@ -292,3 +292,173 @@ def min_cut_palindrome(s):
 
 print(min_cut_palindrome("aab"))  # 1
 ```
+
+---
+
+## 8) Shortest Common Supersequence
+
+### Question
+Length of shortest string that has both `s1` and `s2` as subsequences.
+
+### Input
+`s1="abac", s2="cab"`
+
+### Output
+`5` ("cabac")
+
+### Procedure
+SCS length = `n + m - LCS`.
+
+|   | value |
+|---|---:|
+|len(s1)|4|
+|len(s2)|3|
+|LCS("abac","cab")|2|
+|SCS|5|
+
+```python
+def lcs_len(a,b):
+    n,m=len(a),len(b)
+    dp=[[0]*(m+1) for _ in range(n+1)]
+    for i in range(1,n+1):
+        for j in range(1,m+1):
+            dp[i][j]=dp[i-1][j-1]+1 if a[i-1]==b[j-1] else max(dp[i-1][j],dp[i][j-1])
+    return dp[n][m]
+
+def scs_length(a,b):
+    return len(a)+len(b)-lcs_len(a,b)
+
+print(scs_length("abac","cab"))  # 5
+```
+
+---
+
+## 9) Distinct Subsequences
+
+### Question
+Count how many times `t` appears as subsequence in `s`.
+
+### Input
+`s="rabbbit", t="rabbit"`
+
+### Output
+`3`
+
+### Procedure
+`dp[i][j]` ways using `s[:i]` to form `t[:j]`.
+
+```python
+def num_distinct(s,t):
+    n,m=len(s),len(t)
+    dp=[[0]*(m+1) for _ in range(n+1)]
+    for i in range(n+1): dp[i][0]=1
+    for i in range(1,n+1):
+        for j in range(1,m+1):
+            dp[i][j]=dp[i-1][j]
+            if s[i-1]==t[j-1]:
+                dp[i][j]+=dp[i-1][j-1]
+    return dp[n][m]
+
+print(num_distinct("rabbbit","rabbit"))  # 3
+```
+
+---
+
+## 10) Interleaving String
+
+### Question
+Can `s3` be formed by interleaving `s1` and `s2`?
+
+### Input
+`s1="aabcc", s2="dbbca", s3="aadbbcbcac"`
+
+### Output
+`True`
+
+### Procedure
+`dp[i][j]` = can form `s1[:i]+s2[:j]`.
+
+```python
+def is_interleave(s1,s2,s3):
+    n,m=len(s1),len(s2)
+    if n+m!=len(s3): return False
+    dp=[[False]*(m+1) for _ in range(n+1)]
+    dp[0][0]=True
+    for i in range(n+1):
+        for j in range(m+1):
+            if i>0 and dp[i-1][j] and s1[i-1]==s3[i+j-1]: dp[i][j]=True
+            if j>0 and dp[i][j-1] and s2[j-1]==s3[i+j-1]: dp[i][j]=True
+    return dp[n][m]
+
+print(is_interleave("aabcc","dbbca","aadbbcbcac"))  # True
+```
+
+---
+
+## 11) Longest Palindromic Substring
+
+### Question
+Return longest palindromic substring.
+
+### Input
+`s="babad"`
+
+### Output
+`"bab"` (or "aba")
+
+### Procedure
+Interval DP table `pal[i][j]`.
+
+```python
+def longest_pal_substring(s):
+    n=len(s)
+    if n==0: return ""
+    dp=[[False]*n for _ in range(n)]
+    start=0; best=1
+    for i in range(n): dp[i][i]=True
+    for i in range(n-1,-1,-1):
+        for j in range(i+1,n):
+            if s[i]==s[j] and (j-i==1 or dp[i+1][j-1]):
+                dp[i][j]=True
+                if j-i+1>best:
+                    start=i; best=j-i+1
+    return s[start:start+best]
+
+print(longest_pal_substring("babad"))  # bab
+```
+
+---
+
+## 12) Regular Expression Matching ('.' and '*')
+
+### Question
+Match string with regex where `.` any char, `*` zero or more of previous.
+
+### Input
+`s="aab", p="c*a*b"`
+
+### Output
+`True`
+
+### Procedure
+`dp[i][j]` match `s[:i], p[:j]`.
+
+```python
+def is_match_regex(s,p):
+    n,m=len(s),len(p)
+    dp=[[False]*(m+1) for _ in range(n+1)]
+    dp[0][0]=True
+    for j in range(2,m+1):
+        if p[j-1]=='*': dp[0][j]=dp[0][j-2]
+    for i in range(1,n+1):
+        for j in range(1,m+1):
+            if p[j-1]=='.' or p[j-1]==s[i-1]:
+                dp[i][j]=dp[i-1][j-1]
+            elif p[j-1]=='*':
+                dp[i][j]=dp[i][j-2]
+                if p[j-2]=='.' or p[j-2]==s[i-1]:
+                    dp[i][j]=dp[i][j] or dp[i-1][j]
+    return dp[n][m]
+
+print(is_match_regex("aab","c*a*b"))  # True
+```

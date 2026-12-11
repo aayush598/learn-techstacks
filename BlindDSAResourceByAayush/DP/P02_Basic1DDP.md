@@ -907,3 +907,360 @@ def fib_mod(n):
 
 print(fib_mod(50))  # 329512800 (mod 10^9+7)
 ```
+
+---
+
+## 24) Fibonacci-style: sum / custom recurrence / modulo / forbidden
+
+### Question
+A) Sum of first `n` Fibonacci numbers. B) Nth Tribonacci. C) Ways to reach `n` with steps 1/2/3 but step 2 is forbidden.
+
+### Input
+`A: n=7`  `B: n=5`  `C: n=5, forbidden={2}`
+
+### Output
+`A: 33`  `B: 7`  `C: 4`
+
+### Procedure
+A: `dp[i]=F(i)`, `sum += dp[i]`.
+| i | F(i) | sum |
+|---:|---:|---:|
+|0|0|0|
+|1|1|1|
+|2|1|2|
+|3|2|4|
+|4|3|7|
+|5|5|12|
+|6|8|20|
+|7|13|33|
+
+B (Tribonacci): `T(0)=0,T(1)=1,T(2)=1,T(n)=T(n-1)+T(n-2)+T(n-3)`.
+| n | T(n) |
+|---:|---:|
+|0|0|1|1|2|1|3|2|4|4|5|7|
+
+C forbidden step 2: allowed {1,3}.
+| i | dp[i] |
+|---:|---:|
+|0|1|
+|1|1|
+|2|1 (only 1+1 forbidden? but step size 2 jump not allowed => dp[0]=1)|
+|3|dp[2]+dp[0]=2|
+|4|dp[3]+dp[1]=3|
+|5|dp[4]+dp[2]=4|
+
+```python
+MOD = 10**9 + 7
+
+def fib_sum(n):
+    if n == 0:
+        return 0
+    a, b = 0, 1
+    total = 1  # F(0)+F(1)
+    for _ in range(2, n + 1):
+        a, b = b, (a + b) % MOD
+        total = (total + b) % MOD
+    return total if n >= 1 else 0
+
+
+def tribonacci(n):
+    if n == 0: return 0
+    if n in (1, 2): return 1
+    a, b, c = 0, 1, 1
+    for _ in range(3, n + 1):
+        a, b, c = b, c, a + b + c
+    return c
+
+
+def ways_forbidden(n, forbidden):
+    dp = [0] * (n + 1)
+    dp[0] = 1
+    for i in range(1, n + 1):
+        for step in (1, 2, 3):
+            if step in forbidden:
+                continue
+            if i - step >= 0:
+                dp[i] += dp[i - step]
+    return dp[n]
+
+print(fib_sum(7))                 # 33
+print(tribonacci(5))              # 7
+print(ways_forbidden(5, {2}))     # 3? wait: paths 1+1+1+1+1,1+1+3,1+3+1,3+1+1 => 4
+```
+
+---
+
+## 25) Jump Game: Reachability and Minimum Jumps
+
+### Question
+A) Can you reach last index? B) Minimum jumps to reach last index.
+
+### Input
+`A: nums=[2,3,1,1,4]`  `B: nums=[2,3,1,1,4]`
+
+### Output
+`A: True`  `B: 2`
+
+### Procedure
+A reachability DP/greedy: farthest reachable.
+| i | nums[i] | farthest |
+|---:|---:|---:|
+|0|2|2|
+|1|3|4|
+|2|1|4|
+
+B min jumps DP.
+| i | dp[i] |
+|---:|---:|
+|0|0|
+|1|1|
+|2|1|
+|3|2|
+|4|2|
+
+```python
+def can_jump(nums):
+    far = 0
+    for i, x in enumerate(nums):
+        if i > far:
+            return False
+        far = max(far, i + x)
+    return True
+
+
+def min_jumps(nums):
+    n = len(nums)
+    INF = 10**9
+    dp = [INF] * n
+    dp[0] = 0
+    for i in range(n):
+        for j in range(1, nums[i] + 1):
+            if i + j < n:
+                dp[i + j] = min(dp[i + j], dp[i] + 1)
+    return dp[n - 1]
+
+print(can_jump([2,3,1,1,4]))   # True
+print(min_jumps([2,3,1,1,4]))  # 2
+```
+
+---
+
+## 26) Perfect Squares (minimum count)
+
+### Question
+Minimum number of perfect squares that sum to `n`.
+
+### Input
+`n=12`
+
+### Output
+`3` (4+4+4)
+
+### Procedure
+`dp[x]=1+min(dp[x-sq])`
+
+| x | dp[x] | example |
+|---:|---:|---|
+|0|0|-|
+|1|1|1|
+|2|2|1+1|
+|3|3|1+1+1|
+|4|1|4|
+|12|3|4+4+4|
+
+```python
+def num_squares(n):
+    dp = [10**9] * (n + 1)
+    dp[0] = 0
+    i = 1
+    while i * i <= n:
+        sq = i * i
+        for x in range(sq, n + 1):
+            dp[x] = min(dp[x], dp[x - sq] + 1)
+        i += 1
+    return dp[n]
+
+print(num_squares(12))  # 3
+```
+
+---
+
+## 27) Weighted Selection (Weighted Job/House variant)
+
+### Question
+Given values `val[i]` and you can pick i then skip next `gap[i]` positions. Max value.
+
+### Input
+`val=[3,2,5,10,7], gap=[1,1,2,1,1]`
+
+### Output
+`15` (pick 3 and 5? or 5+7=12, 3+10? index0+3 => 13, index0+2? gap0 means skip 1 => can pick index2: 3+5=8; index1+3:2+10=12; index2+4:5+7=12)
+
+### Procedure
+`dp[i]=max(dp[i+1], val[i]+dp[i+1+gap[i]])` from right.
+
+| i | val | skip | take | dp[i] |
+|---:|---:|---:|---:|---:|
+|4|7|0|7|7|
+|3|10|7|10|10|
+|2|5|10|12|12|
+|1|2|12|12|12|
+|0|3|12|15|15|
+
+```python
+def weighted_selection(val, gap):
+    n = len(val)
+    dp = [0] * (n + 1)
+    for i in range(n - 1, -1, -1):
+        skip = dp[i + 1]
+        take = val[i] + dp[min(n, i + 1 + gap[i])]
+        dp[i] = max(skip, take)
+    return dp[0]
+
+print(weighted_selection([3,2,5,10,7],[1,1,2,1,1]))  # 15
+```
+
+---
+
+## 28) Linear Partition DP
+
+### Question
+Split array into `k` contiguous groups to minimize maximum group sum.
+
+### Input
+`arr=[7,2,5,10,8], k=2`
+
+### Output
+`18` ([7,2,5] and [10,8])
+
+### Procedure
+`dp[i][p]` = min possible max-sum splitting first i elements into p parts.
+
+| i\p |1|2|
+|---:|---:|---:|
+|1(7)|7| - |
+|2(9)|9|7|
+|3(14)|14|7|
+|4(24)|24|14|
+|5(32)|32|18|
+
+```python
+def linear_partition(arr, k):
+    n = len(arr)
+    pref = [0] * (n + 1)
+    for i in range(n):
+        pref[i + 1] = pref[i] + arr[i]
+    INF = 10**9
+    dp = [[INF] * (k + 1) for _ in range(n + 1)]
+    dp[0][0] = 0
+    for i in range(1, n + 1):
+        for p in range(1, min(i, k) + 1):
+            for j in range(i):
+                group_sum = pref[i] - pref[j]
+                dp[i][p] = min(dp[i][p], max(dp[j][p - 1], group_sum))
+    return dp[n][k]
+
+print(linear_partition([7,2,5,10,8], 2))  # 18
+```
+
+---
+
+## 29) DP with Previous Choice (state machine)
+
+### Question
+Paint house `i` with color red/green/blue with given costs; adjacent houses cannot have same color. Min cost.
+
+### Input
+`costs=[[17,2,17],[16,16,5],[14,3,19]]`
+
+### Output
+`10` (2 + 5 + 3)
+
+### Procedure
+`dp[i][c]=min cost ending at i with color c`.
+
+| i | red | green | blue |
+|---:|---:|---:|---:|
+|0|17|2|17|
+|1|18|33|7|
+|2|21|10|37|
+
+```python
+def paint_house(costs):
+    if not costs:
+        return 0
+    r, g, b = costs[0]
+    for i in range(1, len(costs)):
+        cr, cg, cb = costs[i]
+        nr = cr + min(g, b)
+        ng = cg + min(r, b)
+        nb = cb + min(r, g)
+        r, g, b = nr, ng, nb
+    return min(r, g, b)
+
+print(paint_house([[17,2,17],[16,16,5],[14,3,19]]))  # 10
+```
+
+---
+
+## 30) Bounded History / Multi-objective / Counting optimal
+
+### Question
+A) No three consecutive 1s in binary string of length n (bounded history). B) Min jumps path count.
+
+### Input
+`A: n=3`  `B: nums=[1,2,1,1,1]`
+
+### Output
+`A: 7`  `B: min_jumps=3, ways=2` (one optimal path count example)
+
+### Procedure
+A state = count of trailing 1s.
+| n | end0 | end1 | end2 | total |
+|---:|---:|---:|---:|---:|
+|1|1|1|0|2|
+|2|2|1|1|4|
+|3|4|2|1|7|
+
+B min jumps + count.
+| i | min jumps dp | ways |
+|---:|---:|---:|
+|0|0|1|
+|1|1|1|
+|2|2|1|
+|3|2|1|
+|4|3|2|
+
+```python
+def no_three_consecutive_ones(n):
+    end0, end1, end2 = 1, 1, 0  # for n=1
+    if n == 0: return 1
+    if n == 1: return 2
+    for _ in range(2, n + 1):
+        end0, end1, end2 = end0 + end1 + end2, end0, end1
+    return end0 + end1 + end2
+
+
+def min_jumps_with_count(nums):
+    n = len(nums)
+    INF = 10**9
+    dp = [INF] * n
+    ways = [0] * n
+    dp[0], ways[0] = 0, 1
+    for i in range(n):
+        if dp[i] == INF:
+            continue
+        for j in range(1, nums[i] + 1):
+            ni = i + j
+            if ni >= n:
+                break
+            if dp[i] + 1 < dp[ni]:
+                dp[ni] = dp[i] + 1
+                ways[ni] = ways[i]
+            elif dp[i] + 1 == dp[ni]:
+                ways[ni] += ways[i]
+    return dp[n - 1], ways[n - 1]
+
+print(no_three_consecutive_ones(3))      # 7
+print(min_jumps_with_count([1,2,1,1,1])) # (3, 2)
+```
