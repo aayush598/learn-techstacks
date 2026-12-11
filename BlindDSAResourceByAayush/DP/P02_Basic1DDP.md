@@ -30,13 +30,20 @@ How many ways to reach step `n` if you can climb 1 or 2 steps?
 
 ```python
 def climb_stairs(n):
+    # dp[step] = number of ways to reach this step
     dp = [0] * (n + 1)
     dp[0] = 1
-    if n >= 1: dp[1] = 1
-    for i in range(2, n + 1):
-        dp[i] = dp[i - 1] + dp[i - 2]
+    if n >= 1:
+        dp[1] = 1
+
+    for step in range(2, n + 1):
+        # last move was +1 or +2
+        dp[step] = dp[step - 1] + dp[step - 2]
+
     return dp[n]
 
+
+# Example
 print(climb_stairs(5))  # 8
 ```
 
@@ -64,16 +71,23 @@ Count ways to reach `n` when jump can be 1 to k.
 |5|dp4+dp3+dp2|13|
 
 ```python
-def climb_k(n, k):
+def climb_stairs_k_steps(n, k):
+    # dp[step] = ways to reach this step
     dp = [0] * (n + 1)
     dp[0] = 1
-    for i in range(1, n + 1):
-        for j in range(1, k + 1):
-            if i - j >= 0:
-                dp[i] += dp[i - j]
+
+    for step in range(1, n + 1):
+        # try every jump size from 1 to k
+        for jump in range(1, k + 1):
+            previous_step = step - jump
+            if previous_step >= 0:
+                dp[step] += dp[previous_step]
+
     return dp[n]
 
-print(climb_k(5,3))  # 13
+
+# Example
+print(climb_stairs_k_steps(5, 3))  # 13
 ```
 
 ---
@@ -98,16 +112,24 @@ print(climb_k(5,3))  # 13
 answer=min(dp[1],dp[2])=15
 
 ```python
-def min_cost(cost):
+def min_cost_climbing_stairs(cost):
     n = len(cost)
+
+    # dp[i] = min cost to reach and pay step i
     dp = [0] * n
     dp[0] = cost[0]
-    if n > 1: dp[1] = cost[1]
+    if n > 1:
+        dp[1] = cost[1]
+
     for i in range(2, n):
         dp[i] = cost[i] + min(dp[i - 1], dp[i - 2])
+
+    # top is after last step
     return min(dp[n - 1], dp[n - 2])
 
-print(min_cost([10,15,20]))  # 15
+
+# Example
+print(min_cost_climbing_stairs([10, 15, 20]))  # 15
 ```
 
 ---
@@ -134,17 +156,26 @@ Heights array. Jump i->i+1 or i+2 costs `abs(h[i]-h[j])`. Min energy to reach la
 |5|50|30+10|20+40|40|
 
 ```python
-def frog_jump(h):
-    n = len(h)
+def frog_jump(heights):
+    n = len(heights)
+
+    # dp[i] = minimum energy to reach stone i
     dp = [10**9] * n
     dp[0] = 0
+
     for i in range(1, n):
-        dp[i] = min(dp[i], dp[i - 1] + abs(h[i] - h[i - 1]))
+        jump_one = dp[i - 1] + abs(heights[i] - heights[i - 1])
+        dp[i] = min(dp[i], jump_one)
+
         if i > 1:
-            dp[i] = min(dp[i], dp[i - 2] + abs(h[i] - h[i - 2]))
+            jump_two = dp[i - 2] + abs(heights[i] - heights[i - 2])
+            dp[i] = min(dp[i], jump_two)
+
     return dp[n - 1]
 
-print(frog_jump([30,10,60,10,60,50]))  # 40
+
+# Example
+print(frog_jump([30, 10, 60, 10, 60, 50]))  # 40
 ```
 
 ---
@@ -170,17 +201,25 @@ Same frog jump but can jump up to k steps.
 |4|1,2,3|30|
 
 ```python
-def frog_jump_k(h, k):
-    n = len(h)
+def frog_jump_k_steps(heights, k):
+    n = len(heights)
+
+    # dp[i] = minimum energy to reach stone i
     dp = [10**9] * n
     dp[0] = 0
+
     for i in range(1, n):
-        for j in range(1, k + 1):
-            if i - j >= 0:
-                dp[i] = min(dp[i], dp[i - j] + abs(h[i] - h[i - j]))
+        for jump in range(1, k + 1):
+            previous = i - jump
+            if previous >= 0:
+                energy = dp[previous] + abs(heights[i] - heights[previous])
+                dp[i] = min(dp[i], energy)
+
     return dp[n - 1]
 
-print(frog_jump_k([10,30,40,50,20], 3))  # 30
+
+# Example
+print(frog_jump_k_steps([10, 30, 40, 50, 20], 3))  # 30
 ```
 
 ---

@@ -29,18 +29,27 @@ Find length of longest subsequence common to both strings.
 |e|0|1|2|3|
 
 ```python
-def lcs(s1, s2):
-    n, m = len(s1), len(s2)
+def longest_common_subsequence(s1, s2):
+    n = len(s1)
+    m = len(s2)
+
+    # dp[i][j] = LCS length using first i chars of s1 and first j chars of s2
     dp = [[0] * (m + 1) for _ in range(n + 1)]
+
     for i in range(1, n + 1):
         for j in range(1, m + 1):
             if s1[i - 1] == s2[j - 1]:
+                # characters match: take diagonal + 1
                 dp[i][j] = 1 + dp[i - 1][j - 1]
             else:
+                # skip one char from either string
                 dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])
+
     return dp[n][m]
 
-print(lcs("abcde","ace"))  # 3
+
+# Example
+print(longest_common_subsequence("abcde", "ace"))  # 3
 ```
 
 ---
@@ -72,19 +81,26 @@ For "ABCDGH" vs "ACDGHR": common "CDGH" length 4.
 
 ```python
 def longest_common_substring(s1, s2):
-    n, m = len(s1), len(s2)
+    n = len(s1)
+    m = len(s2)
+
+    # dp[i][j] = length of common substring ending at i-1 and j-1
     dp = [[0] * (m + 1) for _ in range(n + 1)]
-    ans = 0
+    best = 0
+
     for i in range(1, n + 1):
         for j in range(1, m + 1):
             if s1[i - 1] == s2[j - 1]:
                 dp[i][j] = 1 + dp[i - 1][j - 1]
-                ans = max(ans, dp[i][j])
+                best = max(best, dp[i][j])
             else:
-                dp[i][j] = 0
-    return ans
+                dp[i][j] = 0  # substring must be contiguous
 
-print(longest_common_substring("ABCDGH","ACDGHR"))  # 4
+    return best
+
+
+# Example
+print(longest_common_substring("ABCDGH", "ACDGHR"))  # 4
 ```
 
 ---
