@@ -1,39 +1,54 @@
-# P02 — Basic Greedy Patterns
+# P02 — Basic Greedy Patterns (Easy)
+
+These are common beginner greedy problems. For each one, the key is: make the best choice now and prove why it is safe.
 
 ---
 
 ## 1) Fractional Knapsack
 
 ### Question
-Max value in knapsack where items can be broken.
+You have a bag with capacity `W`.
+Each item has `value` and `weight`.
+You can take full item or a fraction of an item.
+Get maximum total value.
+
+### Why greedy works
+If we can break items, always take the item that gives more value per 1 kg first.
 
 ### Input
-`items=[(60,10),(100,20),(120,30)], W=50` as (value,weight)
+`items=[(60,10),(100,20),(120,30)]` as `(value, weight)`, `W=50`
 
 ### Output
 `240.0`
 
 ### Procedure
-Pick highest value/weight first.
-
-| item | v/w | take | remaining W | value |
+| item | value/weight | take | remaining capacity | total value |
 |---|---:|---:|---:|---:|
-|(60,10)|6|full|40|60|
-|(100,20)|5|full|20|160|
-|(120,30)|4|20/30|0|240|
+| (60,10) | 6 | full 10 | 40 | 60 |
+| (100,20) | 5 | full 20 | 20 | 160 |
+| (120,30) | 4 | 20 out of 30 | 0 | 240 |
 
 ```python
-def fractional_knapsack(items, W):
-    items = sorted(items, key=lambda x: x[0]/x[1], reverse=True)
-    val = 0.0
-    for v,w in items:
-        if W == 0: break
-        take = min(w, W)
-        val += v * take / w
-        W -= take
-    return val
+def fractional_knapsack(items, capacity):
+    # sort by value per weight (best first)
+    items_sorted = sorted(items, key=lambda item: item[0] / item[1], reverse=True)
 
-print(fractional_knapsack([(60,10),(100,20),(120,30)], 50))  # 240.0
+    total_value = 0.0
+    remaining_capacity = capacity
+
+    for value, weight in items_sorted:
+        if remaining_capacity == 0:
+            break
+
+        take_weight = min(weight, remaining_capacity)
+        total_value += value * (take_weight / weight)
+        remaining_capacity -= take_weight
+
+    return total_value
+
+
+# Example
+print(fractional_knapsack([(60, 10), (100, 20), (120, 30)], 50))  # 240.0
 ```
 
 ---
@@ -41,7 +56,14 @@ print(fractional_knapsack([(60,10),(100,20),(120,30)], 50))  # 240.0
 ## 2) Assign Cookies
 
 ### Question
-Each child has greed factor g, each cookie has size s. Max content children.
+Each child has a greed factor `g[i]` (minimum cookie size needed).
+Each cookie has size `s[j]`.
+A cookie can be given to at most one child.
+Maximize number of content children.
+
+### Why greedy works
+Give smallest possible cookie that satisfies a child.
+This saves bigger cookies for greedier children.
 
 ### Input
 `g=[1,2,3], s=[1,1]`
@@ -49,33 +71,38 @@ Each child has greed factor g, each cookie has size s. Max content children.
 ### Output
 `1`
 
-### Procedure
-Sort both; give smallest sufficient cookie.
-
-| cookie | child greed | assigned |
-|---:|---:|---:|
-|1|1|yes|
-|1|2|no|
-
 ```python
-def find_content_children(g,s):
-    g.sort(); s.sort()
-    i=j=0
-    while i < len(g) and j < len(s):
-        if s[j] >= g[i]:
-            i += 1
-        j += 1
-    return i
+def find_content_children(greed, cookie_sizes):
+    greed.sort()
+    cookie_sizes.sort()
 
-print(find_content_children([1,2,3],[1,1]))  # 1
+    child = 0
+    cookie = 0
+
+    while child < len(greed) and cookie < len(cookie_sizes):
+        if cookie_sizes[cookie] >= greed[child]:
+            # cookie is enough for this child
+            child += 1
+        cookie += 1
+
+    return child
+
+
+# Example
+print(find_content_children([1, 2, 3], [1, 1]))  # 1
 ```
 
 ---
 
-## 3) Jump Game
+## 3) Jump Game (Can reach end?)
 
 ### Question
-Can reach last index?
+`nums[i]` means maximum jump length from index `i`.
+Can you reach the last index?
+
+### Easy explanation
+Track the farthest index we can reach so far.
+If current index is beyond farthest, we are stuck.
 
 ### Input
 `nums=[2,3,1,1,4]`
@@ -83,31 +110,32 @@ Can reach last index?
 ### Output
 `True`
 
-### Procedure
-Track farthest reachable.
-
-| i | nums[i] | farthest |
-|---:|---:|---:|
-|0|2|2|
-|1|3|4|
-
 ```python
 def can_jump(nums):
-    far = 0
-    for i,x in enumerate(nums):
-        if i>far: return False
-        far = max(far, i+x)
+    farthest = 0
+
+    for i, jump in enumerate(nums):
+        if i > farthest:
+            return False  # cannot reach this index
+        farthest = max(farthest, i + jump)
+
     return True
 
-print(can_jump([2,3,1,1,4]))  # True
+
+# Example
+print(can_jump([2, 3, 1, 1, 4]))  # True
 ```
 
 ---
 
-## 4) Jump Game II (minimum jumps)
+## 4) Jump Game II (Minimum jumps)
 
 ### Question
-Minimum jumps to reach end.
+Same array, but return minimum number of jumps to reach last index.
+
+### Easy explanation
+Think in levels/ranges.
+From current range, find how far next jump can go.
 
 ### Input
 `nums=[2,3,1,1,4]`
@@ -115,28 +143,24 @@ Minimum jumps to reach end.
 ### Output
 `2`
 
-### Procedure
-Greedy BFS levels by current range.
-
-| jump | current range | farthest |
-|---:|---|---:|
-|0|[0,0]|2|
-|1|[1,2]|4|
-|2|reached| |
-
 ```python
-def jump(nums):
+def min_jumps(nums):
     jumps = 0
-    cur_end = 0
-    far = 0
-    for i in range(len(nums)-1):
-        far = max(far, i+nums[i])
-        if i == cur_end:
+    current_end = 0   # end of current jump range
+    farthest = 0      # farthest we can reach
+
+    for i in range(len(nums) - 1):
+        farthest = max(farthest, i + nums[i])
+
+        if i == current_end:
             jumps += 1
-            cur_end = far
+            current_end = farthest
+
     return jumps
 
-print(jump([2,3,1,1,4]))  # 2
+
+# Example
+print(min_jumps([2, 3, 1, 1, 4]))  # 2
 ```
 
 ---
@@ -144,7 +168,14 @@ print(jump([2,3,1,1,4]))  # 2
 ## 5) Gas Station
 
 ### Question
-Find start index to complete circular route, or -1.
+There are gas stations in a circle.
+`gas[i]` is gas you get at station `i`.
+`cost[i]` is gas needed to go to next station.
+Return starting station index to complete circle, else `-1`.
+
+### Easy explanation
+- If total gas < total cost, impossible.
+- If tank becomes negative at `i`, start cannot be between old start and `i`; try `i+1`.
 
 ### Input
 `gas=[1,2,3,4,5], cost=[3,4,5,1,2]`
@@ -152,30 +183,29 @@ Find start index to complete circular route, or -1.
 ### Output
 `3`
 
-### Procedure
-If total gas < total cost impossible. Otherwise restart when tank goes negative.
-
-| i | tank | total | start |
-|---:|---:|---:|---:|
-|0|-2|-2|1|
-|1|-2|-4|2|
-|2|-2|-6|3|
-|3|3|-3|3|
-|4|6|0|3|
-
 ```python
-def can_complete_circuit(gas,cost):
-    total=tank=start=0
-    for i in range(len(gas)):
-        diff = gas[i]-cost[i]
-        total += diff
-        tank += diff
-        if tank < 0:
-            start = i+1
-            tank = 0
-    return start if total >= 0 else -1
+def can_complete_circuit(gas, cost):
+    total_difference = 0
+    tank = 0
+    start_index = 0
 
-print(can_complete_circuit([1,2,3,4,5],[3,4,5,1,2]))  # 3
+    for i in range(len(gas)):
+        diff = gas[i] - cost[i]
+        total_difference += diff
+        tank += diff
+
+        # cannot reach i+1 from current start
+        if tank < 0:
+            start_index = i + 1
+            tank = 0
+
+    if total_difference >= 0:
+        return start_index
+    return -1
+
+
+# Example
+print(can_complete_circuit([1, 2, 3, 4, 5], [3, 4, 5, 1, 2]))  # 3
 ```
 
 ---
@@ -183,32 +213,43 @@ print(can_complete_circuit([1,2,3,4,5],[3,4,5,1,2]))  # 3
 ## 6) Candy
 
 ### Question
-Children in line have ratings. Each gets >=1 candy, higher rating than neighbor gets more. Min candies.
+Children stand in a line with ratings.
+Rules:
+- each child gets at least 1 candy
+- child with higher rating than neighbor must get more candy than that neighbor
+Return minimum total candies.
+
+### Easy explanation
+Do two passes:
+- left to right: satisfy left neighbor rule
+- right to left: satisfy right neighbor rule
 
 ### Input
 `ratings=[1,0,2]`
 
 ### Output
-`5` (2,1,2)
-
-### Procedure
-Left-to-right pass then right-to-left.
-
-| ratings | left pass | right pass final |
-|---|---|---|
-|1,0,2|1,1,2|2,1,2|
+`5` (candies `[2,1,2]`)
 
 ```python
 def candy(ratings):
-    n=len(ratings)
-    c=[1]*n
-    for i in range(1,n):
-        if ratings[i]>ratings[i-1]: c[i]=c[i-1]+1
-    for i in range(n-2,-1,-1):
-        if ratings[i]>ratings[i+1]: c[i]=max(c[i], c[i+1]+1)
-    return sum(c)
+    n = len(ratings)
+    candies = [1] * n
 
-print(candy([1,0,2]))  # 5
+    # left to right
+    for i in range(1, n):
+        if ratings[i] > ratings[i - 1]:
+            candies[i] = candies[i - 1] + 1
+
+    # right to left
+    for i in range(n - 2, -1, -1):
+        if ratings[i] > ratings[i + 1]:
+            candies[i] = max(candies[i], candies[i + 1] + 1)
+
+    return sum(candies)
+
+
+# Example
+print(candy([1, 0, 2]))  # 5
 ```
 
 ---
@@ -216,7 +257,12 @@ print(candy([1,0,2]))  # 5
 ## 7) Boats to Save People
 
 ### Question
-Each boat has limit. Min boats (max 2 people per boat).
+Each boat has weight limit and can carry at most 2 people.
+Find minimum number of boats.
+
+### Easy explanation
+Try to pair the lightest person with the heaviest person.
+If they cannot fit together, the heaviest must go alone.
 
 ### Input
 `people=[3,2,2,1], limit=3`
@@ -224,28 +270,24 @@ Each boat has limit. Min boats (max 2 people per boat).
 ### Output
 `3`
 
-### Procedure
-Pair lightest with heaviest if possible.
-
-| left | right | pair | boats |
-|---:|---:|---|---:|
-|1|3|1+2<=3|1|
-|2|2|2+2>3 take 2|2|
-|2|2|2|3|
-
 ```python
 def num_rescue_boats(people, limit):
     people.sort()
-    i,j=0,len(people)-1
-    boats=0
-    while i<=j:
-        if people[i]+people[j]<=limit:
-            i+=1
-        j-=1
-        boats+=1
+    left = 0
+    right = len(people) - 1
+    boats = 0
+
+    while left <= right:
+        if people[left] + people[right] <= limit:
+            left += 1  # light person also fits
+        right -= 1     # heavy person always boards
+        boats += 1
+
     return boats
 
-print(num_rescue_boats([3,2,2,1],3))  # 3
+
+# Example
+print(num_rescue_boats([3, 2, 2, 1], 3))  # 3
 ```
 
 ---
@@ -253,7 +295,14 @@ print(num_rescue_boats([3,2,2,1],3))  # 3
 ## 8) Minimum Arrows to Burst Balloons
 
 ### Question
-Balloons are intervals on x-axis. Arrow shot vertically bursts all overlapping. Min arrows.
+Each balloon is an interval `[start, end]`.
+An arrow shot at x bursts all balloons where `start <= x <= end`.
+Find minimum arrows.
+
+### Easy explanation
+Sort by end.
+Shoot arrow at the end of first balloon.
+Use same arrow while next balloon starts before/at this end.
 
 ### Input
 `points=[[10,16],[2,8],[1,6],[7,12]]`
@@ -261,21 +310,23 @@ Balloons are intervals on x-axis. Arrow shot vertically bursts all overlapping. 
 ### Output
 `2`
 
-### Procedure
-Sort by end; shoot at end when no overlap.
-
 ```python
-def find_min_arrow_shots(points):
-    points.sort(key=lambda x:x[1])
-    arrows=1
-    end=points[0][1]
-    for s,e in points[1:]:
-        if s>end:
-            arrows+=1
-            end=e
+def min_arrows_to_burst(points):
+    points.sort(key=lambda interval: interval[1])
+
+    arrows = 1
+    arrow_position = points[0][1]
+
+    for start, end in points[1:]:
+        if start > arrow_position:
+            arrows += 1
+            arrow_position = end
+
     return arrows
 
-print(find_min_arrow_shots([[10,16],[2,8],[1,6],[7,12]]))  # 2
+
+# Example
+print(min_arrows_to_burst([[10, 16], [2, 8], [1, 6], [7, 12]]))  # 2
 ```
 
 ---
@@ -283,7 +334,9 @@ print(find_min_arrow_shots([[10,16],[2,8],[1,6],[7,12]]))  # 2
 ## 9) Maximum Units on a Truck
 
 ### Question
-Truck size, box types [count, unitsPerBox]. Max units.
+Truck can carry `truckSize` boxes.
+Each box type is `[numberOfBoxes, unitsPerBox]`.
+Pick boxes to maximize total units.
 
 ### Input
 `boxTypes=[[1,3],[2,2],[3,1]], truckSize=4`
@@ -292,25 +345,39 @@ Truck size, box types [count, unitsPerBox]. Max units.
 `8`
 
 ```python
-def maximum_units(boxTypes, truckSize):
-    boxTypes.sort(key=lambda x:x[1], reverse=True)
-    ans=0
-    for count,units in boxTypes:
-        take=min(count, truckSize)
-        ans+=take*units
-        truckSize-=take
-        if truckSize==0: break
-    return ans
+def maximum_units(box_types, truck_size):
+    # take box types with more units per box first
+    box_types.sort(key=lambda x: x[1], reverse=True)
 
-print(maximum_units([[1,3],[2,2],[3,1]],4))  # 8
+    total_units = 0
+    remaining = truck_size
+
+    for box_count, units_per_box in box_types:
+        take_boxes = min(box_count, remaining)
+        total_units += take_boxes * units_per_box
+        remaining -= take_boxes
+
+        if remaining == 0:
+            break
+
+    return total_units
+
+
+# Example
+print(maximum_units([[1, 3], [2, 2], [3, 1]], 4))  # 8
 ```
 
 ---
 
-## 10) Max Length of Pair Chain
+## 10) Maximum Length of Pair Chain
 
 ### Question
-Pair [a,b] can follow [c,d] if b < c. Longest chain.
+You are given pairs `[a,b]`.
+Pair `[c,d]` can come after `[a,b]` if `b < c`.
+Find longest chain length.
+
+### Easy explanation
+Same as activity selection: choose pair that ends earliest.
 
 ### Input
 `[[1,2],[2,3],[3,4]]`
@@ -320,13 +387,19 @@ Pair [a,b] can follow [c,d] if b < c. Longest chain.
 
 ```python
 def find_longest_chain(pairs):
-    pairs.sort(key=lambda x:x[1])
-    cur = -10**9
-    ans=0
-    for a,b in pairs:
-        if a>cur:
-            ans+=1; cur=b
-    return ans
+    pairs.sort(key=lambda p: p[1])
 
-print(find_longest_chain([[1,2],[2,3],[3,4]]))  # 2
+    current_end = -10**9
+    chain_length = 0
+
+    for start, end in pairs:
+        if start > current_end:
+            chain_length += 1
+            current_end = end
+
+    return chain_length
+
+
+# Example
+print(find_longest_chain([[1, 2], [2, 3], [3, 4]]))  # 2
 ```
