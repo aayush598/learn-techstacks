@@ -1,136 +1,198 @@
-# P01 — Greedy Fundamentals
+# P01 — Greedy Fundamentals (Easy)
 
 ## Core idea
-Greedy makes the best local choice now, hoping/ proving it leads to global optimum.
+Greedy means:
+- make the best choice right now
+- do not go back and change old choices
 
-Use greedy only when you can justify:
-- **Greedy-choice property**: a globally optimal solution can start with this choice.
-- **Optimal substructure**: after choice, remaining problem is same type.
+Greedy is correct only when:
+- **Greedy-choice property**: one best local choice is part of an optimal answer.
+- **Optimal substructure**: after that choice, the remaining problem is smaller but same type.
+
+If you are not sure, test with a counterexample. If greedy fails, use DP.
 
 ---
 
-## 1) Activity Selection (classic proof by exchange)
+## 1) Activity Selection (Choose maximum activities)
 
 ### Question
-Given activities with start/end times, select maximum number of non-overlapping activities.
+You are given activities. Each activity has a start time and end time.
+You can do only one activity at a time.
+Choose the maximum number of activities (not maximum total time).
+
+### Easy explanation
+We want to attend as many activities as possible.
+If one activity ends late, it blocks many future activities.
+So the safest choice is: pick the activity that finishes earliest.
 
 ### Input
-`[(1,3),(2,4),(3,5),(0,6),(5,7),(8,9),(5,9)]` as (start,end)
+Activities as `(start, end)`:
+`[(1,3),(2,4),(3,5),(0,6),(5,7),(8,9),(5,9)]`
 
 ### Output
-`4` activities
+`4` activities: `[(1,3), (3,5), (5,7), (8,9)]`
 
 ### Procedure
-Sort by earliest finish time. Pick if start >= last_end.
+1. Sort activities by end time.
+2. Keep `last_end` = end time of last selected activity.
+3. If current activity starts after or at `last_end`, select it.
 
-| activity | end | pick? | reason |
+| activity | end | selected? | reason |
 |---|---:|---|---|
-| (1,3) | 3 | yes | first |
-| (2,4) | 4 | no | overlaps 3 |
-| (3,5) | 5 | yes | starts at 3 |
-| (0,6) | 6 | no | overlaps |
+| (1,3) | 3 | yes | first activity |
+| (2,4) | 4 | no | starts at 2, overlaps with (1,3) |
+| (3,5) | 5 | yes | starts at 3, no overlap |
+| (0,6) | 6 | no | overlaps with (3,5) |
 | (5,7) | 7 | yes | starts at 5 |
-| (5,9) | 9 | no | overlaps |
+| (5,9) | 9 | no | overlaps with (5,7) |
 | (8,9) | 9 | yes | starts at 8 |
 
 ```python
 def max_activities(activities):
-    activities = sorted(activities, key=lambda x: x[1])
-    count = 0
-    last_end = -10**9
-    chosen = []
-    for s, e in activities:
-        if s >= last_end:
-            chosen.append((s, e))
-            last_end = e
-            count += 1
-    return count, chosen
+    # sort by finish time (earliest finish first)
+    activities_sorted = sorted(activities, key=lambda x: x[1])
 
-print(max_activities([(1,3),(2,4),(3,5),(0,6),(5,7),(8,9),(5,9)]))
+    selected = []
+    last_end_time = -10**9
+
+    for start, end in activities_sorted:
+        # can take this activity if it does not overlap
+        if start >= last_end_time:
+            selected.append((start, end))
+            last_end_time = end
+
+    return len(selected), selected
+
+
+# Example
+activities = [(1, 3), (2, 4), (3, 5), (0, 6), (5, 7), (8, 9), (5, 9)]
+print(max_activities(activities))
 # (4, [(1, 3), (3, 5), (5, 7), (8, 9)])
 ```
 
 ---
 
-## 2) Greedy vs DP (coin change counterexample)
+## 2) Greedy vs DP (Coin Change example)
 
 ### Question
-Make amount 6 with coins [1,3,4]. Greedy(largest first) gives what? Optimal?
+You need to make amount `6` using coins `[1,3,4]`.
+Find:
+- what greedy (largest coin first) gives
+- what the real minimum number of coins is
+
+### Easy explanation
+Greedy says: "take biggest coin first".
+That feels good, but it can be wrong.
+
+For amount 6:
+- greedy takes `4`, then remaining is `2`, then takes `1+1` => total 3 coins.
+- better answer is `3+3` => total 2 coins.
+
+So greedy fails here. DP is needed.
 
 ### Input
 `coins=[1,3,4], amount=6`
 
 ### Output
-Greedy: `3` coins (4+1+1), Optimal: `2` coins (3+3)
-
-### Procedure
-| method | choice | result |
-|---|---|---|
-| Greedy | take 4, remaining 2 -> 1+1 | 4,1,1 |
-| Optimal | take 3, remaining 3 -> 3 | 3,3 |
+Greedy: `[4,1,1]` (3 coins)
+Optimal: `2` coins
 
 ```python
 def greedy_coin_change(coins, amount):
-    coins = sorted(coins, reverse=True)
-    res = []
-    for c in coins:
-        while amount >= c:
-            amount -= c
-            res.append(c)
-    return res if amount == 0 else None
+    # try biggest coin first
+    coins_sorted = sorted(coins, reverse=True)
+    result = []
+    remaining = amount
 
-# optimal by DP
+    for coin in coins_sorted:
+        while remaining >= coin:
+            remaining -= coin
+            result.append(coin)
+
+    if remaining == 0:
+        return result
+    return None
+
+
 def min_coins_dp(coins, amount):
-    INF=10**9
-    dp=[INF]*(amount+1); dp[0]=0
-    for a in range(1,amount+1):
-        for c in coins:
-            if a-c>=0: dp[a]=min(dp[a],dp[a-c]+1)
+    INF = 10**9
+    # dp[a] = minimum coins to make amount a
+    dp = [INF] * (amount + 1)
+    dp[0] = 0
+
+    for current_amount in range(1, amount + 1):
+        for coin in coins:
+            if coin <= current_amount:
+                dp[current_amount] = min(dp[current_amount], 1 + dp[current_amount - coin])
+
     return dp[amount]
 
-print(greedy_coin_change([1,3,4],6))  # [4,1,1]
-print(min_coins_dp([1,3,4],6))         # 2
+
+# Example
+print(greedy_coin_change([1, 3, 4], 6))  # [4, 1, 1]
+print(min_coins_dp([1, 3, 4], 6))         # 2
 ```
 
 ---
 
-## 3) Exchange Argument (smallest first for min waiting time)
+## 3) Minimum Waiting Time (Shortest job first)
 
 ### Question
-Minimize total waiting time for jobs with durations.
+You have jobs and each job takes some time.
+If jobs are done one by one, waiting time means how long a job waits before it starts.
+Find job order with minimum total waiting time.
+
+### Easy explanation
+A long job at front makes everyone behind it wait longer.
+So do short jobs first.
 
 ### Input
-`[3,1,2]`
+`jobs = [3, 1, 2]`
 
 ### Output
-order `[1,2,3]`, total wait `4`
+Order `[1,2,3]`, total waiting time `4`
 
 ### Procedure
-If longer job comes before shorter, swapping reduces total wait.
-
-| order | waiting times | total |
+| order | waiting times before each job | total |
 |---|---|---:|
-|[3,1,2]|0+3+4|7|
-|[1,2,3]|0+1+3|4|
+| [3,1,2] | 0, 3, 4 | 7 |
+| [1,2,3] | 0, 1, 3 | 4 |
 
 ```python
 def min_waiting_time(jobs):
-    jobs = sorted(jobs)
-    wait = total = 0
-    for t in jobs[:-1]:
-        wait += t
-        total += wait
-    return jobs, total
+    # shortest job first
+    sorted_jobs = sorted(jobs)
 
-print(min_waiting_time([3,1,2]))  # ([1,2,3], 4)
+    total_waiting_time = 0
+    time_passed = 0
+
+    # last job does not create waiting for others
+    for job_time in sorted_jobs[:-1]:
+        time_passed += job_time
+        total_waiting_time += time_passed
+
+    return sorted_jobs, total_waiting_time
+
+
+# Example
+print(min_waiting_time([3, 1, 2]))  # ([1, 2, 3], 4)
 ```
 
 ---
 
-## 4) Feasibility + Greedy (Can place cows)
+## 4) Aggressive Cows (Place items far apart)
 
 ### Question
-Place 3 cows in stalls to maximize minimum distance.
+You are given stall positions on a line and number of cows.
+Place cows in stalls so that the minimum distance between any two cows is as large as possible.
+
+### Easy explanation
+This is a "maximize the minimum" problem.
+We do not directly guess the final answer.
+Instead we test a distance `d`:
+- Can we place all cows so each next cow is at least `d` away?
+
+If yes, try bigger `d`. If no, try smaller `d`.
 
 ### Input
 `stalls=[1,2,4,8,9], cows=3`
@@ -139,47 +201,71 @@ Place 3 cows in stalls to maximize minimum distance.
 `3`
 
 ### Procedure
-Greedy feasibility check: place first cow at first stall, next when distance >= d.
+Check distance `d` greedily by placing cows from left to right.
 
-| d | can place? |
-|---:|---:|
-|1|yes|
-|3|yes (1,4,8)|
-|4|no|
+| distance d | possible placement | can place 3 cows? |
+|---:|---|---:|
+| 1 | 1,2,4 | yes |
+| 3 | 1,4,8 | yes |
+| 4 | not possible | no |
 
 ```python
-def can_place(stalls, cows, dist):
+def can_place_cows(stalls, cows, min_distance):
+    # place first cow at first stall
     count = 1
-    last = stalls[0]
-    for x in stalls[1:]:
-        if x - last >= dist:
+    last_position = stalls[0]
+
+    for position in stalls[1:]:
+        if position - last_position >= min_distance:
             count += 1
-            last = x
-            if count >= cows:
+            last_position = position
+
+            if count == cows:
                 return True
+
     return False
 
 
 def aggressive_cows(stalls, cows):
     stalls = sorted(stalls)
-    lo, hi, ans = 1, stalls[-1]-stalls[0], 0
-    while lo <= hi:
-        mid = (lo+hi)//2
-        if can_place(stalls, cows, mid):
-            ans = mid; lo = mid + 1
-        else:
-            hi = mid - 1
-    return ans
 
-print(aggressive_cows([1,2,4,8,9], 3))  # 3
+    low = 1
+    high = stalls[-1] - stalls[0]
+    answer = 0
+
+    while low <= high:
+        mid = (low + high) // 2
+
+        if can_place_cows(stalls, cows, mid):
+            answer = mid      # mid is possible, try bigger distance
+            low = mid + 1
+        else:
+            high = mid - 1    # mid is too big
+
+    return answer
+
+
+# Example
+print(aggressive_cows([1, 2, 4, 8, 9], 3))  # 3
 ```
 
 ---
 
-## 5) Invariant (Lemonade Change)
+## 5) Lemonade Change (Simple greedy with invariant)
 
 ### Question
-Each lemonade costs $5. Customers pay with 5/10/20. Can give correct change?
+Each lemonade costs $5.
+Customers come in order and pay with $5, $10, or $20.
+You start with no change.
+Return `True` if you can give correct change to every customer.
+
+### Easy explanation
+We only need to track $5 and $10 bills.
+- $5 bill: no change needed.
+- $10 bill: must give one $5.
+- $20 bill: better to give $10 + $5 (keeps more $5 bills for future).
+
+Keeping $5 bills is important because $10 customers need them.
 
 ### Input
 `[5,5,5,10,20]`
@@ -188,43 +274,63 @@ Each lemonade costs $5. Customers pay with 5/10/20. Can give correct change?
 `True`
 
 ### Procedure
-Maintain count of $5 and $10 bills.
-
-| bill | five | ten | action | ok |
+| bill | five | ten | action | possible? |
 |---:|---:|---:|---|---:|
-|5|1|0|keep|yes|
-|5|2|0|keep|yes|
-|5|3|0|keep|yes|
-|10|2|1|give 5|yes|
-|20|1|0|give 10+5|yes|
+| 5 | 1 | 0 | keep $5 | yes |
+| 5 | 2 | 0 | keep $5 | yes |
+| 5 | 3 | 0 | keep $5 | yes |
+| 10 | 2 | 1 | give one $5 | yes |
+| 20 | 1 | 0 | give $10 + $5 | yes |
 
 ```python
 def lemonade_change(bills):
-    five = ten = 0
-    for b in bills:
-        if b == 5:
-            five += 1
-        elif b == 10:
-            if five == 0: return False
-            five -= 1; ten += 1
-        else:
-            if ten > 0 and five > 0:
-                ten -= 1; five -= 1
-            elif five >= 3:
-                five -= 3
+    five_count = 0
+    ten_count = 0
+
+    for bill in bills:
+        if bill == 5:
+            five_count += 1
+
+        elif bill == 10:
+            if five_count == 0:
+                return False
+            five_count -= 1
+            ten_count += 1
+
+        else:  # bill == 20
+            # prefer giving 10 + 5
+            if ten_count > 0 and five_count > 0:
+                ten_count -= 1
+                five_count -= 1
+            elif five_count >= 3:
+                five_count -= 3
             else:
                 return False
+
     return True
 
-print(lemonade_change([5,5,5,10,20]))  # True
+
+# Example
+print(lemonade_change([5, 5, 5, 10, 20]))  # True
 ```
 
 ---
 
-## 6) Greedy with tie-breaking / local-vs-global
+## 6) Largest Number (Greedy ordering)
 
 ### Question
-Largest number from array of numbers.
+Given numbers, arrange them to form the largest possible number.
+Return it as a string.
+
+### Easy explanation
+Normal numeric sorting does not work.
+Example: `3` and `30`.
+- `330` is bigger than `303`, so `3` should come before `30`.
+
+So for two numbers `a` and `b`, compare:
+- `a+b`
+- `b+a`
+Pick the order that makes bigger combined string.
 
 ### Input
 `[3,30,34,5,9]`
@@ -232,17 +338,30 @@ Largest number from array of numbers.
 ### Output
 `"9534330"`
 
-### Procedure
-Compare concatenations `a+b` vs `b+a`.
-
 ```python
 from functools import cmp_to_key
 
-def largest_number(nums):
-    s = list(map(str, nums))
-    s.sort(key=cmp_to_key(lambda a,b: -1 if a+b>b+a else (1 if a+b<b+a else 0)))
-    res = ''.join(s)
-    return '0' if res[0]=='0' else res
 
-print(largest_number([3,30,34,5,9]))  # 9534330
+def largest_number(nums):
+    # convert numbers to strings for concatenation comparison
+    strings = [str(num) for num in nums]
+
+    def compare(a, b):
+        if a + b > b + a:
+            return -1  # a should come before b
+        if a + b < b + a:
+            return 1   # b should come before a
+        return 0
+
+    strings.sort(key=cmp_to_key(compare))
+    result = ''.join(strings)
+
+    # handle case like [0, 0]
+    if result[0] == '0':
+        return '0'
+    return result
+
+
+# Example
+print(largest_number([3, 30, 34, 5, 9]))  # 9534330
 ```
