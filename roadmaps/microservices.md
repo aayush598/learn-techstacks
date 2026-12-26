@@ -1,42 +1,5 @@
-# **Complete Microservices Mastery Roadmap: Beginner to Principal Engineer**
+# **Complete Microservices Mastery Roadmap**
 
-**Target: Senior Software Engineer → Staff Engineer → Principal Engineer → Distinguished Engineer / Architect**
-
-If your objective is to crack interviews at companies such as Google, Meta, Amazon, Netflix, Microsoft, Uber, Airbnb, Stripe, Databricks, OpenAI, and high-growth YC startups, learning microservices as merely a collection of technologies will not be sufficient.
-
-You need to develop expertise across several interconnected disciplines:
-
-1. Microservices architecture and design.
-2. Distributed systems fundamentals.
-3. System design and large-scale architecture.
-4. Domain-Driven Design (DDD).
-5. Database architecture and distributed data management.
-6. Messaging, streaming, and event-driven systems.
-7. Resilience, reliability, and fault tolerance.
-8. Cloud-native architecture and Kubernetes.
-9. Performance engineering and scalability.
-10. Security and distributed identity.
-11. Observability and production engineering.
-12. Architecture governance and technical leadership.
-13. Real-world architecture case studies.
-14. Senior, Staff, Principal, and Architect-level interview preparation.
-
-At Principal Engineer level, interviewers are not simply checking whether you know Kafka, Kubernetes, Redis, or Spring Boot.
-
-They want to know whether you can:
-
-- Design systems serving millions or billions of requests.
-- Make architecture decisions with incomplete information.
-- Identify and eliminate distributed-system failure modes.
-- Handle consistency, availability, latency, and scalability trade-offs.
-- Migrate monoliths without disrupting business operations.
-- Design platforms used by hundreds of engineering teams.
-- Make systems reliable under partial failures.
-- Reduce infrastructure and operational costs.
-- Influence architecture across multiple teams.
-- Explain why one architecture is better than another under specific constraints.
-
-The following syllabus is designed to cover these capabilities systematically.
 
 # **PART 1 — Complete Table of Contents**
 
