@@ -1,116 +1,36 @@
-# Dynamic configuration — Principal-Level Engineering Notes
+# Dynamic configuration
 
-> **Module:** Service Discovery and Configuration Management | **Domain:** Registry consistency, health-aware routing, config rollout, drift, secrets
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Dynamic configuration** · Module 9 — Service Discovery and Configuration Management
 
----
+## The idea in plain words
+Dynamic configuration changes settings in running services without restarting or redeploying them, delivered via watch/push or polling from a config store.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Dynamic configuration:** In dynamic infra endpoints are ephemeral; discovery must be health-aware and resilient to registry unavailability (cached last-known-good). Client-side (Eureka/Consul) vs server-side (DNS/ALB/K8s Service), config servers, feature flags, dynamic reload with atomic swap.
+## Why you care
+Toggling a timeout, rate limit, or feature flag should take seconds, not a full rollout. Dynamic config enables fast incident mitigation and progressive experiments — but requires safe validation and rollback to avoid fleet-wide breakage.
 
-In a large-scale service discovery and configuration management architecture, treat **Dynamic configuration** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
+## How it works, step by step
+1. Store config with versioning, schema validation, and access control.
+2. Clients subscribe (watch/poll with jitter) to the keys they care about.
+3. On change, clients receive the new value, validate/apply it atomically, and log the version.
+4. Stage rollout (canary/percentage of instances) and monitor error/latency SLIs.
+5. Support instant rollback to the previous version.
 
-**One-line principle:** In dynamic infra endpoints are ephemeral; discovery must be health-aware and resilient to registry unavailability (cached last-known-good).
-
-## 2. Architecture & data/control flow
-```plaintext
-Instance -> Register/Heartbeat -> Registry/Cache -> Health-aware LB ; Config Server/Flags -> Atomic reload
-```
-```mermaid
-flowchart LR
-  N0["Instance"]
-  N1["Register/Heartbeat"]
-  N0 --> N1
-  N2["Registry/Cache"]
-  N1 --> N2
-  N3["Health-aware LB ; Config Server/Flags"]
-  N2 --> N3
-  N4["Atomic reload"]
-  N3 --> N4
+## Picture the flow
+```text
+Operator changes config -> validate + version -> staged push/watch
+   -> instances apply atomically -> monitor SLIs -> complete or rollback
 ```
 
-**Where `Dynamic configuration` sits:** it is a decision point inside *Service Discovery and Configuration Management*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## A concrete example
+During an incident, an operator lowers `downstream_timeout_ms` from 3000 to 500 via AppConfig; the change reaches all instances in 20 seconds, shedding pressure before a rollback is even needed.
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Client-side (Eureka/Consul) vs server-side (DNS/ALB/K8s Service), config servers, feature flags, dynamic reload with atomic swap
+## Common mistakes
+- Applying unvalidated config that crashes every instance at once (no canary).
+- Non-atomic updates where some settings are new and others old (inconsistent state).
+- No audit or rollback path, making a bad change slow to undo.
 
-Stale-endpoint error rate, registry lookup p99, config drift %, rollout convergence time
+## What to watch (metrics)
+- Config propagation time, error-rate delta after changes, rollback frequency, version skew across fleet.
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
-|---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
-
-**Alternatives considered:** Client vs server discovery, push vs poll config. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
-
-## 4. Quantitative engineering targets & production data
-- Registry/endpoint TTL & health check <10s; config rollout convergence <60s; cached last-known-good on discovery outage.
-- Industry references: Consul/Eureka docs; Spring Cloud Config; AWS AppConfig; Kubernetes Service/CoreDNS docs.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
-
-## 5. Failure-mode & cascade analysis
-- **Incompatible change / mixed-version window:** old and new versions coexist during rollout. Enforce expand/contract schema evolution, backward compatibility, and contract tests in CI.
-
-**Incident walkthrough (apply to `Dynamic configuration`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
-
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Dynamic configuration`:
-  - `discovery` error rate / success ratio and SLO burn rate
-  - `discovery` tail latency (p95/p99) and saturation/queue depth
-  - `discovery` reconciliation lag, stale-read age, and retry/shedding counters
-
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Dynamic configuration`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
-
-## 8. Real-world case studies & reference systems
-1. **Service Discovery and Configuration Management at scale:** Consul/Eureka docs; Spring Cloud Config; AWS AppConfig; Kubernetes Service/CoreDNS docs describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Dynamic configuration`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
-
-## 9. Principal-level interview questions & model answers
-
-### Q1. Principal-level: How would you design Dynamic configuration for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Dynamic configuration, apply Registry consistency, health-aware routing, config rollout, drift, secrets. Choose the simplest mechanism that meets the SLO (avoid Client vs server discovery, push vs poll config complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
-
-### Q2. An incident occurs where Dynamic configuration is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
-
-### Q3. What are the most costly anti-patterns around Dynamic configuration you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Dynamic configuration as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
-
-### Q4. How do you decide between the main alternatives in Service Discovery and Configuration Management — e.g. Client vs server discovery, push vs poll config — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
-
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Dynamic configuration` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
-
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Dynamic configuration`.
-- [ ] Alternatives (Client vs server discovery, push vs poll config) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
-
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Dynamic configuration` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 30-second interview answer
+"Dynamic config pushes validated, versioned changes to running instances via watch/poll without redeploy. I stage rollouts with canaries, apply updates atomically, watch SLIs, and keep one-click rollback — because a bad dynamic change hits the whole fleet fast."
