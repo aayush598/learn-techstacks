@@ -1,116 +1,111 @@
-# Rolling Deployment — Principal-Level Engineering Notes
+# Rolling Deployment — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Replace instances of the old version with the new version incrementally, one batch at a time, without maintaining a second full environment.
 
----
+## Plain-English explanation (read this first)
+Replace old instances with new ones a few at a time until the whole fleet runs the new version. No second full environment is needed, so it is cheaper than blue/green, but rollback means rolling back through the fleet (minutes, not seconds), and during the rollout old and new versions serve traffic side by side.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Rolling Deployment:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Set maxSurge and maxUnavailable plus readiness gates.
+2. Replace batches gradually; wait for new instances to pass probes before continuing.
+3. Ensure backward and forward compatibility between mixed versions.
+4. Keep PodDisruptionBudgets so voluntary disruptions preserve capacity.
+5. Monitor per-version error rate and latency; pause on guardrail breach.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Rolling Deployment** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Start: [v1][v1][v1][v1][v1]
+Batch 1: [v2][v1][v1][v1][v1]  (readiness check before next batch)
+Batch 2: [v2][v2][v1][v1][v1]
+...
+Done:  [v2][v2][v2][v2][v2]  (old ReplicaSet scaled to zero after drain)
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  R[Service Endpoint] --> P1[Pod v2]
+  R --> P2[Pod v1]
+  R --> P3[Pod v1]
+  CTRL[Deployment Controller
+maxSurge / maxUnavailable] -->|replace batch| P1
+  CTRL -->|wait readiness + PDB| P2
 ```
 
-**Where `Rolling Deployment` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Rolling batch | A small group of instances replaced at once. |
+| maxSurge | Extra instances allowed above desired count during rollout. |
+| maxUnavailable | How many instances may be down at once. |
+| Mixed-version compatibility | Old and new code must interoperate safely. |
+| Readiness gate | New instance must pass probes before traffic arrives. |
+| PodDisruptionBudget | Floor on available pods during voluntary disruption. |
+| Rollback time | Proportional to fleet size (minutes for large fleets). |
+| Version-skewed traffic | Different requests hitting different versions simultaneously. |
+| Surge capacity | Temporary headroom used during replacement. |
+| Faster alternative | Blue/green or canary when rollback speed is critical. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
-|---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Strategy | Rolling | Blue/Green | Canary | Principal call |
+|---|---|---|---|---|
+| Extra capacity | Small (surge) | ~2x | Small | Rolling for cost-efficient routine releases |
+| Rollback | Roll pods back (slower) | Instant routing flip | Set weight to 0% | Blue/Green/Canary for high-risk |
+| Blast radius | Batch size | 100% at cutover | Configurable % | Tune maxUnavailable/surge |
+| Mixed versions | Yes | No at cutover | Yes | Compatibility needed for Rolling/Canary |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Minimum capacity and PDB constraints maintained throughout the rollout.
+- New instances pass readiness before receiving traffic; old instances drain before termination.
+- Concurrent v1/v2 versions are data/API compatible.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Kubernetes defaults maxSurge=25%, maxUnavailable=25% — for a 10-pod service that can mean 2-3 pods replaced per batch; tighten to maxUnavailable=0, maxSurge=1 for zero-downtime critical services.
+- Drain timing: preStop + terminationGracePeriod must cover readiness deregistration propagation and the longest in-flight request deadline.
+- Rollback time ≈ batch replacement time (minutes for large fleets) vs seconds for a routing flip — factor this into error-budget risk.
 
-## 5. Failure-mode & cascade analysis
-- **Incompatible change / mixed-version window:** old and new versions coexist during rollout. Enforce expand/contract schema evolution, backward compatibility, and contract tests in CI.
+## What breaks in production (and the fix)
+- **Dropped requests during termination:** Pods are killed while still in Service endpoints or with in-flight requests; users see 502/503. *Fix:* Readiness-off + preStop drain delay + terminationGracePeriod >= request deadline; verify with zero-downtime deploy tests.
+- **Capacity dip / PDB violation:** Aggressive maxUnavailable removes too many replicas or co-locates them on one node during an AZ issue. *Fix:* Conservative surge/unavailable, PDBs, and spread/anti-affinity.
+- **Bad rollout keeps running:** A broken image passes readiness (shallow probe) and rolls to 100% before anyone notices SLO regression. *Fix:* Deep readiness checks, progressive pause/health gates, SLO burn alerts, and automated abort.
 
-**Incident walkthrough (apply to `Rolling Deployment`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- rollout_progress (updated vs ready replicas) and rollout_duration.
+- in_flight_requests_dropped_on_termination and 5xx during deploy windows.
+- available_capacity_vs_PDB during rollout and surge_instance_cost.
+- rollback_count and time_to_rollback.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Rolling Deployment`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Mixed v1/v2 instances must both enforce current security policies; a rolling update that temporarily runs an unpatched/less-secure version widens exposure, so prioritize security patches and keep WAF/network policy consistent.
+- Ensure secrets/config are updated consistently across both versions and that old instances are fully terminated (no lingering access) after rollout.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Rolling Deployment`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Kubernetes' built-in Deployment controller implements rolling updates with maxSurge/maxUnavailable and ReplicaSet history for `rollout undo` — the most widely used rollout mechanism.
+2. Blue/Green or Canary is typically layered on top (via Argo Rollouts/Flagger) only when a service's risk or SLO requires faster rollback or finer exposure control than plain rolling.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Rolling Deployment`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. How do you guarantee zero dropped requests during a rolling deployment?
 
-### Q1. Principal-level: How would you design Rolling Deployment for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Rolling Deployment, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** On SIGTERM, the pod immediately flips readiness to failing so endpoints stop sending new traffic; a preStop hook waits for deregistration to propagate and in-flight requests to drain within their deadline; then the process exits. New pods only join endpoints after deep readiness checks pass. Validate with automated deploy-load tests asserting zero 5xx.
 
-### Q2. An incident occurs where Rolling Deployment is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. When do you choose Blue/Green or Canary over rolling?
 
-### Q3. What are the most costly anti-patterns around Rolling Deployment you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Rolling Deployment as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** When rollback speed and blast-radius control justify extra cost/complexity: high-risk or database-adjacent releases favor Blue/Green (instant cutover, no mixed versions); high-traffic services wanting gradual SLO-gated exposure favor Canary. Rolling is the efficient default for routine, low-risk releases.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. How do maxSurge and maxUnavailable affect a rolling update?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Rolling Deployment` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** maxSurge controls how many extra instances can be created above the desired count (extra capacity/cost, faster rollout); maxUnavailable controls how many old instances can be taken down before replacements are ready (availability risk). For zero-downtime critical services, set maxUnavailable=0 with modest surge and PDBs.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Rolling Deployment`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Killing old instances without readiness-off and drain.
+- Shallow readiness checks that let broken versions receive traffic.
+- Aggressive maxUnavailable causing capacity dips or too-large batches during high-risk releases.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Rolling Deployment` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] maxSurge/maxUnavailable and PDBs sized for availability and blast radius.
+- [ ] Deep readiness probes on new instances; readiness-off + drain on old.
+- [ ] v1/v2 data and API compatibility via expand/contract.
+- [ ] SLO health gates to pause/abort; rollback procedure tested.
+- [ ] Zero dropped requests verified in deploy load tests.

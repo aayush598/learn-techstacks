@@ -1,122 +1,107 @@
-# Retry — Principal-Level Engineering Notes
+# Retry — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Re-issue a failed transient request with bounded attempts and jittered backoff, only when the operation is safe to repeat.
 
----
+## Plain-English explanation (read this first)
+A retry repeats a failed request, useful only for temporary glitches like a brief network reset or a 503. Blind retries are dangerous: they amplify load on a struggling system and can double-charge a payment if the first call actually succeeded. Always bound attempts, use exponential backoff with jitter, respect the deadline, and attach an idempotency key to writes.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level rules:**
-1. **Only retry idempotent operations or ones with an idempotency key.** A blind retry of `POST /charge` can double-charge.
-2. **Retry only transient faults** (network reset, 429, 502/503/504, timeout after no response); never retry 4xx validation/auth errors or deterministic business rejections.
-3. **Exponential backoff + full jitter:** `sleep = random(0, min(cap, base · 2^attempt))` (AWS architecture blog's "Exponential Backoff and Jitter" — full jitter minimizes total completion time and load under contention).
-4. **Bounded attempt count and overall deadline:** carry a request *deadline/context budget* across hops so a downstream retry never exceeds the caller's remaining time (gRPC `grpc-timeout`, W3C traceparent style).
-5. **Respect `Retry-After`** and `x-ratelimit-reset` from 429 responses.
-6. **Hedged requests** are distinct from retries: issue a second parallel request after a tail-latency threshold (p95) for idempotent reads to cut p99 at the cost of ~2–5% extra load; never hedge writes blindly.
+## How it works — step by step
+1. Classify errors: retry transient ones (timeout, 503, connection reset); never retry 400/401/403/validation errors.
+2. Cap attempts (e.g. 2-3) and enforce an overall deadline that includes retry time.
+3. Use exponential backoff plus full jitter to avoid synchronized retry bursts.
+4. Attach Idempotency-Key on POST/payment calls.
+5. Retry at one layer only and enforce a global retry budget (≤10% of traffic).
 
-**Failure-mode math:** With 5 services in a chain each retrying 3×, worst-case amplification is `3^5 = 243×` — a textbook retry storm. Use *end-to-end* retry budgets (e.g., Google's "retry budget": retries ≤ 10% of total requests per service) instead of per-hop unlimited retries.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Attempt 1 -> fail (transient, 503) -> sleep ~base*2^n + full jitter -> Attempt 2
+  stop if: success | non-retryable (4xx) | deadline exhausted | attempt cap | retry budget exhausted
+  always: same idempotency-key for state-changing operations
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  R[Request] --> A[Attempt]
+  A -->|transient & budget ok| J[Backoff + Full Jitter]
+  J --> A
+  A -->|success or non-retryable| OUT[Return]
+  A -->|attempt/budget/deadline exhausted| FAIL[Fail Fast / Fallback]
 ```
 
-**Where `Retry` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Transient error | A temporary failure likely to succeed on retry. |
+| Terminal error | A permanent rejection that retrying cannot fix. |
+| Exponential backoff | Wait time doubles after each failure. |
+| Jitter | Randomness added to delays to desynchronize clients. |
+| Full jitter | Random delay between 0 and the exponential cap. |
+| Retry budget | Cap on retries as a fraction of total requests. |
+| Retry amplification | Retries multiplying across call layers. |
+| Idempotency-Key | Client token making a retried write execute once. |
+| Attempt cap | Maximum number of tries per operation. |
+| Retry-After | Server hint telling clients when to retry. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Policy | No jitter | Full jitter + budget | Principal call |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Synchronization | Clients retry in waves, re-overloading recovery | Spread over interval | Full jitter mandatory |
+| Amplification | Unbounded under failure | Capped by budget (<=10%) | Budget prevents metastable collapse |
+| Latency | Can exceed caller deadline | Deadline-aware; fail fast | Never extend client deadline for retries |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Retries are bounded by attempts, remaining deadline, and a global retry budget.
+- State-changing retries carry a stable idempotency key persisted by the callee.
+- Only transient, classified failures are retried; deterministic client errors fail immediately.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Retry amplification across a 5-hop chain with 3 retries/hop can reach 3^5 = 243x — enforce a single end-to-end retry budget instead of per-hop unbounded retries.
+- Typical external call: max 2 retries (3 attempts), base 100ms, exponential + full jitter, cap 1-2s, overall deadline 1-2s.
+- Target retry ratio under normal operation: <1-2% of requests; alert when retry_ratio exceeds ~10%, as it predicts an emerging overload.
 
-## 5. Failure-mode & cascade analysis
-- **Overload / queueing cliff:** utilization approaching 100% drives hyperbolic queue delay; unbounded queues or retries convert a slowdown into an outage. Cap concurrency, bound queues, shed low-priority load.
+## What breaks in production (and the fix)
+- **Retry storm / metastable failure:** A dependency slows to 2s; every caller retries 3x, tripling load and keeping the dependency permanently saturated even after the original trigger clears. *Fix:* Global retry budget, full jitter, circuit breakers, adaptive concurrency limits, and load shedding.
+- **Duplicate side effects:** Attempt 1 committed but response was lost; Attempt 2 creates a second order or payment. *Fix:* Idempotency key persisted atomically with the result; dedupe by key on the callee.
+- **Deadline violation:** Retries push total latency past the client timeout; work is wasted and upstream timeouts cascade. *Fix:* Pass remaining deadline to each attempt; stop retrying when remaining time < one attempt's budget.
 
-**Incident walkthrough (apply to `Retry`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- retry_ratio (retries / requests) by caller, callee, and status code — primary overload predictor.
+- retry_success_rate (fraction of retries that succeed) — low values indicate pointless amplification.
+- idempotency_duplicate_hit_rate and deadline_exhausted_during_retry_total.
+- combined_load_amplification_ratio measured in chaos/load tests.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Retry`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Retrying authenticated requests must not bypass rate limiting or replay nonces incorrectly; include idempotency keys in audit logs and ensure signed requests remain valid across attempts.
+- Amplified retry traffic can be weaponized as a self-DoS or used to exhaust a partner's quota — enforce per-caller budgets.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Retry`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. AWS's Builders' Library and Google SRE Workbook both emphasize bounded retries with full jitter and retry budgets; Amazon famously analyzed how unlimited retries turn small failures into regional brownouts.
+2. gRPC and HTTP clients (Envoy, Resilience4j) implement retry budgets and `x-envoy-retry-on` policies specifically to cap amplification across service meshes.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Retry`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. What is the difference between exponential backoff with full jitter vs equal jitter?
 
-### Q1. Principal-level: How would you design Retry for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Retry, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** Full jitter picks a random delay uniformly from [0, cap], maximally desynchronizing clients and minimizing total retry load; equal jitter picks half the cap plus random(0, cap/2), guaranteeing a minimum wait at the cost of slightly more synchronized retries. I default to full jitter with a capped delay, adding a small minimum delay only if the dependency needs a recovery floor.
 
-### Q2. An incident occurs where Retry is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. How do you safely retry a POST that creates a payment?
 
-### Q3. What are the most costly anti-patterns around Retry you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Retry as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** The caller generates a unique idempotency key for the logical payment attempt and sends it on every retry; the payment service stores (key → result) atomically in the same transaction as the payment record. A duplicate key returns the original result. Retries also respect the caller deadline, a max attempt cap, and a global retry budget.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. Why is a retry budget better than just configuring max retries?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Retry` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** Max retries bounds amplification per request but not in aggregate: if every request starts failing, a max of 3 still triples total load exactly when the system is least able to handle it. A retry budget caps retries as a fraction of total requests (e.g. <=10%), so amplification shrinks automatically during widespread failures.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Retry`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Immediate retries with no backoff/jitter.
+- Retrying all errors including 4xx and non-idempotent writes without keys.
+- Independent per-hop retry configs with no end-to-end budget or deadline propagation.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Retry` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Retryable error classification documented; 4xx never retried.
+- [ ] Exponential backoff + full jitter, capped attempts and delay.
+- [ ] Absolute deadline propagated; retries stop when budget exhausted.
+- [ ] Global retry budget (<=10%) enforced end-to-end.
+- [ ] Idempotency keys on all state-changing retries.

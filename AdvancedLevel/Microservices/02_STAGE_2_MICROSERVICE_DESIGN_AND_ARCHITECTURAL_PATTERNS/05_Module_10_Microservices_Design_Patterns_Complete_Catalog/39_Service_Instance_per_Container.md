@@ -1,118 +1,113 @@
-# Service Instance per Container — Principal-Level Engineering Notes
+# Service Instance per Container — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Package each service instance as its own container image and deploy one container per instance, giving process/resource isolation with fast, immutable releases.
 
----
+## Plain-English explanation (read this first)
+Package one service and its runtime into an immutable container image and run instances under Kubernetes or ECS. Every deploy produces a new content-addressed digest, so rollback is redeploying the previous digest. You get fast startup, dense packing, and clean isolation — but you must handle image scanning, signing, and container-level security.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Service Instance per Container:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Build a minimal image from a pinned base plus the service artifact.
+2. Scan and sign the image; deploy by digest, not mutable tags.
+3. Set CPU/memory requests/limits, probes, and PodDisruptionBudgets.
+4. Roll out with readiness-gated canary or rolling deployment.
+5. Apply network policies and mount secrets dynamically (never bake them in).
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Service Instance per Container** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Source -> [Build immutable image + pin digest] -> [Registry + scan/sign]
+Orchestrator -> [Pod: 1 service container (+ sidecars)] x N
+  per container: own cgroups/memory/netns, requests/limits, probes, SIGTERM drain
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  CI[CI: Build + Scan + Sign] --> REG[(Image Registry
+pinned digest)]
+  K[Orchestrator] -->|pull by digest| P1[Pod 1
+Service Container]
+  K --> P2[Pod 2
+Service Container]
+  K --> P3[Pod N
+Service Container]
+  P1 --> LB[Service / Ingress]
+  P2 --> LB
+  P3 --> LB
 ```
 
-**Where `Service Instance per Container` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Container image | Immutable package of app + runtime + libraries. |
+| Immutable digest | Content hash uniquely identifying exact image bytes. |
+| Pod | Smallest deployable unit in Kubernetes. |
+| Request vs limit | Reserved resources vs hard ceiling. |
+| Image scanning | Checking layers for known CVEs. |
+| Image signing | Cryptographic proof of provenance (cosign/Sigstore). |
+| Admission policy | OPA/Kyverno rules rejecting unapproved pods. |
+| PodDisruptionBudget | Minimum available pods during voluntary disruption. |
+| Network policy | Allow-list of pod-to-pod traffic. |
+| Ephemeral storage | Container-local disk that disappears on restart. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
-|---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Unit | Service per Container | Service per VM | Multiple Services per Host | Principal call |
+|---|---|---|---|---|
+| Boot/scale speed | Seconds | Tens of seconds-minutes | Fast (no new OS) | Containers win for elasticity |
+| Isolation | Process/cgroup/namespace | Full OS kernel | Process only | VM for hard multi-tenant isolation |
+| Ops overhead | Orchestrator complexity | VM patching/image mgmt | Dependency/version conflicts | Containers + platform automation |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Containers are immutable and stateless; all durable state lives in external managed stores.
+- Deployments reference immutable, scanned, signed image digests.
+- Resource limits, probes, and graceful termination are defined for every service.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Image size target: minimal/distroless base (tens of MB) reduces pull time and CVE count; pin digests to prevent silent drift.
+- Resource sizing: requests ≈ steady-state p50-p95 usage, limits ≈ p99 + burst headroom; monitor throttling (CPU throttled time, OOMKills) to tune.
+- Termination: terminationGracePeriodSeconds >= longest in-flight request deadline; readiness fails immediately on SIGTERM with preStop drain.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Mutable tags and drift:** Deploying :latest means a rebuild changes production without a traceable artifact; rollback is impossible. *Fix:* Deploy by digest, promote the same immutable artifact across environments, enforce in admission policy.
+- **No resource limits:** A memory leak in one container starves the node and evicts unrelated services. *Fix:* Set requests/limits and quotas; alert on OOMKills and CPU throttling.
+- **State in the container:** Local files/sessions are lost on reschedule, making instances non-interchangeable. *Fix:* Externalize all state to databases/object storage/caches; treat containers as disposable.
 
-**Incident walkthrough (apply to `Service Instance per Container`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- container_restart_count, OOMKill_total, and cpu_throttled_time by service/version.
+- image_pull_time_p99, image_digest_deployed vs approved, and CVE/scan_failures.
+- requests_vs_actual_utilization (capacity efficiency) and PodDisruptionBudget compliance.
+- in_flight_dropped_on_termination (zero target during rollouts).
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Service Instance per Container`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Run containers as non-root with read-only root filesystems, dropped capabilities, and seccomp/AppArmor profiles; scan and sign images and enforce admission policies (OPA/Kyverno).
+- Network policies restrict container-to-container traffic to declared dependencies; secrets are mounted dynamically (not baked into images).
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Service Instance per Container`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Kubernetes and AWS ECS made service-per-container the default unit for microservices, paired with immutable images and declarative rollouts.
+2. Netflix's container/platform evolution moved from VM-based deployment to immutable container images with automated canary and rollback pipelines.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Service Instance per Container`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. Why immutable image digests instead of tags?
 
-### Q1. Principal-level: How would you design Service Instance per Container for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Service Instance per Container, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** A tag like :latest or :v2 is mutable — it can be overwritten, so two environments or two rollouts can run different code under the same name, destroying traceability and rollback. A content-addressed digest uniquely identifies exact bytes; promoting one digest across environments guarantees what you tested is what you run.
 
-### Q2. An incident occurs where Service Instance per Container is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. How do you size container CPU/memory requests and limits?
 
-### Q3. What are the most costly anti-patterns around Service Instance per Container you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Service Instance per Container as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Start from measured p50/p95/p99 utilization under realistic load: requests cover steady-state so scheduling is efficient, limits bound blast radius with burst headroom. Watch CPU throttling and OOMKills — throttling near p99 means requests/limits are too low; chronically low utilization means over-provisioning. Revisit after traffic shifts.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. When would you still choose a VM per service over a container?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Service Instance per Container` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** When you need full OS-kernel isolation for regulatory/multi-tenant boundaries, must run a legacy service that assumes a full OS/specific kernel modules, or operate in an environment without a container orchestrator. For most stateless microservices, containers give faster scaling and better resource efficiency with adequate isolation.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Service Instance per Container`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Deploying mutable tags and patching running containers manually.
+- Omitting resource requests/limits, probes, or graceful shutdown.
+- Storing logs, sessions, or durable state inside the container filesystem.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Service Instance per Container` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Immutable, minimal, scanned, signed images deployed by digest.
+- [ ] One primary service process per container; no local durable state.
+- [ ] CPU/memory requests/limits plus startup/liveness/readiness probes.
+- [ ] Graceful SIGTERM drain; terminationGracePeriod >= request deadline.
+- [ ] Non-root runtime, admission policy, and network policies enforced.

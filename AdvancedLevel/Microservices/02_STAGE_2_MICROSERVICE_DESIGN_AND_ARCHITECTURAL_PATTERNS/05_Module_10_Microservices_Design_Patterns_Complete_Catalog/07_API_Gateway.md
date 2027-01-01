@@ -1,116 +1,112 @@
-# API Gateway — Principal-Level Engineering Notes
+# API Gateway — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** A single entry point that fronts all services, handling routing, authentication, rate limiting, TLS, and cross-cutting edge policy.
 
----
+## Plain-English explanation (read this first)
+Put one front door in front of all your services. Clients talk to the gateway; it checks tokens, enforces rate limits, terminates TLS, and routes each path to the right backend. It handles traffic plumbing, not business decisions — business logic belongs in services or a BFF.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for API Gateway:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Map external URLs and versions to internal services (path/host/header routing).
+2. Validate JWT/OAuth tokens and tenant scope at the edge; forward verified identity.
+3. Apply per-client rate limits, concurrency caps, and 429 + Retry-After responses.
+4. Keep the data plane stateless and multi-AZ; cache config locally so control-plane loss is survivable.
+5. Canary config changes per AZ and keep fast config rollback.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **API Gateway** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Web / Mobile / Partners -> [CDN/WAF] -> [API Gateway: TLS, AuthN, Quota, Route]
+                                          |--> /orders     -> Order Service
+                                          |--> /catalog    -> Catalog Service
+                                          |--> /payments   -> Payment Service
+                                          +--> rate-limit / auth policy store
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  C[Clients] --> W[WAF/CDN]
+  W --> G[API Gateway
+TLS / AuthN / Quota / Routing]
+  G --> O[Order Service]
+  G --> P[Catalog Service]
+  G --> Y[Payment Service]
+  G -.-> A[(Policy / Key Store)]
 ```
 
-**Where `API Gateway` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Edge | The boundary where external clients enter. |
+| Routing | Choosing the upstream service from URL, host, or header. |
+| AuthN | Verifying who the caller is. |
+| AuthZ | Deciding what that caller may access. |
+| TLS termination | Decrypting HTTPS at the gateway. |
+| Control plane | Where config is authored and distributed. |
+| Data plane | The running proxies that serve requests. |
+| Coarse-grained check | Broad check at the edge (valid token, quota). |
+| Fine-grained check | Resource-level permission enforced inside the service. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Concern | At the Gateway | Inside the Service | Principal call |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| TLS / AuthN | Terminate, validate token | Resource-level authZ | Edge for coarse, service for fine |
+| Rate limiting | Per-client/API-key quota | Per-tenant/adaptive capacity | Both layers, different purposes |
+| Aggregation | Simple header/response rewrite | BFF or API Composition | Keep gateway out of domain stitching |
+| Deployment | Shared infra, high availability | Independent per team | Gateway changes are high-blast-radius |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- No domain business rules live in the gateway; it only enforces identity, traffic policy, and routing.
+- Gateway data plane continues serving cached policy if the control plane or policy store is down.
+- Every upstream call has a timeout strictly less than the client's deadline.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Data-plane overhead budget: <2-5ms p99 added latency (Envoy/NGINX at 50-200k RPS per node depending on TLS and policy complexity).
+- Gateway capacity: size for peak + N+1 AZ loss, keep CPU <60% at peak so bursts and TLS handshakes do not queue.
+- Policy propagation: control-plane config should reach all data-plane instances in <5-10s with stale-safe local cache.
+- Upstream timeouts: gateway timeout < client deadline; total retry budget <=10% of requests to avoid amplifying backend load.
 
-## 5. Failure-mode & cascade analysis
-- **Incompatible change / mixed-version window:** old and new versions coexist during rollout. Enforce expand/contract schema evolution, backward compatibility, and contract tests in CI.
+## What breaks in production (and the fix)
+- **Gateway as SPOF:** A bad config push or overloaded gateway instance takes down every API simultaneously. *Fix:* Canary config rollout per AZ, circuit-broken control plane with local cache, multi-AZ stateless data plane, and fast config rollback.
+- **Business logic creep:** Conditional transformations and orchestration accumulate in gateway config; it becomes a deployment bottleneck owned by a central team. *Fix:* Enforce a policy review gate: business rules go to a BFF or service, never the gateway.
+- **Retry storm amplification:** Gateway retries 3x on 503 while each service also retries 3x, multiplying load during a partial outage. *Fix:* Propagate a single end-to-end retry budget, use full jitter, and disable gateway retries for non-idempotent methods.
 
-**Incident walkthrough (apply to `API Gateway`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- gateway_request_rate, p99 latency, 4xx/5xx split by route and upstream service.
+- rate_limit_rejections and quota_exhaustion by API key/tenant.
+- upstream_connect_timeouts, upstream_5xx, and circuit_breaker_open_duration.
+- control_plane_to_data_plane_config_lag and config_rollback_count.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `API Gateway`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Gateway is the primaryDoS/abuse shield: WAF rules, bot detection, per-client quotas, and mTLS to internal services (zero-trust service-to-service).
+- Never log raw tokens or PII in gateway access logs; redact authorization headers and sanitize path/query parameters before indexing.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `API Gateway`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Netflix's Zuul (later Spring Cloud Gateway/Envoy-based edge) handled routing, authentication, and resilience at the edge for hundreds of backend services.
+2. Kong, Envoy Gateway, AWS API Gateway, and Traefik are widely used implementations; managed offerings trade some policy flexibility for reduced operational burden.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `API Gateway`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. What belongs in an API Gateway versus a Backend-for-Frontend?
 
-### Q1. Principal-level: How would you design API Gateway for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For API Gateway, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** The gateway is client-agnostic: TLS, global authN, quotas, WAF, and routing shared by all clients. A BFF is client-specific: tailoring payloads, aggregating calls, and adapting to a mobile or web UI's needs. Putting mobile-specific aggregation in the shared gateway couples web and mobile release cycles and bloats the highest-blast-radius component.
 
-### Q2. An incident occurs where API Gateway is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. How do you prevent the gateway from becoming a single point of failure?
 
-### Q3. What are the most costly anti-patterns around API Gateway you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating API Gateway as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Make the data plane stateless and horizontally scaled across AZs/regions, cache policy locally so control-plane loss does not stop traffic, canary every config change to one AZ before global rollout, and maintain an independent emergency bypass/rollback path. Treat gateway config as production code with reviews and automated validation.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. Should internal service-to-service traffic go through the gateway?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `API Gateway` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** Usually no. Internal traffic should use direct service discovery with mTLS (or a service mesh) to avoid doubling hop latency and concentrating all internal traffic on the edge tier. The gateway's job is the external boundary; internal authorization is enforced per service.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `API Gateway`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Implementing domain validation, pricing, or workflow orchestration in gateway scripts/plugins.
+- Routing all internal east-west traffic through the external gateway.
+- Deploying gateway config globally without canary or rollback, or letting the policy store be a hard runtime dependency.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `API Gateway` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Gateway responsibilities limited to TLS, AuthN, traffic policy, routing.
+- [ ] Stateless multi-AZ data plane with cached policy and <5-10s config propagation.
+- [ ] Per-client rate limits and end-to-end retry budget defined.
+- [ ] Upstream timeouts < client deadline; non-idempotent retries disabled.
+- [ ] Config canary/rollback tested; no raw tokens or PII in access logs.

@@ -1,125 +1,117 @@
-# Distributed Tracing — Principal-Level Engineering Notes
+# Distributed Tracing — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Track a single request's end-to-end path across services, queues, and databases as a tree of timed spans to pinpoint latency and failures.
 
----
+## Plain-English explanation (read this first)
+One user click can touch ten services. Distributed Tracing follows that single request as a tree of timed 'spans' across every hop, including message brokers, by passing a trace ID in headers and message attributes. It pinpoints exactly which call consumed 400ms or failed — if propagation is complete and sampling keeps the rare slow/error traces.
 
-## 1. Executive framing (the 60-second answer)
-**Mechanics:** A *trace* is a tree/DAG of *spans* representing a single end-to-end request across services. Context propagation via W3C `traceparent`/`tracestate` (or B3) carries `trace-id` + `span-id` + sampling flags over HTTP/gRPC/message headers (message brokers need explicit header injection into event metadata).
+## How it works — step by step
+1. Propagate W3C traceparent/tracestate over HTTP, gRPC, and broker headers.
+2. Instrument inbound requests, outbound calls, DB queries, and publish/consume as spans.
+3. Keep span attributes low-cardinality and free of PII/secrets.
+4. Use tail-based sampling to retain 100% of errors and latency outliers.
+5. Link exemplars from metric spikes to traces; monitor propagation coverage.
 
-**Principal-level design:**
-- **Sampling strategy is the core cost/value trade-off:** head-based sampling (decide at entry, cheap, but misses rare errors unless probability is high) vs tail-based sampling (collect all spans at collectors, decide after seeing errors/latency — keeps 100% of interesting traces, costs collector memory/CPU and needs trace-id-based routing to the same collector instance). Hybrid: head-sample 1–10% + always keep errors/high-latency.
-- **Cardinality discipline:** never put user IDs, order IDs, or raw payloads in span *attributes* at high cardinality; store them as *events* or logs linked by trace ID. Unbounded tag cardinality breaks the tracing backend (the #1 cause of tracing cost explosions).
-- **Exemplars:** link a metric spike (e.g., p99 latency histogram bucket) directly to a representative trace ID — the bridge between metrics ("something is wrong") and traces ("why").
-- **OpenTelemetry:** vendor-neutral instrumentation (OTel SDK + Collector) avoids lock-in; Collector does batching, tail sampling, redaction, and export to Jaeger/Tempo/X-Ray/Honeycomb.
-- **Correlation with logs:** inject `trace_id`/`span_id` into structured JSON logs so a single query reconstructs the full timeline.
-
-**Real data:** At 100k RPS and 10 spans/request, full tracing = 1M spans/s — tail sampling to 1–5% plus 100% of errors typically reduces storage 20–50× while retaining diagnostic value.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Client [trace 4bf92f...]
+  Gateway span (2ms)
+    Order Service span (380ms)
+      DB query span (12ms)
+      Payment RPC span (350ms)  <-- bottleneck identified
+        [traceparent via headers / message attributes]
+  Broker publish span -> Consumer span (same trace_id)
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  C[Client
+trace_id] --> G[Gateway Span]
+  G --> O[Order Service Span]
+  O --> DB[(DB Span)]
+  O --> P[Payment RPC Span
+350ms]
+  O -->|traceparent in message headers| B[(Broker)]
+  B --> W[Consumer Span
+same trace_id]
 ```
 
-**Where `Distributed Tracing` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Trace | The full tree of spans for one request. |
+| Span | One timed operation inside a trace. |
+| Parent/child span | Hierarchy showing which call triggered which. |
+| W3C traceparent | Standard header carrying trace_id and span_id. |
+| Baggage | Low-cardinality context propagated alongside the trace. |
+| Context propagation | Carrying IDs across every synchronous/async hop. |
+| Head-based sampling | Deciding at entry before knowing outcome. |
+| Tail-based sampling | Deciding at collector after seeing errors/latency. |
+| Exemplar | A trace ID attached to a metric spike. |
+| Attribute cardinality | Distinct values of a span attribute (must stay small). |
+| Critical path | The slowest branch that determines total latency. |
+| Async propagation | Injecting context into queue/message headers. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Sampling | Head-based | Tail-based | Principal call |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Decision point | At trace start | At collector after trace completes | Tail for error/tail retention |
+| Error capture | May drop rare errors | Keeps 100% of errors/slow traces | Critical for incident debugging |
+| Cost | Low (early drop) | Higher (buffer/decision state) | Balance against SLO/severity |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Trace context propagates across every synchronous and asynchronous hop.
+- Sampling retains 100% of errors and latency outliers (tail-based or error-forcing).
+- Span attributes are bounded/low-cardinality and free of PII/secrets.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Typical sampling: 1-10% baseline head sampling + 100% retention of error traces and traces above the latency threshold via tail-based rules.
+- Trace-latency overhead target: instrumentation + propagation should add <1ms p99 per hop; collector export is async/buffered.
+- Span attribute cardinality guard: bound distinct values per attribute (e.g. no user_id, no raw URI); one high-cardinality attribute can break the tracing backend.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Broken propagation across async:** A service publishes to Kafka without injecting traceparent; the consumer starts a disconnected trace, hiding half the workflow. *Fix:* Standardized OTel instrumentation for brokers and propagation contract tests asserting trace continuity.
+- **Sampled away the incident:** Head-based 1% sampling drops the few failing requests; on-call has no traces for the Sev1. *Fix:* Tail-based rules retaining 100% of errors/high-latency traces, plus force-trace flag for debug sessions.
+- **Cardinality/PII explosion:** Span attributes include raw URLs or user IDs; backend costs spike and PII lands in traces. *Fix:* Attribute allow-list, redaction in the collector, and CI checks on instrumentation.
 
-**Incident walkthrough (apply to `Distributed Tracing`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- trace_propagation_coverage_rate by hop (synchronous and async) — primary correctness SLI.
+- sampled_trace_rate, error_trace_retention_rate, and tail_sampling_dropped_count.
+- collector_queue_depth and trace_export_lag.
+- exemplar_link_rate from metric spikes to traces.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Distributed Tracing`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Trace baggage/attributes must never carry tokens, PII, or secrets — they propagate widely and are retained across systems; enforce redaction in collectors.
+- Tracing backends hold service topology and request metadata; restrict access and encrypt retention, especially for multi-tenant environments.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Distributed Tracing`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. OpenTelemetry (OTel) with W3C Trace Context + Jaeger/Tempo/vendor backends is the modern standard; Google's Dapper paper originated production distributed tracing at scale.
+2. Uber's Jaeger and Netflix's tracing work highlighted the criticality of async propagation and tail-based sampling to capture the rare slow/error traces that matter.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Distributed Tracing`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. Why is tail-based sampling often preferred over head-based for production?
 
-### Q1. Principal-level: How would you design Distributed Tracing for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Distributed Tracing, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** Head-based sampling decides at the entry point before knowing whether a request will fail or be slow, so a 1% rate can discard exactly the rare error/tail traces you need in an incident. Tail-based sampling decides at the collector after the trace completes, allowing 100% retention of errors and latency outliers while sampling normal traffic — at the cost of collector buffering.
 
-### Q2. An incident occurs where Distributed Tracing is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. How do you maintain trace continuity across a message broker?
 
-### Q3. What are the most costly anti-patterns around Distributed Tracing you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Distributed Tracing as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Inject W3C traceparent/tracestate into message headers or attributes on publish and extract them in the consumer to continue the trace (or link traces for long-decoupled workflows). Without this, the consumer starts a new trace and the end-to-end picture is broken; verify with propagation tests.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. What should NOT be put in span attributes or baggage?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Distributed Tracing` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** High-cardinality values (user_id, raw URI, session ID, order ID as an attribute) and sensitive data (PII, tokens, secrets). High-cardinality attributes inflate backend cost and break queries; baggage propagates to every downstream hop and is widely retained, so keep it to low-cardinality, non-sensitive context like tenant tier.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Distributed Tracing`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Propagating trace context only over HTTP and forgetting queues/events.
+- Uniform head sampling that drops error and slow traces.
+- Putting raw URLs, user IDs, or PII into span attributes/baggage.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Distributed Tracing` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] W3C traceparent propagated across HTTP, gRPC, and message headers.
+- [ ] Tail-based/error-forcing sampling retains 100% of errors and tail outliers.
+- [ ] Low-cardinality span attributes; PII/secrets redacted in collector.
+- [ ] Exemplars link metrics to representative traces.
+- [ ] Propagation coverage and collector lag instrumented.

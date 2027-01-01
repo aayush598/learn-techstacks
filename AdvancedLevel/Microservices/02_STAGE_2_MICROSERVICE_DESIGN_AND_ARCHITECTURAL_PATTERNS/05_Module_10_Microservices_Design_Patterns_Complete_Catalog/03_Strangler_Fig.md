@@ -1,118 +1,113 @@
-# Strangler Fig — Principal-Level Engineering Notes
+# Strangler Fig — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Incrementally replace a legacy monolith by routing one capability at a time through an intercepting proxy to new services until the monolith is fully strangled.
 
----
+## Plain-English explanation (read this first)
+Imagine a huge old application that everyone depends on. You cannot switch it off for a year to rewrite it. So you put a smart switch (a router/proxy) in front. At first every request goes to the old app. Then you rebuild one small slice, say 'orders', as a new service and point only `/orders` traffic to it. You repeat slice by slice until nothing goes to the old app and you delete it. The hard part is data: while both systems run, only one of them may change a given record, or the two copies silently drift apart.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Strangler Fig:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Put an interception router in front of the legacy system (no behavior change yet).
+2. Pick one capability slice and replicate its legacy data to the new service via CDC/events.
+3. Shadow or compare reads to prove the new path returns the same answers.
+4. Fence legacy writes for that slice, make the new service the single writer, and switch traffic.
+5. Reconcile both stores for a defined window, then delete the legacy code and tables.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Strangler Fig** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Before:  Client -> [Legacy Monolith + Legacy DB]
+
+During:  Client -> [Routing / Interception Layer]
+                       |-- /orders/*  -> [New Order Service + own DB]
+                       |-- /*         -> [Legacy Monolith + Legacy DB]
+                     Sync: legacy -> new via events / CDC / reconciliation
+
+After:   Client -> [New Services ...]   (Legacy + proxy removed)
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  C[Client] --> R[Interception Router]
+  R -->|migrated routes| N[New Service + Own DB]
+  R -->|remaining routes| L[Legacy Monolith + Legacy DB]
+  L -->|CDC / events| N
+  N -->|reconciliation| L
 ```
 
-**Where `Strangler Fig` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Interception router | The proxy that decides old path vs new path per request. |
+| Slice | One capability migrated at a time. |
+| Shadow traffic | Copy real requests to the new path but ignore its reply. |
+| Fencing token | A number that lets the store reject stale writers. |
+| CDC | Change Data Capture: streaming database row changes. |
+| Reconciliation | Comparing source and target data until drift is zero. |
+| Expand/contract | Add new schema first, switch, then remove old schema. |
+| Decommission | Actually deleting the legacy path on the slice's deadline. |
+| Dual writer | Two systems accepting writes — dangerous without fencing. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Strategy | Strangler Fig | Big-bang rewrite | Principal call |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Risk | Incremental, reversible per slice | All-or-nothing cutover | Strangler for live systems with real data |
+| Duration | Months, parallel running cost | Long freeze then cliff | Budget dual-run cost explicitly |
+| Data integrity | Cutover + reconciliation per slice | One massive migration | Slice-by-slice is far easier to reconcile |
+| When rewrite wins | Too many coupled legacy invariants | Small, greenfield, no users | Use rewrite only when the monolith is beyond incremental repair |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- At every instant, each entity has exactly one authoritative writer.
+- Any slice can be rolled back to the legacy path without data loss for the affected cohort.
+- Routing rules and legacy dependencies are removed as each slice completes, not deferred indefinitely.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Typical slice cadence for a 20-person platform team: 1 production capability every 2-6 weeks, including parity testing and decommission.
+- Gate criteria for ramping traffic: parity mismatch rate = 0 on shadow traffic over >=24h, new-path p99 within 10% of legacy, error budget burn <1x.
+- Router overhead target: <1-2ms p99 added latency (Envoy/NGINX/L7 proxy), with connection pooling so the proxy does not become a bottleneck.
+- Rollback objective: <5 minutes by flipping a routing rule/feature flag — requires the legacy path to remain warmed and deployed until decommission.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Dual writers diverging:** Both legacy and new service accept writes during a long transition; without fencing, out-of-order updates overwrite each other and create silent data corruption. *Fix:* Designate one writer per entity at all times; use CDC to replicate to readers, and fencing tokens to reject stale writers.
+- **Infinite parallel run:** Every migrated slice leaves the legacy endpoint alive 'just in case'; operational cost doubles and no migration benefit is realized. *Fix:* Set a hard decommission date per slice and make removal part of the slice's definition of done.
+- **Router becomes a monolith:** Business rules accumulate in the interception layer to translate between legacy and new contracts, turning the proxy into a coupled orchestrator. *Fix:* Keep the router limited to routing, auth passthrough, and observability; put semantic translation in an Anti-Corruption Layer.
 
-**Incident walkthrough (apply to `Strangler Fig`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- route_split_by_slice and per-route p99/error-rate comparison between legacy and new paths.
+- shadow_parity_mismatch_count (field-level diff of responses between old and new implementations).
+- reconciliation_lag and drift_count between legacy and migrated data stores.
+- legacy_dependency_count and traffic_percentage_remaining on the monolith — the migration progress SLI.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Strangler Fig`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- The interception layer enforces the same authN/authZ on both paths; a gap here lets migrated routes bypass legacy authorization checks.
+- During dual-running, data exists in two stores — both need encryption, access controls, and consistent PII handling, and the old store must be decommissioned per retention policy.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Strangler Fig`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. The pattern was formalized by Martin Fowler (Thoughtworks) from real monolith migrations; early well-known adopters included ANZ and Sky, who used an interception layer to incrementally carve out capabilities.
+2. A typical e-commerce migration extracts 'catalog browsing' first (read-heavy, easy to shadow-verify), then 'checkout' (write-heavy, needs careful cutover), leaving 'legacy orders reporting' as the final slice to strangle.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Strangler Fig`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. How do you handle writes during a Strangler migration of a write-heavy domain?
 
-### Q1. Principal-level: How would you design Strangler Fig for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Strangler Fig, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** I avoid dual authoritative writers. First replicate legacy writes to the new store via CDC and run the new service read-only to prove parity. At cutover, I fence the legacy writer for that entity (a flag or routing rule checked in the transaction), switch the authoritative write path to the new service, and keep a reconciliation job comparing both stores for a defined window before deleting legacy columns. Idempotency keys and fencing tokens protect in-flight requests during the flip.
 
-### Q2. An incident occurs where Strangler Fig is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. What is the difference between traffic mirroring/shadowing and canary release in this migration?
 
-### Q3. What are the most costly anti-patterns around Strangler Fig you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Strangler Fig as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Shadowing copies requests to the new path but discards its response; it tests read correctness and latency with zero user risk, but cannot validate write semantics. A canary sends real user traffic to the new path and measures user-facing SLIs. In a Strangler migration I shadow first for parity, then canary by cohort for real writes, with a one-click rollback route.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. When would you abandon Strangler Fig and do a rewrite?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Strangler Fig` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** When the monolith's data model is so entangled that no capability can be fenced without rewriting most tables, when the platform is end-of-life with no team able to operate it, or when the business needs a fundamentally different model that cannot be reached incrementally. Even then I keep a strangler-style interception layer so the cutover is staged and reversible rather than a single flag day.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Strangler Fig`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Starting the migration by writing new services without an interception/routing strategy — nothing gets decommissioned.
+- Long-term dual writes with no fencing or reconciliation, producing irreversible data drift.
+- Putting business translation logic in the proxy, which becomes an untested, unowned coupling point.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Strangler Fig` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Interception layer supports per-slice routing by capability/cohort with <2ms p99 overhead.
+- [ ] Per-slice data cutover plan with a single authoritative writer and fencing tokens.
+- [ ] Shadow parity and reconciliation checks defined before the first cutover.
+- [ ] Rollback (<5 min) tested for each slice before ramp.
+- [ ] Decommission owner and date recorded so legacy paths actually disappear.

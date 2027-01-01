@@ -1,118 +1,109 @@
-# Fail Fast — Principal-Level Engineering Notes
+# Fail Fast — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Reject a request immediately when preconditions or capacity are clearly unsatisfied, instead of doing wasted work that will inevitably fail.
 
----
+## Plain-English explanation (read this first)
+If a request clearly cannot succeed — bad token, quota used up, circuit open, server overloaded — reject it right away instead of burning work that will only fail later. Failing fast saves CPU, connections, and user wait time. Return a clear, classified error so the caller knows whether to retry or stop, and never fail open on security checks.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Fail Fast:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Validate auth, schema, and quota at the edge before expensive work.
+2. Check circuit state and concurrency caps before starting downstream calls.
+3. Return structured errors (RFC 7807) tagged retryable or terminal.
+4. Include Retry-After when throttling so well-behaved clients back off.
+5. Keep authZ fail-closed: an unavailable policy service must not grant access.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Fail Fast** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Request -> [AuthN/AuthZ?] -> [Schema valid?] -> [Deadline ok?]
+        -> [Circuit OPEN?] -> [Capacity/Admission ok?] -> do work
+   Any check fails -> immediate structured error (4xx/429/503), no downstream call
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  R[Request] --> G1{Auth / Schema}
+  G1 -->|invalid| E1[4xx immediately]
+  G1 --> G2{Deadline / Breaker / Capacity}
+  G2 -->|unavailable| E2[429/503 + Retry-After
+no downstream call]
+  G2 -->|ok| W[Do Work + Call Dependencies]
 ```
 
-**Where `Fail Fast` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Fail fast | Reject immediately when success is impossible. |
+| Admission control | Deciding whether to accept work at all. |
+| Precondition check | Cheap validation before expensive execution. |
+| Structured error | Machine-readable error with code and reason. |
+| Retryable vs terminal | Whether repeating the call can ever help. |
+| RFC 7807 | Standard Problem Details format for HTTP errors. |
+| Retry-After | Header telling the client when to try again. |
+| Load shedding | Rejecting work because capacity is exhausted. |
+| Circuit open | Fast rejection while a dependency is unhealthy. |
+| Fail closed | Deny access when a security check cannot run. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Gate | What it rejects | When | Principal call |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Auth/Schema | Deterministic invalid input | Always | Never call downstream for invalid data |
+| Deadline | Requests whose budget is already spent | Always | Propagate absolute deadline |
+| Circuit Breaker | Calls to known-unhealthy dependency | Sustained failures | Fail fast instead of queuing |
+| Admission Control | Excess load when saturated | Under stress | Shed lowest priority first |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Requests that cannot succeed are rejected before consuming scarce downstream resources.
+- Errors are structured and classify retryability explicitly.
+- Overload rejection is prioritized by business value, not uniformly random.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Fail-fast rejection cost: microseconds vs tens/hundreds of milliseconds for a doomed downstream path — under 10× overload this is the difference between stability and collapse.
+- Admission threshold example: reject lowest-priority class when in-flight requests exceed 80% of Little's Law capacity or p99 queue wait exceeds 50ms.
+- Target: near-zero downstream calls for requests rejected by auth/schema/circuit gates (verify with tracing).
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Failing fast too aggressively:** Aggressive admission checks reject healthy traffic during brief spikes, causing client retry storms that make things worse. *Fix:* Use hysteresis, minimum-window guards, jitter, and capacity headroom; coordinate with client backoff.
+- **Opaque errors:** Returning generic 500 for overload causes clients to retry immediately without backoff. *Fix:* Return 429/503 with Retry-After and structured retryability so clients back off correctly.
+- **Late validation:** Schema/business validation happens after several downstream calls, wasting capacity on requests that would fail. *Fix:* Move validation to the edge/gate and share schemas between gateway and service.
 
-**Incident walkthrough (apply to `Fail Fast`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- rejection_rate and rejected_volume by gate (auth/schema/deadline/breaker/admission) and priority class.
+- downstream_calls_for_rejected_requests_total (should be zero).
+- work_time_on_failed_requests_p99 (detects late failure).
+- client_retry_after_honor_rate and load_recovery_time.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Fail Fast`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Failing fast on authentication/authorization before any data access is a core security control against unauthorized enumeration and resource abuse.
+- Ensure error messages do not leak internal details (stack traces, schema internals, existence of other tenants' resources) while still being actionable.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Fail Fast`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Envoy's circuit breaking and admission control reject excess requests at the proxy before they reach overloaded upstreams; adaptive concurrency (e.g. Netflix's concurrency-limits) uses round-trip-time signals to gate admission.
+2. Well-designed APIs (Stripe, Twilio) return structured, classified errors with retry guidance so fail-fast rejections do not trigger blind client retries.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Fail Fast`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. Where in the request path should fail-fast checks live?
 
-### Q1. Principal-level: How would you design Fail Fast for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Fail Fast, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** As early as possible and ordered by cost/certainty: authN/authZ and schema validation at the edge/gateway, then deadline and circuit-breaker checks at the service boundary, then admission/concurrency checks before acquiring DB/broker connections. The goal is zero downstream calls for requests that cannot succeed.
 
-### Q2. An incident occurs where Fail Fast is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. How do you avoid fail-fast rejections causing a client retry storm?
 
-### Q3. What are the most costly anti-patterns around Fail Fast you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Fail Fast as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Return explicit 429/503 with Retry-After and structured retryability, enforce client-side backoff with full jitter and retry budgets, and use hysteresis/minimum-window guards on the server's admission gates so brief spikes do not oscillate between accepting and rejecting.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. How should a service decide *which* requests to fail fast under overload?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Fail Fast` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** By business priority: protect critical user journeys and contracted tiers, and shed background jobs, analytics, or low-priority tenants first. Implement this with priority classes/queues and admission thresholds rather than uniform random rejection, and make the policy explicit in the SLO.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Fail Fast`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Validating inputs after calling downstream services.
+- Returning opaque 500s for overload without Retry-After or retry classification.
+- Uniform random rejection that drops critical traffic alongside low-priority work.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Fail Fast` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Guards ordered cheapest-first: auth, schema, deadline, breaker, admission.
+- [ ] Zero downstream calls for requests rejected by early gates.
+- [ ] Structured RFC 7807 errors with retryability and Retry-After.
+- [ ] Priority-based shedding policy defined under overload.
+- [ ] Hysteresis/jitter prevents oscillation and retry storms.

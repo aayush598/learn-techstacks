@@ -1,116 +1,112 @@
-# API Composition — Principal-Level Engineering Notes
+# API Composition — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Answer a query that spans multiple services by calling each service and joining their results in memory in a composing service.
 
----
+## Plain-English explanation (read this first)
+When one page needs data from several services and you do not want to store a copy, ask each service for its part and join the answers in memory. Example: to show an order page, call Order Service, Customer Service, and Catalog Service in parallel, then stitch the JSON together. It is the simplest starting point, but fan-out raises tail latency and cross-service sorting or pagination gets awkward.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for API Composition:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Identify the owning service for each piece of data in the response.
+2. Call them in parallel with a shared deadline and bounded retries.
+3. Join results in memory by key (order.customerId, item.productId).
+4. Decide per-dependency behavior on failure: partial response, cached value, or error.
+5. Move to a Materialized View if the query becomes high-QPS or needs complex joins/sorting.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **API Composition** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+GET /orders?customerId=42&includeItems=true
+  Composer --parallel--> Order Service: getOrders(42) -> [O1, O2]
+           --parallel--> Catalog Service: getProducts([p1,p2]) -> [P1,P2]
+           --parallel--> Customer Service: getCustomer(42) -> C42
+  In-memory join on order.customerId / orderItem.productId -> single JSON
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  Q[Client Query] --> CM[API Composer]
+  CM -->|parallel with shared deadline| O[Order Service]
+  CM -->|parallel| P[Catalog Service]
+  CM -->|parallel| C[Customer Service]
+  O --> CM
+  P --> CM
+  C --> CM
+  CM --> R[Joined Response]
 ```
 
-**Where `API Composition` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Composer | The service that calls owners and joins results. |
+| Fan-out | Number of downstream calls made for one query. |
+| In-memory join | Combining returned records in application memory, not a DB. |
+| Parallel calls | Issuing independent calls at the same time. |
+| Shared deadline | One time budget covering the whole fan-out. |
+| Snapshot consistency | All joined data from the same instant (hard without a shared DB). |
+| Cross-service pagination | Sorting/page-breaking across independently owned datasets. |
+| Partial response | Returning available fields when one dependency fails. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Approach | API Composition | Materialized View (CQRS) | Principal call |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Freshness | Read-through, current per service | Eventually consistent (ms-s lag) | Composition when freshness > query complexity |
+| Latency | Sum of parallel downstream p99 | Single local read | View wins at high QPS / complex joins |
+| Complex queries | Poor (sort/paginate across services) | Excellent (local indexes) | View wins for search/analytics |
+| Operational cost | Low, no extra data store | Projector + store + reconciliation | Start with composition, evolve to view |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Every downstream lookup is bounded by the request's deadline and called in batch, never N+1.
+- Joins are performed on stable identifiers (IDs), not on mutable natural keys.
+- The composer does not own a database or write to any service's data.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Parallel fan-out of K independent calls each with p99 = t gives composite p99 ≈ t (max), but success probability ≈ S^K for per-call success S — at S=99.5% and K=8, only ~96% of requests succeed without degradation.
+- Fan-out budget: keep K <= 3-5 required calls; batch lookups so call count is independent of result-set size.
+- Latency example: 4 parallel calls at 60ms p99 + 10ms join ≈ 70ms p99; sequential would be 250ms.
+- Trigger to migrate to a Materialized View: query QPS > a few hundred, join fan-out >5, or repeated cross-service sort/pagination pain.
 
-## 5. Failure-mode & cascade analysis
-- **Incompatible change / mixed-version window:** old and new versions coexist during rollout. Enforce expand/contract schema evolution, backward compatibility, and contract tests in CI.
+## What breaks in production (and the fix)
+- **N+1 amplification:** Composer fetches 50 orders then calls Catalog 50 times for product details; one user request becomes 51 downstream calls. *Fix:* Batch lookups (`getProductsByIds`), cache reference data with bounded TTL, and assert max downstream call count in tests.
+- **Tail latency from wide fan-out:** A single slow optional dependency holds the whole composed response until timeout. *Fix:* Enforce per-dependency deadlines shorter than the overall budget; make optional dependencies non-blocking with graceful degradation.
+- **Inconsistent snapshot:** Order says 'paid' while the composed payment status says 'failed' because the two reads straddled a state transition. *Fix:* Define an explicit consistency contract, read from a single authoritative source for critical fields, or use a Materialized View built from ordered events.
 
-**Incident walkthrough (apply to `API Composition`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- composer_p99_latency and downstream_call_count_per_request (guard against N+1).
+- per-dependency timeout_rate, error_rate, and degraded_field_rate.
+- join_key_miss_rate (referential drift between services, e.g. order references a missing product).
+- batch_size_distribution for lookup calls.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `API Composition`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- The composer must propagate the caller's identity/tenant scope to every downstream call so each service enforces its own authorization — composing must not become a confusion-of-deputy bypass.
+- Because composed responses aggregate data from multiple domains, apply field-level redaction and avoid leaking internal identifiers or cross-tenant records.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `API Composition`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Chris Richardson's Microservices Patterns describes API Composition as the default query solution when a Materialized View's replication lag is unacceptable for a specific read.
+2. A product-detail page composing catalog, pricing, inventory, and reviews from separate services is the canonical example; teams typically start with composition and move hot, complex queries to a view once QPS justifies it.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `API Composition`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. When do you move from API Composition to a Materialized View?
 
-### Q1. Principal-level: How would you design API Composition for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For API Composition, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** When composition hits its structural limits: the query is high-QPS, requires sorting/filtering/pagination across services, needs many joins, or the fan-out tail latency threatens the SLO. A Materialized View trades freshness (eventual, typically ms-seconds) for a single local read with rich indexes. I start with composition for low-volume reads and introduce a view only when measurements justify the projector and reconciliation cost.
 
-### Q2. An incident occurs where API Composition is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. How do you implement pagination when the sort field lives in another service?
 
-### Q3. What are the most costly anti-patterns around API Composition you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating API Composition as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** I avoid fetching everything. Ideally one service owns the primary entity and sort key (e.g. Orders sorted by created_at) and returns a page of IDs plus a cursor; the composer then enriches just that page from other services. If the sort key lives across services, that query is a strong signal to build a Materialized View with the combined sort index.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. How do you keep composed responses correct when one service is stale or down?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `API Composition` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** I classify fields by criticality and define the contract up front. Critical fields fail the request rather than show wrong data; optional fields degrade with explicit markers and short timeouts. For critical fields that must be mutually consistent, I either read from one authoritative owner or switch that query to an event-built read model with a known freshness watermark.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `API Composition`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Sequential downstream calls and N+1 lookup patterns.
+- Cross-service global sorting/pagination implemented by fetching all rows into memory.
+- Returning silently incomplete composed responses that look authoritative to the user.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `API Composition` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Independent calls issued in parallel with a shared deadline.
+- [ ] Batch lookups; downstream call count independent of result size.
+- [ ] Required vs optional fields and degradation contract defined.
+- [ ] Pagination driven by one owning service's sort key or a view.
+- [ ] Caller identity/tenant scope propagated to every downstream call.

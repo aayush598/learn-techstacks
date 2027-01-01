@@ -1,118 +1,112 @@
-# Adaptive Concurrency — Principal-Level Engineering Notes
+# Adaptive Concurrency Limits — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Continuously adjust the allowed number of in-flight requests from measured round-trip time so capacity tracks real-time load and downstream health.
 
----
+## Plain-English explanation (read this first)
+A fixed concurrency limit is either too low (wasting capacity) or too high (letting a slow dependency drown you in queued requests). Adaptive concurrency watches round-trip latency and automatically lowers the permitted in-flight count when RTT climbs, then grows it cautiously once healthy. It is a throttle that learns the safe speed of the road.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Adaptive Concurrency:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Measure unloaded minimum RTT and current smoothed RTT.
+2. Compute target concurrency ≈ current limit × minRTT / RTT.
+3. Reduce sharply on congestion (multiplicative decrease); increase slowly when healthy (additive increase).
+4. Combine with deadlines and per-call timeouts.
+5. Bound min/max limits and watch for oscillation.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Adaptive Concurrency** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Measure minRTT (baseline) and current RTT of completed requests
+  gradient = minRTT / currentRTT (or queueing delay = RTT - minRTT)
+  if RTT near minRTT: increase limit (probe for more capacity)
+  if RTT grows / queueing delay > target: decrease limit (shed admission)
+  admit request only if in_flight < limit (else fail fast)
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  R[Request] --> AC{Adaptive Limit
+in_flight < limit?}
+  AC -->|no| SHED[Fail Fast / Shed]
+  AC -->|yes| EX[Execute + Measure RTT]
+  EX --> CTRL[Controller
+minRTT vs currentRTT]
+  CTRL -->|adjust limit up/down| AC
 ```
 
-**Where `Adaptive Concurrency` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Concurrency limit | Maximum number of in-flight requests allowed. |
+| In-flight request | A call started but not yet finished. |
+| RTT | Round-trip time of a request. |
+| minRTT | Observed latency with essentially no queueing. |
+| Gradient limit | Adjusts limit from the minRTT/RTT ratio. |
+| AIMD | Additive Increase, Multiplicative Decrease. |
+| Queueing delay | Extra latency caused by waiting behind other work. |
+| Little's Law | Concurrency ≈ throughput × latency. |
+| Congestion signal | Rising RTT that indicates saturation. |
+| Limit oscillation | Limit jittering up and down too aggressively. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Approach | Static Concurrency Limit | Adaptive Concurrency Limit | Principal call |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Capacity tracking | Fixed guess; drifts with traffic mix | Tracks real-time capacity via RTT | Adaptive for variable workloads |
+| Overload detection | Only after limit is hit/queues grow | Leading signal (RTT gradient) | Faster, less queueing |
+| Tuning | Manual load-test sizing per endpoint | minRTT window + target latency | Less per-service hand-tuning |
+| Risk | Too high → overload; too low → underuse | Bad minRTT/noisy RTT → oscillation | Damp + bound + monitor |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Admission is bounded by a dynamically adjusted in-flight limit.
+- Limit decreases promptly as queueing delay (RTT - minRTT) grows.
+- Limit is bounded [floor, ceiling] and damped to prevent oscillation.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Target: keep RTT close to minRTT (e.g. queueing delay <20-30% of minRTT) so admitted requests meet the latency SLO.
+- Netflix concurrency-limits (Gradient2) and Envoy adaptive concurrency are production implementations; typical extra-load budget for retries/hedges <=10% while the limit adapts.
+- minRTT window: track a rolling minimum over minutes so transient idle periods do not set an unrealistically low baseline that throttles normal load.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Oscillating limits:** Noisy RTT or aggressive growth/shrink causes repeated admission waves. *Fix:* Smooth RTT/limit updates, use AIMD/gradient damping, and set minimum dwell times between downward/upward moves.
+- **Stale minRTT baseline:** minRTT from an idle period or after deployment shift is wrong, making the controller misjudge queueing delay. *Fix:* Rolling minRTT window with reset on deployment/topology change and sanity bounds.
+- **Retry amplification defeating the limit:** Retried attempts bypass the limiter or are not counted, saturating the dependency despite admission control. *Fix:* Count every attempt toward the in-flight limit and enforce an end-to-end retry budget.
 
-**Incident walkthrough (apply to `Adaptive Concurrency`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- adaptive_limit_current, min_rtt_ms, current_rtt_ms, and queueing_delay_ms.
+- admission_rejection_rate and limit_change_rate (oscillation detector).
+- latency_p99 vs target (the controller's effectiveness SLI).
+- in_flight_count including retries/hedges.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Adaptive Concurrency`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Adaptive admission provides automatic protection against sudden abusive traffic spikes or noisy tenants by shrinking the limit as RTT grows, complementing per-tenant quotas.
+- Ensure priority classes can still reserve capacity when the adaptive limit shrinks so critical traffic is not starved by low-priority load.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Adaptive Concurrency`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Netflix's concurrency-limits library (Vegas/Gradient2) uses RTT gradients to protect services from overload without hand-tuned static limits, and is integrated into their resilience stack.
+2. Envoy's adaptive concurrency filter implements gradient-based limits at the proxy/data plane for upstream protection.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Adaptive Concurrency`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. How does adaptive concurrency detect overload before queues grow?
 
-### Q1. Principal-level: How would you design Adaptive Concurrency for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Adaptive Concurrency, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** It compares current round-trip time to a learned minimum RTT (the unloaded baseline). As soon as queueing begins, RTT rises above minRTT — a leading signal — and the controller reduces the in-flight limit so new requests are shed instead of queuing. Static limits only react after the fixed limit is reached.
 
-### Q2. An incident occurs where Adaptive Concurrency is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. What are the failure modes of adaptive concurrency?
 
-### Q3. What are the most costly anti-patterns around Adaptive Concurrency you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Adaptive Concurrency as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Oscillation from noisy RTT or overly aggressive tuning, a stale/incorrect minRTT baseline (e.g. after a deploy or idle period), and retries bypassing the limiter. Mitigations are smoothing/damping with AIMD or gradient control, rolling minRTT windows with deploy resets, bounds [floor, ceiling], and counting every attempt toward the limit.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. Does adaptive concurrency replace bulkheads and circuit breakers?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Adaptive Concurrency` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** No — they operate at different layers. Adaptive limits regulate overall admission using latency signals; bulkheads partition capacity per dependency/tenant so one bad path cannot consume all slots; circuit breakers stop calling a persistently failing dependency. Together they provide layered overload protection.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Adaptive Concurrency`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- No bounds or damping, causing limit oscillation.
+- Ignoring retries/hedges in the in-flight count.
+- Trusting a single static minRTT forever across deployments and traffic shifts.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Adaptive Concurrency` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] minRTT/current RTT controller implemented with bounded [floor, ceiling].
+- [ ] Damping/hysteresis and rolling minRTT window with deploy reset.
+- [ ] All attempts (retries/hedges) counted toward the limit.
+- [ ] Integrated with priority shedding, timeouts, and circuit breakers.
+- [ ] limit, minRTT, RTT, queueing_delay, and rejection_rate instrumented.

@@ -1,116 +1,110 @@
-# Health Check API — Principal-Level Engineering Notes
+# Health Check API — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Provide a well-defined HTTP/API endpoint that reports an instance's liveness, readiness, and dependency status for orchestrators and operators.
 
----
+## Plain-English explanation (read this first)
+This is the HTTP interface for health: `/health/live`, `/health/ready`, and an optional auth-gated `/status` for operators. Machine probes must be fast, local, and uncached (`Cache-Control: no-store`) so they never withdraw the whole fleet; detailed diagnostics belong behind access control and must not leak hostnames, versions, or secrets.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Health Check API:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Expose distinct live, ready, and operator status paths with 200/503 semantics.
+2. Set Cache-Control: no-store so proxies never serve a stale 'healthy'.
+3. Bound every check with short timeouts; use cached background dependency health.
+4. Flip readiness to 503 on SIGTERM and drain in-flight requests before exit.
+5. Auth-gate and redact detailed diagnostics; keep endpoints strictly read-only.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Health Check API** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+GET /health/live  -> 200 OK | 503 (process stuck; orchestrator restarts)
+GET /health/ready -> 200 OK | 503 (no new traffic; drain in-flight)
+GET /status       -> 200 {version, uptime, components:{db,cache}, ...} (auth-gated, operator only)
+  Machine probes: fast, local, no auth.   Diagnostics: detailed, access-controlled.
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  ORCH[Orchestrator / LB] -->|GET /health/ready| APP[Service Health Handler]
+  ORCH -->|GET /health/live| APP
+  OP[Operator / Monitoring] -->|GET /status (auth)| APP
+  APP -->|local checks + cached dep status| RESP[Structured Status JSON
++ HTTP 200/503]
 ```
 
-**Where `Health Check API` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| /health/live | Minimal local check; failure triggers restart. |
+| /health/ready | Can serve traffic; failure removes instance from endpoints. |
+| /status | Optional detailed operator diagnostics (auth-gated). |
+| HTTP 200/503 | Healthy vs not-ready/unhealthy status codes. |
+| Cache-Control: no-store | Prevents intermediaries from caching probe replies. |
+| Bounded check | Every internal check has a strict timeout. |
+| Background health cache | Dependency state refreshed asynchronously. |
+| SIGTERM drain | Flip readiness off before the process exits. |
+| preStop hook | Delay allowing endpoint deregistration to propagate. |
+| Operator diagnostics | Version, uptime, queue depth, component state. |
+| Information disclosure | Leaking internal hostnames/versions/secrets. |
+| Read-only endpoint | No query parameters that trigger actions. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
-|---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Endpoint | Audience | Checks | Failure action | Principal call |
+|---|---|---|---|---|
+| /health/live | Orchestrator | Local process responsiveness | Restart container | Never check remote deps |
+| /health/ready | LB / Service mesh | Local ability to serve | Remove from endpoints | Tolerate brief dep blips |
+| /status or /health/detailed | Operators / monitoring | Components, version, queues | Info only (auth-gated) | Restrict + redact details |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Liveness and readiness are separate, with clear HTTP semantics and no cross-dependency liveness checks.
+- Probes are fast, bounded, and uncached by intermediaries (Cache-Control: no-store).
+- Detailed diagnostics are access-controlled and free of secrets/internal topology leakage.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Probe response target: <10ms p99 with an internal check timeout <1s and orchestrator probe timeout 1-3s.
+- Cache-Control: no-store / no-cache on all health endpoints so load balancers or CDNs never cache a stale 'healthy' response.
+- Readiness flip on SIGTERM should happen within milliseconds; preStop/drain delay >= endpoint deregistration propagation time.
 
-## 5. Failure-mode & cascade analysis
-- **Incompatible change / mixed-version window:** old and new versions coexist during rollout. Enforce expand/contract schema evolution, backward compatibility, and contract tests in CI.
+## What breaks in production (and the fix)
+- **Health endpoint checks all dependencies:** Every instance returns 503 when one shared DB slows; orchestrators remove all endpoints and restart pods simultaneously. *Fix:* Keep liveness local; make readiness tolerant/degraded; avoid fleet-wide dependency-gated withdrawal.
+- **Slow health check:** A hanging DB query blocks the probe past its timeout; kubelet marks the pod unready or dead despite the service being fine. *Fix:* Bound every check with short timeouts and use cached background health state.
+- **Information disclosure via /health:** An unauthenticated detailed health endpoint leaks DB hostnames, versions, and internal service topology. *Fix:* Restrict detailed endpoints to internal/mesh access with auth; expose only minimal status publicly.
 
-**Incident walkthrough (apply to `Health Check API`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- health_endpoint_p99_latency and health_check_timeout_count.
+- readiness_503_transition_count and liveness_restart_count.
+- endpoint_registration_churn and in_flight_dropped_on_termination.
+- diagnostic_endpoint_unauthorized_access_attempts.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Health Check API`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Machine probes often run unauthenticated on internal ports — restrict to internal network/mesh, never bind detailed diagnostics to public interfaces, and redact hostnames, versions, and connection details.
+- Do not implement health endpoints that accept query parameters to trigger actions (e.g. ?reset=true); keep them strictly read-only.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Health Check API`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Kubernetes' startup/liveness/readiness probe contracts and Envoy/ALB health-check configuration are the canonical consumers of health check APIs; Spring Boot Actuator (/actuator/health/liveness, /readiness) is a common implementation.
+2. Google SRE guidance (health checks should be minimal and local for liveness) directly informs how production health APIs are scoped.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Health Check API`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. What is the difference between the 'Health Check' pattern and a 'Health Check API'?
 
-### Q1. Principal-level: How would you design Health Check API for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Health Check API, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** The pattern covers the orchestration strategy (which probe triggers restart vs traffic removal). The Health Check API is the concrete interface: path design, HTTP status semantics, response shape, caching headers, timeouts, access control, and graceful-shutdown integration that make the strategy work reliably.
 
-### Q2. An incident occurs where Health Check API is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. What should a readiness endpoint check, and what should it avoid?
 
-### Q3. What are the most costly anti-patterns around Health Check API you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Health Check API as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Readiness should verify local ability to serve (config loaded, listeners bound, essential local caches/warm-up complete, not shutting down). It should avoid making all instances fail simultaneously on a shared remote dependency — use degraded service or circuit breakers instead of withdrawing 100% of capacity for a brief DB blip.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. How do you prevent health endpoints from leaking sensitive information?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Health Check API` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** Keep machine probes minimal (status code only), cache-control: no-store, and put any detailed component/version diagnostics on a separate auth-gated endpoint restricted to the internal network/mesh with redacted hostnames and no credentials or stack traces.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Health Check API`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- A single /health endpoint doing synchronous checks of every remote dependency.
+- Cached 'healthy' responses served by an intermediary proxy.
+- Unauthenticated detailed status endpoints exposing internal hostnames and versions.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Health Check API` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Separate /health/live, /health/ready, and access-controlled /status endpoints.
+- [ ] Bounded local checks with Cache-Control: no-store; no remote liveness checks.
+- [ ] Readiness flips 503 on SIGTERM with preStop drain before exit.
+- [ ] Detailed diagnostics restricted, redacted, and strictly read-only.
+- [ ] Probe latency, timeouts, and endpoint churn instrumented.

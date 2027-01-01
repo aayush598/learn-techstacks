@@ -1,118 +1,110 @@
-# Polling Publisher — Principal-Level Engineering Notes
+# Polling Publisher — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** A worker periodically queries an outbox table for unpublished rows and publishes them to the broker, marking them sent.
 
----
+## Plain-English explanation (read this first)
+The simplest outbox relay: every few hundred milliseconds a worker queries `outbox WHERE published = false LIMIT N`, publishes those rows to the broker, and marks them sent. Easy to build and debug, but polling adds database reads and a small delay; at high volume you need batching, the right index, and multiple safe workers.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Polling Publisher:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Index the outbox on (published, created_at) for cheap batch reads.
+2. Fetch batches using FOR UPDATE SKIP LOCKED so parallel workers do not double-publish.
+3. Publish with the row's stable event ID; mark published only after broker ack.
+4. Rely on consumer idempotency if a crash occurs between publish and mark.
+5. Tune poll interval against DB load; alert on oldest unpublished row.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Polling Publisher** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+every 200ms:
+  rows = SELECT * FROM outbox WHERE published_at IS NULL ORDER BY id LIMIT 500
+  for row in rows: broker.publish(key=row.aggregate_id, event=row.payload)
+                   UPDATE outbox SET published_at=now() WHERE id=row.id
+  DELETE FROM outbox WHERE published_at < now() - retention
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  DB[(Outbox Table
+indexed on published_at,id)] -->|SELECT batch| PP[Polling Publisher Worker]
+  PP -->|publish at-least-once| B[(Broker)]
+  PP -->|mark published_at| DB
+  DB -->|cleanup old rows| CL[Cleanup Job]
 ```
 
-**Where `Polling Publisher` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Polling interval | How often the relay queries the outbox. |
+| Batch size | Rows fetched and published per poll. |
+| SKIP LOCKED | Postgres/MySQL feature letting workers skip locked rows. |
+| Published flag | Marker showing a row was relayed. |
+| Relay lag | Delay between commit and broker publish. |
+| Outbox index | Index that keeps polling cheap as the table grows. |
+| At-least-once | Duplicate publishes are possible. |
+| Pull vs push | Polling pulls rows; CDC pushes log changes. |
+| Cleanup policy | When sent rows are deleted or archived. |
+| Idempotent consumer | Required to tolerate relay duplicates. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Dimension | Polling Publisher | CDC / Log Tailing | Principal call |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Setup complexity | Low — worker + SQL | Higher — connector, replication | Polling for simpler stacks |
+| DB load | Poll queries (tunable) | Minimal (WAL read) | CDC at high write throughput |
+| Latency | Poll interval (100ms-5s) | Sub-second | CDC for tight freshness SLIs |
+| Scaling | Vertical/batched; SKIP LOCKED | Log-based, high throughput | Migrate to CDC when polling hits DB budget |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Outbox row is marked published only after broker acknowledgement.
+- Query is index-backed and bounded by batch size; cleanup prevents unbounded table growth.
+- At-least-once delivery is safe because consumers deduplicate on event_id.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Example tuning: 200ms interval × 500-row batch = 2,500 rows/s per poller with ~10 SELECT/s; at 50k events/s, move to CDC rather than scaling pollers.
+- Publish lag SLI: p99 commit→broker ≈ poll_interval + batch processing time; set alert threshold from the consumer freshness SLO.
+- Retention: delete published rows after 1-7 days (or archive for audit) and monitor unpublished-row age as the primary reliability metric.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Full table scan:** Unindexed `WHERE published_at IS NULL` degrades as the table grows, slowing the primary DB. *Fix:* Composite index on `(published_at, id)` and partition/drop old published rows.
+- **Lost event from mark-before-publish:** Worker marks rows published then broker publish fails; events are silently lost. *Fix:* Publish first, mark only after broker ack; reconcile periodically by checking old unpublished rows.
+- **Duplicate concurrent publishes:** Two poller instances publish the same row during a scale-up or failover. *Fix:* `FOR UPDATE SKIP LOCKED`, broker idempotent producer keyed by event_id, and idempotent consumers.
 
-**Incident walkthrough (apply to `Polling Publisher`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- outbox_unpublished_count and outbox_oldest_unpublished_age (primary alerts).
+- poller_publish_lag_p99 and rows_published_per_second.
+- poller_db_query_p99 and DB CPU attributable to polling.
+- published_row_cleanup_lag and duplicate_publish_count.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Polling Publisher`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- The poller needs SELECT/UPDATE on the outbox and broker publish rights — scope credentials to those exact operations and use TLS/mTLS.
+- Outbox payloads can contain PII; never log full payloads on publish errors and enforce retention/deletion policies.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Polling Publisher`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Small-to-medium services running PostgreSQL + RabbitMQ/SQS commonly use a 200-500ms Polling Publisher before investing in Debezium.
+2. Chris Richardson's Microservices Patterns presents Polling Publisher as the simplest outbox message-relay mechanism and Transaction Log Tailing as the higher-performance alternative.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Polling Publisher`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. When do you switch from a Polling Publisher to CDC?
 
-### Q1. Principal-level: How would you design Polling Publisher for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Polling Publisher, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** When polling consumes a meaningful share of primary DB CPU/IOPS, when publish lag cannot meet the freshness SLO at reasonable poll frequency, or when event volume exceeds what batched SELECTs can comfortably handle (tens of thousands/sec). The polling approach is often the right first implementation because it is easy to reason about and operate.
 
-### Q2. An incident occurs where Polling Publisher is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. Why can't you mark the outbox row published before calling the broker?
 
-### Q3. What are the most costly anti-patterns around Polling Publisher you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Polling Publisher as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** If the broker publish then fails (network, outage, ack lost), the row is already marked sent and the event is permanently lost — breaking the atomic guarantee that state changes always emit their events. Publishing first and marking after means a crash creates a duplicate, which idempotent consumers handle.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. How do you run multiple poller instances safely?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Polling Publisher` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** Use `SELECT ... FOR UPDATE SKIP LOCKED` so each instance claims disjoint rows, or assign each poller a disjoint shard/key range. Combine that with idempotent broker publishing (key = event_id) and idempotent consumers so any transient overlap is harmless.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Polling Publisher`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Unindexed polling queries that scan a growing outbox table.
+- Marking rows sent before broker acknowledgement.
+- Unbounded outbox retention with no cleanup job.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Polling Publisher` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Index on (published_at, id); bounded batch size and tuned poll interval.
+- [ ] Publish first, mark published only after broker ack.
+- [ ] Concurrency control (SKIP LOCKED/leases) for multiple pollers.
+- [ ] Retention/cleanup job and alert on unpublished-row age.
+- [ ] Least-privilege DB/broker credentials and PII-safe logging.

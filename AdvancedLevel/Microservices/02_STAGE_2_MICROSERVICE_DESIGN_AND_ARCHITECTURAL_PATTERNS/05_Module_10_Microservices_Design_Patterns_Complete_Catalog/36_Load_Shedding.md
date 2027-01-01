@@ -1,125 +1,112 @@
-# Load Shedding — Principal-Level Engineering Notes
+# Load Shedding — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Reject or degrade low-priority work when a service is overloaded, protecting critical requests and preventing metastable collapse.
 
----
+## Plain-English explanation (read this first)
+When 50,000 RPS arrive but the service can only handle 10,000, accepting everything crashes it and everyone loses. Load shedding intentionally rejects low-priority work so critical work survives. Rate limiting restricts how much a client may send; shedding reacts to the server's real capacity at this moment.
 
-## 1. Executive framing (the 60-second answer)
-**Mechanics:** When a service approaches saturation, deliberately reject or degrade a subset of work *before* latency collapses, preserving throughput for the remaining requests. This directly counters the classic queueing-theory cliff: as utilization → 100%, queue delay grows hyperbolically (`W = 1/(μ−λ)`), and retries can push the system into metastable failure where it never recovers even after load drops.
+## How it works — step by step
+1. Classify traffic by business priority (payments > checkout > recommendations > analytics).
+2. Measure real saturation: CPU, queue depth, in-flight requests, and latency.
+3. Reject or defer the lowest-priority class first as saturation climbs.
+4. Drop work that cannot finish before its deadline.
+5. Return fast 503/429 and alert on shed rate per priority class.
 
-**Principal-level techniques:**
-- **Priority-based shedding:** classify traffic (gold/platinum/brown) via tenant tier, endpoint criticality (checkout > recommendations), or SLO class; shed lowest priority first.
-- **Concurrency limits / adaptive limits:** cap in-flight requests based on measured latency (Netflix concurrency limits, TCP BBR-style queue estimation); reject with 503 + `Retry-After` immediately instead of queueing.
-- **CoDel / queue-delay-based shedding:** drop when queue *sojourn time* exceeds target (e.g., 5ms), not when queue length exceeds a threshold — length is a poor proxy for overload on variable-cost requests.
-- **Circuit breakers & backpressure:** propagate rejection upstream so brokers/consumers slow down; never let internal queues grow unbounded.
-- **Metastable failure awareness:** retry storms + load balancers health-checking and re-routing to the last healthy node create feedback loops. Jittered backoff + adaptive concurrency + shedding are the standard mitigation trio.
-
-**Real data:** Google's SRE book describes overload from retry amplification; AWS/Netflix production guidance recommends *fail fast at admission* with load shedding rather than slow degradation that consumes all threads.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Requests -> [Admission Controller: priority + in-flight/queue-age/CPU limits]
+  Tier 0 (critical): admit while capacity reserved
+  Tier 1: admit with tighter limits
+  Tier 2 (background/low-tier): reject 503 + Retry-After when pressure rises
+  => bounded latency for admitted work; no unbounded queues
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  R[Requests] --> AC{Admission Control
+priority + saturation}
+  AC -->|admitted| W[Bounded Work Queue
++ Processing]
+  AC -->|shed| S[503/429 + Retry-After
+or defer to queue]
+  SIG[Latency / Queue Age
+In-flight / CPU] --> AC
 ```
 
-**Where `Load Shedding` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Load shedding | Intentionally dropping work to protect the system. |
+| Priority-based shedding | Shed optional work before critical work. |
+| Random shedding | Reject a uniform percentage of requests. |
+| Probabilistic shedding | Rejection probability rises with utilization. |
+| Deadline-based shedding | Drop requests that cannot meet their deadline. |
+| Queue-based shedding | Reject when queues exceed a limit. |
+| Resource-based shedding | Reject when CPU/memory/pools hit thresholds. |
+| Rate limiting distinction | Client quota vs server self-protection. |
+| Admission control | The decision to accept or reject incoming work. |
+| Business-aware shedding | Protecting high-value transactions first. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Policy | Uniform rejection | Priority-based shedding | Principal call |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Fairness | Random/equal drop | Critical journeys protected | Priority wins for revenue/trust |
+| Complexity | Simple threshold | Class tagging + reserved capacity | Justify priority with business tiers |
+| Failure mode | May drop checkout while background survives | Needs correct classification | Verify tiers with tracing/tests |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Work is rejected before queues exceed the latency budget.
+- Higher-priority traffic is protected; shedding order follows business value.
+- Shed responses are explicit and guide clients to back off (Retry-After).
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Little's Law admission cap: at 2,000 RPS and a 200ms latency budget, cap in-flight work around ~400 (with headroom); reject beyond that instead of queueing.
+- Oldest-queue-age trigger: shed when the oldest queued item approaches the remaining deadline (e.g. >100ms of a 200ms budget) — a direct proxy for latency SLO violation.
+- Retry coupling: if clients ignore Retry-After and retry immediately, shed traffic can multiply; enforce client retry budgets and jitter.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Metastable collapse:** Service keeps accepting work during a downstream slowdown; queues grow, all requests time out, and the system never recovers even after downstream is healthy. *Fix:* Admission control on in-flight count/queue age/RTT, fast rejection, and prioritized shedding.
+- **Shedding the wrong traffic:** Uniform random 503s drop checkout requests while background analytics still consumes capacity. *Fix:* Priority classes with reserved capacity for Tier 0 and periodic validation of classification.
+- **Shedding without backoff:** Clients retry shed requests immediately with no jitter, re-overloading the service. *Fix:* Retry-After, structured retryability, client retry budgets, and full jitter.
 
-**Incident walkthrough (apply to `Load Shedding`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- shed_rate and admitted_rate by priority class and trigger reason.
+- oldest_queue_item_age and in_flight_count vs admission cap.
+- tier0_latency_p99 and tier0_success_rate during shedding events (proof it works).
+- client_retry_after_shed_rate (detects clients amplifying overload).
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Load Shedding`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Prioritized shedding prevents a single abusive or low-value tenant from degrading service for everyone — per-tenant admission caps are a fairness/security control.
+- Do not allow client-controlled priority headers to self-promote; derive priority from authenticated identity/route policy.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Load Shedding`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Google SRE's 'load shedding' and adaptive concurrency work documents how queue-age/RTT-based admission prevents metastable overload in search and infrastructure services.
+2. Netflix's concurrency-limits library uses round-trip-time gradients to reject excess requests before latency violates the SLO, paired with priority handling for critical traffic.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Load Shedding`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. What is metastable failure and how does load shedding prevent it?
 
-### Q1. Principal-level: How would you design Load Shedding for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Load Shedding, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** Metastable failure is a self-sustaining overloaded state: the service accepts more work than it can complete, queues grow, everything times out, and even after the original trigger clears the accumulated backlog/retries keep it saturated. Load shedding prevents entry into that state by rejecting excess work at admission based on in-flight/queue age/RTT so admitted requests still finish within the latency budget.
 
-### Q2. An incident occurs where Load Shedding is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. Why not just autoscale instead of shedding?
 
-### Q3. What are the most costly anti-patterns around Load Shedding you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Load Shedding as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Autoscaling is too slow for sudden spikes or downstream slowdowns (minutes vs milliseconds), and scaling cannot help when a shared dependency is the bottleneck. Shedding acts immediately to preserve the SLO while autoscaling catches up; they are complementary, not alternatives.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. How do you choose which requests to shed first?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Load Shedding` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** By business priority derived from authenticated identity and route policy — shed background jobs, analytics, and low-tier/optional features first, reserving capacity for critical user journeys and contracted SLAs. Never trust client-supplied priority headers, and verify the classification against real traffic with tracing.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Load Shedding`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Unbounded queues that convert overload into universal timeouts.
+- Uniform random rejection that drops critical traffic alongside batch work.
+- Shedding without Retry-After or client backoff, triggering retry storms.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Load Shedding` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Admission cap derived from Little's Law / latency budget; queues bounded.
+- [ ] Priority classes with reserved Tier 0 capacity; priority derived from auth/policy.
+- [ ] Leading signals (queue age, in-flight, RTT) with hysteresis.
+- [ ] 429/503 + Retry-After and client retry budgets/jitter.
+- [ ] tier0_slo_during_shedding and shed_rate instrumented and game-day tested.

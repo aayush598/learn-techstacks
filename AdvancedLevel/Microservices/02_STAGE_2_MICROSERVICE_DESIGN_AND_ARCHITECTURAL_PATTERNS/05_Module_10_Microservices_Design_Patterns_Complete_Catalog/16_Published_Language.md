@@ -1,118 +1,110 @@
-# Published Language — Principal-Level Engineering Notes
+# Published Language — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Contexts communicate through a well-documented, versioned, shared integration language (schema/events/API contract) rather than ad-hoc translation.
 
----
+## Plain-English explanation (read this first)
+Instead of every pair of services inventing its own private translation, agree on one documented, versioned language for integration — a shared event schema or API contract. Everyone publishes and consumes that language, often enforced by a schema registry. Think of ISO 20022 in banking or Avro/Protobuf schemas with compatibility checks in CI.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Published Language:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Define the shared schema in a registry (Protobuf, Avro, JSON Schema, AsyncAPI).
+2. Enforce compatibility rules in CI (add optional fields, never remove/rename required ones).
+3. Publish schema versions and a deprecation window for consumers.
+4. Translate internal domain events into published integration events at the boundary.
+5. Track which consumers still use old versions before deleting them.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Published Language** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Context A --translate--> [Published Language v2: Protobuf/OpenAPI/AsyncAPI + Registry] <--translate-- Context B
+                                         ^ owned by domain council / schema registry
+                          additive evolution + deprecation window + compatibility CI
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  A[Context A
+Internal Model] --> TA[Translator A]
+  TA --> PL[(Published Language
+Versioned Schema Registry)]
+  PL --> TB[Translator B]
+  TB --> B[Context B
+Internal Model]
+  PL --> TC[Translator C]
+  TC --> C[Context C]
 ```
 
-**Where `Published Language` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Published Language | One documented, versioned format for cross-context exchange. |
+| Schema registry | A service that stores and validates schemas. |
+| Integration event | A public fact shaped for consumers, not internal state. |
+| Backward compatibility | Old consumers keep working with new producers. |
+| Forward compatibility | New consumers tolerate older producer payloads. |
+| Open Host Service | A well-documented protocol offered to many consumers. |
+| Deprecation window | Announced period before an old version is removed. |
+| Translator | Code that maps private domain events to public events. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
-|---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Pattern | Published Language | Point-to-point ACLs | Shared Kernel | Principal call |
+|---|---|---|---|---|
+| Many consumers | One contract, N translators | N custom adapters | Joint governance gets costly | Published Language wins at many-to-many |
+| Internal autonomy | High (local models + translation) | High | Low (shared model) | Prefer when contexts diverge |
+| Governance | Registry + schema ownership | Per-pair ownership | Joint team ownership | Budget for governance either way |
+| Standards fit | ISO 20022, FHIR, GS1 | Legacy/one-off systems | Tight 2-team alignment | Adopt industry standards where available |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- The published contract is versioned and backward-compatible within its deprecation window.
+- No context's internal schema is exported directly as the published language without a translation boundary.
+- Every schema change is validated against registered consumers before release.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Consumer impact: N contexts × M concepts with point-to-point ACLs is O(N²) adapters; a published language reduces integration maintenance toward O(N).
+- Deprecation window: typically 2-3 release cycles or 3-6 months for external partners; shorter internally with automated compatibility CI.
+- Compatibility rule: additive optional fields only within a major version; breaking changes require a new major version/topic and a migration plan.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Internal model leaked into the standard:** One team publishes its internal DB column names and status codes as the 'standard'; every consumer becomes coupled to that team's implementation. *Fix:* Design the published language around stable domain concepts, reviewed by consumer representatives, not the producer's schema dump.
+- **Unversioned breaking changes:** A field is renamed in place; downstream consumers break silently or at deploy time. *Fix:* Enforce registry compatibility checks in CI; breaking changes require a new version with a sunset timeline.
+- **Governance vacuum:** Everyone publishes schemas, nobody owns deprecation; dozens of incompatible v1/v2/v3 contracts coexist. *Fix:* Establish a clear owner and a schema catalog with lifecycle states (draft/active/deprecated/retired).
 
-**Incident walkthrough (apply to `Published Language`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- schema_compatibility_violations_blocked_in_ci (should be the place changes are caught).
+- consumer_version_adoption_rate and deprecated_version_traffic_percentage.
+- published_contract_change_lead_time and consumer_breakage_incidents.
+- documentation/catalog_coverage (% of published schemas with owner, version, and deprecation policy).
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Published Language`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Published schemas often cross organizational boundaries; validate incoming payloads strictly against the registered schema at every edge and reject unknown/oversized fields to prevent injection or mass-assignment.
+- Do not include sensitive internal identifiers or PII in a broadly published event language; use opaque references and topic/field-level access control.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Published Language`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. ISO 20022 in payments and FHIR in healthcare are industry-scale Published Languages: independent organizations exchange messages using a governed standard while keeping internal models private.
+2. Large e-commerce platforms publish a canonical `OrderPlaced`/`ShipmentDelivered` event schema in a registry so analytics, fulfillment, notifications, and partners integrate without bespoke adapters per team.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Published Language`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. When do you choose Published Language over an Anti-Corruption Layer?
 
-### Q1. Principal-level: How would you design Published Language for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Published Language, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** With one or two consumers and a legacy upstream, an ACL is simpler and cheaper. When many independent contexts (or external partners) need the same concepts, N custom ACLs become O(N²) maintenance; a governed Published Language with a schema registry scales to many-to-many integration. I also favor it when an industry standard already exists.
 
-### Q2. An incident occurs where Published Language is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. How do you evolve a published language without breaking consumers?
 
-### Q3. What are the most costly anti-patterns around Published Language you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Published Language as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Registry-enforced compatibility: additive optional fields within a major version, no renames or type narrowing, consumer-driven contract tests in CI, versioned topics/paths for true breaking changes, and a published deprecation window with traffic monitoring until old versions reach zero.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. Does a Published Language mean every service must use the same internal model?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Published Language` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** No — that is the Shared Kernel or canonical-data-model mistake. The published language is only the *integration* contract; each bounded context translates to and from it at its boundary and keeps its own ubiquitous language and invariants internally.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Published Language`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Publishing raw internal database schemas as the integration contract.
+- Making unversioned, incompatible changes to a widely consumed schema.
+- Creating a published language with no owner, catalog, or deprecation policy.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Published Language` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Contract stored in a registry with versioning and enforced compatibility rules.
+- [ ] Named owner and documented change/deprecation process.
+- [ ] Translation at each context boundary; internal models remain private.
+- [ ] Consumer contract tests gate every schema change in CI.
+- [ ] Deprecated-version traffic monitored until retirement.

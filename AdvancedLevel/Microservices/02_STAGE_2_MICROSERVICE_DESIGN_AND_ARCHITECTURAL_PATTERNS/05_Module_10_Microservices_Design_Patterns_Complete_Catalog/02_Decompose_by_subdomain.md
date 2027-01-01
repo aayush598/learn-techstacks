@@ -1,118 +1,117 @@
-# Decompose by subdomain — Principal-Level Engineering Notes
+# Decompose by Subdomain (DDD) — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Use Domain-Driven Design to separate core, supporting, and generic subdomains, and align service boundaries to bounded contexts.
 
----
+## Plain-English explanation (read this first)
+Not all parts of a business are equally special. The part that makes you competitive ('pricing rules') is Core — build it yourself with your best engineers. Supporting parts help the core ('fulfillment workflow') — keep them simple. Generic parts ('login', 'email') are already solved by the industry — buy or use a managed service. Put a clear boundary around each area so a word like 'Order' means only one thing inside that boundary.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Decompose by subdomain:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Map the domain with domain experts using event storming or workshops.
+2. Classify each area as Core, Supporting, or Generic.
+3. Draw bounded contexts and write a shared vocabulary for each one.
+4. Assign your strongest engineers to Core; adopt off-the-shelf tools for Generic.
+5. Define how contexts translate data at their edges (ACL, Published Language, Shared Kernel).
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Decompose by subdomain** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Domain: Commerce
+  Core:        [Pricing & Quoting Context]   <- custom build, most talent
+  Supporting:  [Order Fulfillment Context]   <- build, keep simple
+  Generic:     [Identity Context]            <- buy/adopt (IdP)
+               [Email Delivery Context]     <- buy/adopt (SES/SendGrid)
+Between contexts: Context Map (ACL / Published Language / Shared Kernel)
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  subgraph Core
+    PR[Pricing Context]
+  end
+  subgraph Supporting
+    FU[Fulfillment Context]
+  end
+  subgraph Generic
+    ID[Identity Context]
+    EM[Mail Provider]
+  end
+  PR -->|Published Language| FU
+  FU -->|Anti-Corruption Layer| ID
+  FU -->|ACL| EM
 ```
 
-**Where `Decompose by subdomain` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Subdomain | A slice of the overall business problem. |
+| Core domain | The area that gives you a competitive edge. |
+| Supporting domain | Needs custom work but is not your differentiator. |
+| Generic domain | Commodity capability you can buy or reuse. |
+| Bounded context | A boundary where a model and its words have one clear meaning. |
+| Ubiquitous language | The exact vocabulary shared by domain experts and code. |
+| Aggregate | A small cluster of objects that must stay consistent together. |
+| Context map | A diagram of how bounded contexts relate. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Subdomain | Core | Supporting | Generic |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Build vs buy | Custom build, own IP | Build simply, or customize | Buy / managed SaaS / OSS |
+| Talent allocation | Strongest domain engineers | Solid generalists | Minimal bespoke effort |
+| Change rate | High — business differentiation | Moderate | Low / vendor-driven |
+| Example | Pricing, risk scoring, matching | Fulfillment workflow | AuthN, email, payment gateway connector |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Ubiquitous language is scoped to a bounded context; terms do not leak across contexts untranslated.
+- Aggregate invariants are enforced inside one transaction by the aggregate root.
+- Generic subdomains are adopted, not custom-built, unless a differentiated requirement is proven.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Typical allocation in a mature product: ~10-20% core subdomains, ~20-30% supporting, ~50-70% generic surface area — yet core receives the majority of design effort.
+- One aggregate root per transaction: target transaction scope <10ms at p99 on the primary store; cross-aggregate consistency via domain events and reconciliation.
+- Context map should contain every upstream/downstream relationship with an explicit integration pattern; unmapped dependencies are where hidden coupling hides.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **One canonical enterprise model:** Attempting a single shared 'Customer'/'Order' schema across all contexts produces a 200-column table with nullable columns and every team blocking every other team. *Fix:* Keep models local to each bounded context and translate at the edges via ACL/Published Language.
+- **Building generic as core:** Years spent on custom identity, RBAC, or email infrastructure with no competitive advantage and high security/maintenance risk. *Fix:* Adopt an IdP/managed service; reserve custom engineering for core rules.
+- **Aggregate too large:** A single 'Order' aggregate containing every line, shipment, and payment serializes all writes and creates lock contention. *Fix:* Split into aggregates that each protect one invariant, coordinating by ID and events.
 
-**Incident walkthrough (apply to `Decompose by subdomain`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- context_map_coverage: share of service dependencies with a documented integration pattern and owning team.
+- aggregate_transaction_p99 and lock-wait time — detects aggregates that are too coarse.
+- core_subdomain_change_lead_time vs generic_subdomain_toil_ratio — verifies investment is going to the right place.
+- translation_failure_rate at anti-corruption layers (rejected/mapped-unknown foreign payloads).
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Decompose by subdomain`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Generic identity contexts should be externalized to a vetted IdP with MFA, rotation, and compliance certifications; bespoke auth code expands breach surface without adding business value.
+- An anti-corruption layer is also a trust boundary: validate and sanitize foreign payloads before they enter the internal domain model.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Decompose by subdomain`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. DDD's original canonical examples (Eric Evans' cargo shipping context map) show multiple bounded contexts with distinct models of 'Cargo', 'Route', and 'Delivery' connected by explicit translation.
+2. In ride-hailing and fintech, 'Trip'/'Ride' or 'Ledger Entry' models differ sharply between dispatch, pricing, and settlement contexts; teams that force a single shared model end up with unmaintainable schemas.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Decompose by subdomain`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. How do you decide whether a subdomain is core or generic?
 
-### Q1. Principal-level: How would you design Decompose by subdomain for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Decompose by subdomain, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** I ask: if this capability fails or is 10x slower than a competitor's, do customers switch? Does it encode proprietary knowledge that competitors cannot buy? Core subdomains satisfy both; generic ones can be purchased off the shelf. I also weigh regulatory/differentiated risk — payment orchestration may be generic in mechanics but core if your fraud model is the product.
 
-### Q2. An incident occurs where Decompose by subdomain is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. When would you deliberately use a Shared Kernel instead of an Anti-Corruption Layer?
 
-### Q3. What are the most costly anti-patterns around Decompose by subdomain you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Decompose by subdomain as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** When two contexts are developed by the same team, share a small, stable, deeply interconnected concept (e.g. a Money/Quantity value object or an identifier spec), and the cost of duplicating it would introduce real semantic drift. Shared Kernel requires a joint ownership contract and change review — I keep it tiny and avoid putting business entities in it.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. How do you prevent bounded contexts from becoming a maze of point-to-point adapters?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Decompose by subdomain` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** Publish domain events in a shared language for cross-context notification, standardize an integration contract (e.g. AsyncAPI/Protobuf with schema registry), and maintain a living context map in architecture review. Every ACL should have an owner and a deprecation path when the upstream legacy system is retired.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Decompose by subdomain`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Treating DDD as a syntax exercise (entities/value objects everywhere) without doing strategic subdomain classification.
+- Creating a shared 'common-domain' library containing entities used by every service — this is a distributed monolith in a NuGet/npm package.
+- Building custom generic infrastructure (auth, logging frameworks, email) to satisfy an invented 'not invented here' standard.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Decompose by subdomain` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Subdomains classified as core / supporting / generic with business sign-off.
+- [ ] Bounded contexts named with a ubiquitous-language glossary per context.
+- [ ] Context map documents ACL / Published Language / Shared Kernel / Conformist per edge.
+- [ ] Aggregate roots and their atomic invariants identified.
+- [ ] Buy-vs-build decision recorded for every generic subdomain.

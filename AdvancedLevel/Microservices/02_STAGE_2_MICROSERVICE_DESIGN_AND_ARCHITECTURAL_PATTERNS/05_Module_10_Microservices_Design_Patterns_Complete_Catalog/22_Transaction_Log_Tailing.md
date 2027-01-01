@@ -1,116 +1,113 @@
-# Transaction Log Tailing — Principal-Level Engineering Notes
+# Transaction Log Tailing (CDC) — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Capture committed changes directly from a database's write-ahead log (WAL/binlog) and stream them to downstream consumers.
 
----
+## Plain-English explanation (read this first)
+Instead of adding outbox rows or polling tables, CDC reads the database's own write-ahead log (WAL/binlog) — the same log used for replication — and streams committed row changes to a broker. It is low-overhead and near real-time, but it captures row changes rather than rich business events, so consumers see lower-level data and schema changes need care.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Transaction Log Tailing:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Enable logical replication and create a replication slot.
+2. Run a CDC connector (e.g. Debezium) that parses inserts, updates, and deletes.
+3. Stream change records into Kafka keyed by primary key to preserve per-row order.
+4. Consumers build read models or trigger workflows idempotently.
+5. Monitor slot lag and disk usage — a stalled consumer can fill the primary's disk.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Transaction Log Tailing** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Domain Tx --> [DB WAL / binlog] --> [CDC Connector: Debezium]
+                                        |-- converts row change -> event
+                                        v
+                             [Kafka / Kinesis / Stream]
+                                        v
+                          [Projectors / Consumers (idempotent)]
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  DB[(Primary DB
++ WAL/binlog)] -->|logical replication| CDC[CDC Connector
+Debezium]
+  CDC -->|change events| B[(Stream / Broker)]
+  B --> P[Projector]
+  B --> A[Search Indexer]
+  CDC -.->|offset / LSN checkpoint| CK[(Offset Store)]
 ```
 
-**Where `Transaction Log Tailing` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| WAL | Write-Ahead Log: the DB's durable record of changes. |
+| Binlog | MySQL's binary log of row changes. |
+| Logical replication | Streaming decoded row changes, not physical pages. |
+| Replication slot | A tracked position that keeps WAL for a consumer. |
+| CDC | Change Data Capture. |
+| Debezium | A common open-source CDC platform. |
+| Change record | An insert/update/delete event with before/after images. |
+| Slot lag | How much WAL is retained for a lagging consumer. |
+| Row change vs domain event | Raw table diff vs business-meaningful fact. |
+| Schema evolution | Handling column additions/renames in the stream. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Approach | CDC / Log Tailing | Polling Publisher | Principal call |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| DB impact | Log read, minimal queries | Repeated indexed SELECT | CDC for high write volume |
+| Latency | Sub-second typical | Poll-interval bound | CDC for tight freshness SLIs |
+| Schema coupling | Raw tables leak schema; outbox avoids it | Outbox decouples | Tail outbox table for public events |
+| Operational risk | Replication slots/WAL growth | Simpler failure modes | Monitor slot lag aggressively |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Changes are emitted in commit order from the log; the connector checkpoints its LSN/offset durably.
+- Delivery is at-least-once; consumers deduplicate and are idempotent.
+- Replication slot lag is bounded so the primary database cannot run out of disk.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- CDC lag SLI: p99 commit→broker latency typically <100-500ms; alert on sustained lag >SLO or replication slot size > a few GB.
+- Snapshot sizing: initial snapshot of 100M rows can take hours and add read load — throttle snapshot and consider starting from a known LSN with pre-built projections.
+- WAL growth guard: configure `max_slot_wal_keep_size` (Postgres) or binlog expiry so an abandoned connector cannot fill primary disk.
 
-## 5. Failure-mode & cascade analysis
-- **Split-brain / dual write / lost event:** leader failover without fencing, or a non-atomic DB+broker write, creates inconsistent state. Use quorum + fencing tokens + outbox/CDC + idempotent consumers.
+## What breaks in production (and the fix)
+- **Replication slot fills disk:** A failed connector stops consuming the WAL; retained WAL grows until the primary DB rejects writes. *Fix:* Alert on slot lag/bytes, set WAL retention caps, and automate connector restart/failover.
+- **Schema change breaks connector:** A column is dropped or type-changed; the connector fails or emits ambiguous events. *Fix:* Expand/contract schema migrations, schema registry compatibility checks, and connector restart/re-snapshot drills.
+- **Duplicate events after restart:** Connector crashes after publishing but before checkpointing the offset; events are re-emitted. *Fix:* Idempotent consumers keyed on event ID/LSN; transactional sink writes where supported.
 
-**Incident walkthrough (apply to `Transaction Log Tailing`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- cdc_replication_lag_seconds and replication_slot_size_bytes (critical DB-safety alerts).
+- cdc_events_emitted_rate, snapshot_progress_percent, and connector_restart_count.
+- cdc_deserialization_error_total on schema changes.
+- end_to_end_freshness (commit → consumer applied).
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Transaction Log Tailing`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- CDC connectors require replication privileges — grant minimal logical-replication rights and restrict which tables/columns are exposed (column include/exclude filters).
+- Change streams can contain PII from every captured column; encrypt in transit/at rest, filter sensitive columns at the connector, and apply retention policies.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Transaction Log Tailing`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Debezium capturing PostgreSQL WAL / MySQL binlog into Kafka is the most common open-source CDC stack, often paired with an outbox table for clean domain events.
+2. Managed variants (AWS DMS, DynamoDB Streams, Azure Change Feed) provide similar tailing without operating the connector, trading control for lower operational toil.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Transaction Log Tailing`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. What is the main operational danger of CDC that people underestimate?
 
-### Q1. Principal-level: How would you design Transaction Log Tailing for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Transaction Log Tailing, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** Replication lag and WAL retention. A stalled connector keeps the primary database's replication slot open, so WAL accumulates and can fill the disk, causing write outages. CDC must be monitored like critical production infrastructure with lag/slot-size alerts and WAL caps.
 
-### Q2. An incident occurs where Transaction Log Tailing is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. Should you tail domain tables directly or an outbox table?
 
-### Q3. What are the most costly anti-patterns around Transaction Log Tailing you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Transaction Log Tailing as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Tail an outbox table when you want clean, versioned domain events decoupled from internal database columns. Tailing raw domain tables directly is simpler for replication/search sync but tightly couples every consumer to your schema — a column rename breaks downstream services. I default to outbox for cross-service events and use raw CDC for database-to-database replication.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. How does CDC interact with schema migrations?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Transaction Log Tailing` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** Use expand/contract: add columns first (backward compatible), deploy connector/consumer updates, then remove old columns only after no consumer needs them. Register schema compatibility in CI and test connector behavior against representative change events before production rollout.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Transaction Log Tailing`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Running CDC without monitoring replication slot size or setting WAL retention limits.
+- Publishing raw internal table changes as a public event contract.
+- Ignoring delete/tombstone semantics in downstream stores.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Transaction Log Tailing` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Connector configured with snapshot + durable LSN/offset checkpointing.
+- [ ] Replication slot/WAL caps and lag alerts active.
+- [ ] Tail outbox table for public events; filter sensitive columns.
+- [ ] Expand/contract migration discipline for captured schemas.
+- [ ] Consumers idempotent on event ID/LSN.

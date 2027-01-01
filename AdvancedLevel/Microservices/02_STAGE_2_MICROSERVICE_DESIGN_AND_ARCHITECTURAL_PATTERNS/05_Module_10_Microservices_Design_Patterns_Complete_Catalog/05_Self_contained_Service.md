@@ -1,118 +1,110 @@
-# Self contained Service — Principal-Level Engineering Notes
+# Self-Contained Service — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** A service that owns its data, runtime, dependencies, and deploy pipeline so it can be built, tested, deployed, and scaled without coordinating with other teams.
 
----
+## Plain-English explanation (read this first)
+A self-contained service can be built, tested, deployed, and scaled by one team without asking another team to change code or grants. It owns its data and its pipeline. Using shared platform tools (CI templates, telemetry agents, base images) is fine; sharing a business library that forces lockstep upgrades is not.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Self contained Service:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Give the service private credentials and a private schema or database.
+2. Create one repo → one artifact → one deployment pipeline with contract tests.
+3. Set CPU/memory limits and per-service connection pools.
+4. Publish versioned APIs/events with consumer-driven contract tests.
+5. Audit cross-service DB grants and cross-repo release dependencies regularly.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Self contained Service** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Self-contained service boundary:
+[Repo + CI/CD] [Runtime/Container] [Private DB] [Own SLO + Dashboards]
+        |              |                |               |
+        +---- published API / domain events only ----+
+Excluded: shared writable DB, shared business libs, central release train
 ```
 ```mermaid
-flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+flowchart TB
+  subgraph Team Ownership
+    CI[Repo + CI/CD] --> RT[Runtime Instances]
+    RT --> DB[(Private DB)]
+    RT --> OBS[Own Metrics/Logs/Alerts]
+  end
+  RT -->|published contract| EXT[Consumers]
+  EXT -->|commands/events| RT
 ```
 
-**Where `Self contained Service` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Private data | Only the owning service has write access. |
+| Independent deploy | Release without coordinating with other teams. |
+| Golden path | Approved platform templates teams opt into. |
+| Consumer-driven contract | A test written by consumers that the provider must pass. |
+| Lockstep upgrade | Forcing many teams to upgrade at the same time. |
+| Runtime isolation | CPU/memory/pool limits that bound blast radius. |
+| CODEOWNERS | File rules that enforce who can approve changes. |
+| Blast radius | The part of the system a failure can affect. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Shared thing | Self-contained choice | Cost of sharing | Principal call |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Database | Private schema/instance | Schema locks, cross-team incidents | Never share writable state |
+| Business library | Duplicate small code or share via versioned API | Lockstep upgrades, coupling | Share platform code, not domain code |
+| CI/CD pipeline | Own pipeline from templates | Release train bottleneck | Template yes, central gate that blocks teams no |
+| Runtime cluster | Shared cluster + quotas | Noisy-neighbor risk | Accept with resource isolation |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- No other service holds credentials to write this service's datastore.
+- A change to this service can be deployed and rolled back without a coordinated release of any other service.
+- On-call engineers can diagnose user-visible failures using this service's own telemetry plus trace correlation.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Independence metric: deployment frequency per service and % of deploys requiring zero cross-team coordination (target >95%).
+- Blast-radius metric: number of other services impacted by a single service's bad deploy (target 0 for private-data violations).
+- On-call autonomy: mean time to identify owning team and root cause from dashboards alone — target <10 minutes.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Shared database 'temporarily':** Two teams share a DB to ship faster; a column rename breaks the other service and releases become coupled forever. *Fix:* Grant per-service DB users, reject cross-schema grants in CI, and extract data ownership before adding features.
+- **Shared domain library:** A 'common-utils' package accumulates validation rules; every change forces all services to upgrade and test in lockstep. *Fix:* Keep shared libraries to technical primitives (logging, telemetry, HTTP clients); duplicate domain logic or publish it as a service.
+- **Centralized release management:** A change board or weekly release train governs all services, killing independent deployability. *Fix:* Replace gatekeeping with automated guardrails: contract tests, canary gates, error-budget policy.
 
-**Incident walkthrough (apply to `Self contained Service`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- deployment_frequency, lead_time_for_changes, and change_failure_rate per service (DORA metrics at service granularity).
+- cross_team_coordination_events (PRs/releases blocked on another team's deploy).
+- datastore_access_violations (audit of DB roles/grants).
+- per-service SLO burn and on-call MTTR — verifies diagnostic self-containment.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Self contained Service`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Per-service workload identity and per-service datastore credentials make least privilege enforceable and limit lateral movement if one service is compromised.
+- Secrets and keys are scoped to the service (dynamic credentials, short-lived tokens), never shared in a common config repo.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Self contained Service`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Amazon's service ownership model treats each service as a fully owned product with its own data, deployment, and on-call — the organizational origin of the 'you build it, you run it' principle.
+2. Netflix's microservice platform standardized infrastructure (base images, observability, chaos tooling) while leaving business logic, data, and release cadence entirely with each service team.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Self contained Service`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. Does self-contained mean every service must have its own database server?
 
-### Q1. Principal-level: How would you design Self contained Service for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Self contained Service, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** No — it means private, exclusive ownership of its data, not necessarily a separate physical server. Separate schemas/databases with service-only credentials on shared managed infrastructure (or multi-tenant DB instances with per-service isolation) can satisfy autonomy if credentials, migrations, and capacity are independent. What breaks self-containment is shared writable tables or another team controlling your schema.
 
-### Q2. An incident occurs where Self contained Service is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. How do you balance standardization with service autonomy?
 
-### Q3. What are the most costly anti-patterns around Self contained Service you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Self contained Service as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Standardize the *platform* and automate it: golden CI templates, base images, telemetry SDKs, policy-as-code admission checks, and self-service provisioning. Never standardize domain models or force lockstep business-library upgrades. The platform team's product is a paved road with guardrails, not a gatekeeper.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. What is the fastest way to audit whether our services are actually self-contained?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Self contained Service` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** Run three checks: (1) enumerate DB grants and look for any cross-service writable access, (2) measure the percentage of deploys that required a PR, config change, or release in another repo, (3) during a game day, ask an on-call engineer to diagnose and roll back a synthetic failure without contacting any other team. The gaps are your coupling backlog.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Self contained Service`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- A shared 'common' database treated as an integration bus.
+- A central platform team that owns production deployments of business services.
+- Service boundaries drawn tighter than team boundaries, so one team owns 15 'self-contained' services and cannot maintain them.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Self contained Service` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Private datastore with service-only credentials; no cross-service writes.
+- [ ] Own repo, CI/CD pipeline, and independent rollback path.
+- [ ] Shared libraries limited to technical primitives, not business rules.
+- [ ] Per-service workload identity, secrets, and SLO/dashboards.
+- [ ] On-call autonomy verified in a game day.

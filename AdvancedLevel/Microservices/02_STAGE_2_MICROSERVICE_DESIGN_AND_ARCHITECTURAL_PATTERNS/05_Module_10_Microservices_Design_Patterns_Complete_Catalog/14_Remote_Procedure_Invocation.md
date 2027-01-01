@@ -1,118 +1,110 @@
-# Remote Procedure Invocation — Principal-Level Engineering Notes
+# Remote Procedure Invocation (RPC / REST / gRPC) — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Synchronous request/response calls where one service invokes an operation on another over the network as if it were a local call.
 
----
+## Plain-English explanation (read this first)
+Service A calls a function in Service B over the network as if it were local. REST uses URLs and HTTP verbs; gRPC uses typed Protobuf contracts and HTTP/2 for speed. It feels simple, but the network can fail, stall, or lose the reply — so callers still need timeouts, bounded retries, idempotency keys for writes, and versioned contracts.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Remote Procedure Invocation:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Define a versioned contract (OpenAPI for REST, .proto for gRPC).
+2. Generate typed client/server stubs and run consumer-driven contract tests.
+3. Set connection and request timeouts plus a deadline propagated from the caller.
+4. Retry only transient errors with jitter; add Idempotency-Key on side-effecting calls.
+5. Publish compatible changes first (expand), migrate clients, then remove old fields (contract).
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Remote Procedure Invocation** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Caller Service --[timeout + deadline + trace + idempotency-key]--> Callee Service
+                       |                                          |
+                       +<--- response / error (may be lost) ------+
+  Contract: OpenAPI/Protobuf + schema registry + consumer-driven tests
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  A[Caller Service
+Client SDK + Deadline] -->|HTTP/2 gRPC or REST| B[Callee Service
+Server Handler]
+  B --> C[(Private DB)]
+  A -.->|timeout / retry with jitter| A
+  A -.->|circuit breaker| B
 ```
 
-**Where `Remote Procedure Invocation` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| RPC | Calling a remote function as if it were a local method. |
+| REST | Resource-oriented HTTP style using verbs and URLs. |
+| gRPC | High-performance RPC over HTTP/2 with Protobuf. |
+| Protobuf | Compact binary schema-based serialization. |
+| Stub | Generated client code that hides the network call. |
+| Serialization | Converting objects to bytes for transmission. |
+| Contract | The agreed schema and error semantics between services. |
+| Idempotency-Key | A client token so a retried write executes only once. |
+| Network fallacy | Assuming the network is reliable, free, and instantaneous. |
+| Backward compatibility | New server works with old clients. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Dimension | gRPC / Protobuf | REST / JSON | Principal call |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Performance | Binary, HTTP/2 multiplexing; low overhead | Text, easier caching/CDN | gRPC for internal low-latency/high-QPS |
+| Contract | Strict .proto + codegen | OpenAPI, more loosely enforced | gRPC reduces schema drift |
+| Debuggability | Needs tooling for binary payloads | curl-readable | REST friendlier externally |
+| Streaming | Native bi-directional streaming | SSE / chunked only | gRPC for streaming workflows |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Every call has a deadline propagated from the initiator and a timeout strictly less than it.
+- Every state-changing operation carries an idempotency key accepted and persisted by the callee.
+- Contracts are versioned and backward-compatible; consumers are verified by contract tests.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Serialization: Protobuf is typically 3-10x smaller and faster to encode/decode than JSON, reducing p99 latency on high-QPS internal hops.
+- Retry budget: with 3 retries and full jitter, expected attempts ≈1.1-1.3x under normal conditions but can spike under failures — cap retries to <=10% of request volume.
+- Timeout setting: callee timeout should be ~p99.9 of its own work + network headroom, and caller's deadline must exceed the full chain budget.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Ambiguous timeout / duplicate side effects:** Caller times out after callee committed; retry duplicates the payment or shipment. *Fix:* Idempotency-key store with atomic result persistence; return cached result on duplicate key.
+- **Retry amplification:** Several hops retry independently during a brownout, turning a 5% error rate into full saturation. *Fix:* End-to-end retry budget, full jitter, circuit breakers, and disable retries for non-idempotent calls.
+- **Schema drift:** Provider renames a field; consumers fail at runtime despite passing unit tests. *Fix:* Consumer-driven contract tests, schema registry compatibility checks, and expand/contract rollout.
 
-**Incident walkthrough (apply to `Remote Procedure Invocation`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- rpc_p99_latency and error_rate by method, caller, and callee version.
+- deadline_exhausted_rate, retry_count_per_request, and idempotency_conflict_rate.
+- circuit_breaker_open_total and bulkhead_rejection_count.
+- contract_test_pass_rate and schema_compatibility_violations in CI.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Remote Procedure Invocation`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Internal RPC must use mTLS with workload identity (SPIFFE) and method-level authorization — internal network location is not an authentication mechanism.
+- Validate all inputs at the callee boundary (never trust internal callers) and propagate audit context (actor, tenant, trace) in signed headers/metadata.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Remote Procedure Invocation`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Google's Stubby and its open successor gRPC were built for high-throughput internal RPC with deadlines, cancellation, and typed contracts across thousands of services.
+2. Uber and Netflix use gRPC/Protobuf for latency-sensitive internal hops while exposing REST/GraphQL at the external edge for client flexibility.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Remote Procedure Invocation`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. Why is 'remote procedure call' a dangerous abstraction?
 
-### Q1. Principal-level: How would you design Remote Procedure Invocation for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Remote Procedure Invocation, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** Because it hides eight failure modes behind a function call: partial failure, network latency, timeouts, retries, ordering, serialization/schema drift, backpressure, and security boundaries. A local call either returns or throws; an RPC can execute and lose the response, or retry and duplicate side effects. Principal design makes these explicit via deadlines, idempotency keys, contracts, and circuit breakers.
 
-### Q2. An incident occurs where Remote Procedure Invocation is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. How do you decide between REST and gRPC for a new internal service?
 
-### Q3. What are the most costly anti-patterns around Remote Procedure Invocation you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Remote Procedure Invocation as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** I look at the workload and consumers: high-QPS, low-latency, strongly-typed internal links with streaming benefit from gRPC/Protobuf; externally-facing APIs, browser consumers, and cacheable resource-oriented reads favor REST/JSON. I also weigh team tooling and debuggability. Either way, deadlines, mTLS, contract tests, and idempotency are mandatory.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. A caller got a timeout on a 'create payment' RPC, but the payment succeeded. How do you design against this?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Remote Procedure Invocation` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** Require the caller to generate an idempotency key before the call; the callee stores the key atomically with the created payment and returns the same payment ID on any retry with that key. The caller can then safely retry or query by key. I'd also ensure the callee's commit and outbox event happen in one transaction so downstream effects match the retry outcome.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Remote Procedure Invocation`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Treating RPC as a transparent local function call with no deadlines or idempotency.
+- Retrying non-idempotent operations without an idempotency key.
+- Sharing generated server/client model classes directly with the database schema (leaking internal storage contracts).
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Remote Procedure Invocation` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Contract-first API with compatibility checks and consumer-driven tests.
+- [ ] Absolute deadline propagated; per-call timeout < deadline.
+- [ ] Idempotency key persisted atomically for all state-changing operations.
+- [ ] Bounded retries with jitter, circuit breaker, and bulkhead.
+- [ ] mTLS workload identity and method-level authorization.

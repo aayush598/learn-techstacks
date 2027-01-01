@@ -1,118 +1,115 @@
-# Audit Logging — Principal-Level Engineering Notes
+# Audit Logging — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Record an immutable, tamper-evident history of security-relevant and business actions with actor, timestamp, target, and outcome.
 
----
+## Plain-English explanation (read this first)
+Audit Logging answers 'who did what, to which resource, when, and with what outcome' as legally usable evidence — logins, permission changes, payments, data exports. Unlike ordinary logs, audit records must be complete (including failures), immutable/tamper-evident, and retained for years in independent WORM storage, while secrets and PII stay redacted.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Audit Logging:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Define an event taxonomy covering authN/authZ, admin, data-access, and business actions.
+2. Emit both success and failure outcomes atomically with the state change (or via Outbox).
+3. Ship to append-only/WORM storage with hash chaining or signatures.
+4. Set independent long retention and legal hold; encrypt and restrict reads.
+5. Redact secrets/PII and run periodic integrity + restore drills.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Audit Logging** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Action: admin@corp changes tenant_42 billing plan
+  -> Atomic business tx + audit event {actor, action, target, before/after, ts, trace_id, source_ip}
+  -> Tamper-evident append-only store (WORM / hash chain, independent retention)
+  -> SIEM alerts on high-risk actions; immutable archive for compliance
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  ACT[Actor / Admin / User Action] --> SVC[Service
+atomic state + audit outbox]
+  SVC --> DB[(Business DB)]
+  SVC --> AUD[Audit Stream
+append-only / signed]
+  AUD --> SIEM[SIEM / Alerting]
+  AUD --> WORM[(Immutable Archive
+retention policy)]
 ```
 
-**Where `Audit Logging` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Audit event | A recorded security/business action with actor and outcome. |
+| Actor | Human user or workload identity performing the action. |
+| Target resource | What was read/changed (tenant, record, config). |
+| Outcome | Success, denial, or failure — all must be recorded. |
+| Tamper-evident | Any edit or deletion is detectable (hash chain/signature). |
+| Hash chain | Each record includes the previous record's hash. |
+| WORM storage | Write-Once-Read-Many storage that cannot be overwritten. |
+| Legal hold | Suspending deletion for an investigation. |
+| Retention policy | How long records are kept (often years). |
+| Separation of duties | App writers cannot delete audit history. |
+| Completeness check | Comparing state changes to emitted audit events. |
+| SIEM | Security system that ingests and alerts on audit logs. |
+| Audit the auditors | Logging every query made against audit logs. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
-|---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Log type | Audit Log | Application Log | Metric | Principal call |
+|---|---|---|---|---|
+| Purpose | Accountability / compliance / forensics | Debugging / operations | SLOs / trends | Separate pipelines & retention |
+| Integrity | Immutable / tamper-evident | Mutable / rotatable | Aggregated | WORM/hash-chain for audit |
+| Completeness | 100% of covered actions | Sampled acceptable | Aggregated | Atomic with state change |
+| Consumers | Compliance, SIEM, investigations | Engineers | SRE/autoscaling | Different SLAs and access |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Every security/business-critical action produces a complete, immutable audit event.
+- Audit emission is atomic with (or reliably outboxed from) the action; failures are also recorded.
+- Audit storage is append-only/tamper-evident with independent retention and access control.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Clock synchronization: NTP/PTP drift <10-50ms across hosts so cross-service audit timelines are orderable for forensics.
+- Retention: commonly 1-7 years for regulated financial/healthcare audit trails with legal-hold support; design storage cost and tiering accordingly.
+- Integrity verification cadence: periodic hash-chain/signature verification and restore drills (e.g. monthly/quarterly) to prove logs are complete and readable.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Audit logs lost with app logs:** Applying the 7-day application log retention deletes audit history needed for a regulatory investigation. *Fix:* Separate audit pipeline/storage with independent retention and legal-hold policies.
+- **Mutable audit store:** An insider or compromised admin edits/deletes records to cover unauthorized access. *Fix:* Append-only/WORM storage, hash chaining/signatures, least-privilege credentials, and external replication.
+- **Missing failure events:** Only successful actions are audited, so brute-force attempts and denied privilege escalations leave no trace. *Fix:* Audit success and failure outcomes, especially authentication, authorization, and admin changes.
 
-**Incident walkthrough (apply to `Audit Logging`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- audit_event_completeness (state changes vs emitted audit events; must be 100%).
+- audit_delivery_lag and audit_write_failure_total (page on failures — gaps are compliance violations).
+- integrity_verification_pass_rate and last_successful_restore_drill_age.
+- audit_log_query_count (audit the auditors) and unauthorized_access_attempts.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Audit Logging`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Audit logs are high-value evidence: encrypt at rest/in transit, enforce strict RBAC with separation of duties (application writers cannot delete, operators cannot silently alter), and replicate to an independent security account.
+- Never store raw secrets/passwords in audit payloads; redact before emission and validate with automated tests.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Audit Logging`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Double-entry ledgers and financial systems (PCI-DSS, SOX) require immutable audit trails of every posting, adjustment, and privileged action, often shipped to WORM/SIEM systems.
+2. Cloud providers (AWS CloudTrail, GCP Audit Logs) implement managed audit logging with separate retention, integrity controls, and integration into security monitoring.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Audit Logging`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. How do you guarantee audit logs are never missing for a state change?
 
-### Q1. Principal-level: How would you design Audit Logging for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Audit Logging, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** Emit the audit record in the same local database transaction as the business change, or write it to a Transactional Outbox committed atomically with the state and relayed reliably. Treat audit delivery failures as page-worthy (a gap is a compliance violation), monitor completeness by comparing state-change counts to audit events, and never drop audit events under load.
 
-### Q2. An incident occurs where Audit Logging is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. How do you make audit logs tamper-evident?
 
-### Q3. What are the most costly anti-patterns around Audit Logging you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Audit Logging as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Ship to an independent append-only/WORM store with restricted credentials (writers cannot delete or overwrite), chain record hashes or sign batches with a key held outside the application's trust boundary, replicate to a separate security account, and run periodic integrity-verification and restore drills.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. Should audit logs record failed actions too?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Audit Logging` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** Absolutely — failed logins, denied authorizations, rejected privileged commands, and failed data exports are often the most important forensic evidence of an attack or misuse. Audit both success and failure outcomes with actor, target, reason, and source context, while redacting secrets and PII.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Audit Logging`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Mixing audit events into rotatable application logs with short retention.
+- Logging only successful operations and omitting denials/failures.
+- Storing credentials or unredacted PII in audit payloads.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Audit Logging` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Audit event taxonomy covers authN/authZ, admin, data-access, and business actions.
+- [ ] Atomic emission with state change (transaction or outbox); failures audited too.
+- [ ] Append-only/tamper-evident store with independent retention and legal hold.
+- [ ] Redaction of secrets/PII; encryption and least-privilege RBAC.
+- [ ] Completeness monitoring, integrity verification, and restore drills.

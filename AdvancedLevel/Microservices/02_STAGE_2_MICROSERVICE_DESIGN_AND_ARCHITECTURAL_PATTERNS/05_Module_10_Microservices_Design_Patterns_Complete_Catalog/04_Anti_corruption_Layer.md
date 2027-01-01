@@ -1,118 +1,107 @@
-# Anti corruption Layer — Principal-Level Engineering Notes
+# Anti-Corruption Layer (ACL) — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Translate between a foreign/legacy model and your own clean domain model so external concepts never contaminate your service.
 
----
+## Plain-English explanation (read this first)
+When your clean new service must talk to an old or messy external system, do not let that system's strange field names, status codes, and quirks spread into your code. Put a translator layer in between. Your service speaks only its own clean language; the translator converts requests, replies, and errors to and from the foreign system. It works like a travel adapter between two different plug shapes.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Anti corruption Layer:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Define the clean interface your domain wants to see.
+2. Build a facade + translator that maps foreign fields, dates, enums, and errors into that interface.
+3. Pin behavior with golden-file tests using real legacy payloads.
+4. Quarantine unknown or malformed foreign values instead of guessing a default.
+5. Attach a retirement date so the ACL is deleted when the upstream is replaced.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Anti corruption Layer** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Legacy System                    ACL                         New Service
+[DB schema / SOAP / codes]  ->  [Translator + Facade]  ->  [Clean Domain Model]
+  STAT_CD='A9'                     maps to                    OrderStatus.CONFIRMED
+  nullable dates                   normalizes                 non-null Instant
+  legacy error 0x3F                translates                DomainError.PAYMENT_DECLINED
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  L[Legacy System / Foreign API] --> A[Anti-Corruption Layer
+Translator + Facade]
+  A --> N[New Bounded Context]
+  N -->|outbound command| A
+  A -->|encoded legacy request| L
 ```
 
-**Where `Anti corruption Layer` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Facade | The narrow, clean interface your service calls. |
+| Translator | The code that converts between two models. |
+| Foreign model | The upstream/legacy data shape you do not control. |
+| Domain model | Your own clean business representation. |
+| Error mapping | Turning raw legacy/SQL errors into typed domain errors. |
+| Quarantine | Isolating unparseable inputs for human review. |
+| Fail closed | Refuse to proceed rather than guess a safe-looking default. |
+| Architecture test | An automated check that forbids foreign imports outside the ACL. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
-|---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Approach | Anti-Corruption Layer | Shared Kernel | Conformist | Principal call |
+|---|---|---|---|---|
+| Model influence | New model stays pure | Both teams co-own a small model | Adopt upstream model as-is | ACL when upstream is legacy/volatile |
+| Cost | Translation code + tests | Joint governance overhead | Low now, high coupling later | Pay translation to protect core domain |
+| Best for | Legacy migration, 3rd-party APIs | Stable small shared concepts | Dominant standard (e.g. ISO 20022) | Choose per upstream relationship |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- No legacy type, code, column name, or error string appears outside the ACL in the new bounded context.
+- Translation is total: unknown foreign enum values fail explicitly (quarantine/alert), never silently default to a valid-looking state.
+- The ACL is stateless with respect to business data — it translates, it does not own state.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- ACL mapping coverage target: 100% of upstream enum/status codes explicitly mapped or explicitly quarantined; unmapped values must trigger an alert.
+- Translation latency budget: <1-3ms in-process for in-memory mapping; remote facade calls inherit the normal network call budget.
+- Fixture-based tests: maintain golden payloads for every legacy variant (including historical anomalies), with parity checks on round-trip translation.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Leaky translation:** A developer imports a legacy enum directly into a service to 'save a mapping', spreading legacy vocabulary through the codebase. *Fix:* Enforce module boundaries/architecture tests that forbid importing foreign-model packages outside the ACL package.
+- **Silent default on unknown values:** An unrecognized legacy status defaults to 'ACTIVE', silently marking cancelled or fraudulent orders as valid. *Fix:* Fail closed with a quarantine path and alert; unknown codes require explicit mapping before rollout.
+- **ACL becomes a business logic sink:** Rules about how to reconcile legacy data accumulate in the translator, making it an unowned, critical service. *Fix:* Keep translation purely structural; business policy belongs in the domain service, with a defined owner for the ACL.
 
-**Incident walkthrough (apply to `Anti corruption Layer`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- acl_unmapped_value_total and acl_translation_error_rate — signal upstream schema drift immediately.
+- acl_facade_p99_latency and downstream call rate — detect the legacy system becoming a bottleneck.
+- acl_test_fixture_coverage against production payload samples.
+- acl_age_since_upstream_deprecation_target — tracks whether the ACL is approaching retirement.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Anti corruption Layer`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- The ACL is the input-validation boundary for untrusted or legacy payloads: enforce strict schemas, reject unexpected fields, and prevent injection into the new domain or data store.
+- Legacy credentials/secrets stay encapsulated in the ACL; the rest of the service never handles legacy auth mechanisms.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Anti corruption Layer`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. DDD's canonical context-mapping pattern: when a new bounded context integrates with a legacy billing system, an ACL translates legacy account codes and invoice states into the new context's model.
+2. Payments integrations (e.g. adding a new PSP or migrating to ISO 20022) commonly use an ACL to isolate provider-specific status codes, settlement formats, and error semantics from the core ledger.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Anti corruption Layer`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. How is an Anti-Corruption Layer different from an API Gateway or a simple adapter?
 
-### Q1. Principal-level: How would you design Anti corruption Layer for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Anti corruption Layer, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** An API Gateway handles cross-cutting technical concerns (routing, auth, rate limiting) for many clients and does not know domain semantics. A plain adapter converts protocols or shapes. An ACL specifically protects a bounded context's *domain model* from a foreign model, including business semantics, error taxonomy, and vocabulary — and it is scoped to one relationship between two contexts.
 
-### Q2. An incident occurs where Anti corruption Layer is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. What do you do when the upstream legacy system is unstable and returns inconsistent data?
 
-### Q3. What are the most costly anti-patterns around Anti corruption Layer you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Anti corruption Layer as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** I make the ACL defensive and observable: strict schema validation, explicit handling of missing/ambiguous fields, quarantine of unparseable payloads into a dead-letter store for human review, and metrics on anomaly rates. The domain service sees only clean, validated objects; the ACL's anomaly rate becomes a SLI for driving upstream fixes.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. When should you avoid an ACL?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Anti corruption Layer` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** When both sides already share the same well-governed domain language (e.g. two services conforming to a published industry standard), or when the upstream is a stable internal service owned by the same team — a translation layer then adds latency and maintenance with no protective value. Use Published Language or Conformist instead.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Anti corruption Layer`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Letting 5% of 'temporary' legacy fields leak into the new domain model 'for convenience' — they never get removed.
+- Implementing the ACL as a shared library used by many services, which spreads legacy semantics instead of containing them.
+- Keeping an ACL indefinitely after the legacy system is retired.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Anti corruption Layer` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] ACL exposes an interface in the new context's ubiquitous language.
+- [ ] Every upstream enum/status/error has an explicit mapping or quarantine rule.
+- [ ] Golden-fixture tests cover historical legacy payload variants.
+- [ ] Architecture tests forbid foreign-model imports outside the ACL package.
+- [ ] Retirement milestone and owner recorded.

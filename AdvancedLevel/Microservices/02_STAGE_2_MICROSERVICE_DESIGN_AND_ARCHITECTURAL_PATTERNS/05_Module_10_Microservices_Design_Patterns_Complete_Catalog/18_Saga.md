@@ -1,125 +1,114 @@
-# Saga — Principal-Level Engineering Notes
+# Saga — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Maintain consistency across multiple services with a sequence of local transactions and compensating actions, instead of a distributed 2PC transaction.
 
----
+## Plain-English explanation (read this first)
+You cannot use one ordinary database transaction across three services' separate databases. A Saga breaks the job into a chain of local transactions. If a later step fails, you run compensating actions to reverse the business effect — refund the payment, release the inventory. Compensation is a new business operation, not a database rollback, so you must design it carefully.
 
-## 1. Executive framing (the 60-second answer)
-**Mechanics:** A saga is a sequence of local ACID transactions `T1..Tn` where each `Ti` has a compensating transaction `Ci` that semantically undoes it. Because intermediate states are visible to other transactions, sagas provide *semantic atomicity* (eventual consistency), not isolation. Two coordination styles:
-- **Choreography:** each service emits domain events; others react. Low central coupling, but the workflow becomes implicit across services — the principal-level risk is *emergent behavior* that nobody can see in one place.
-- **Orchestration:** a central saga orchestrator/state machine issues commands and tracks state (Temporal, Camunda, AWS Step Functions). Explicit, testable, observable; costs an extra coordination component that must itself be made durable and HA.
+## How it works — step by step
+1. Break the workflow into local transactions, each committed in one service's DB.
+2. Give every step an idempotency key and a durable saga state record.
+3. Choose choreography (events) for simple flows or orchestration for complex visibility.
+4. Define explicit compensating actions for every step that can fail afterward.
+5. Add a reconciliation sweep for stuck sagas and alert on compensation rate.
 
-**Principal-level design rules:**
-1. **Compensations are not rollbacks:** if a payment is captured and the customer already spent the goods, compensation is a *refund + manual review*, not a DB undo. Design compensations as new forward business transactions with full audit trails.
-2. **Idempotency everywhere:** orchestrator retries and event redelivery mean every `Ti` and `Ci` must be idempotent using a saga/transaction ID with a unique constraint or state check.
-3. **Pessimistic vs optimistic:** pre-reserve inventory/credit before irreversible steps (pessimistic view) to reduce compensation frequency; accept higher abort rate when contention is low.
-4. **Timeouts & stuck sagas:** every saga step needs a deadline; a watchdog reconciles stuck instances against source-of-truth state instead of blindly compensating.
-5. **Mixed consistency:** keep strictly atomic steps inside one service's DB transaction; only cross service boundaries via saga.
-
-**Real data:** Orders/checkout pipelines at Amazon/Uber-scale typically run 4–12 saga steps with p99 completion of 1–3s; compensation rates under normal operation are commonly <0.5% but spike to 5–15% during dependency incidents — capacity-plan the compensating path explicitly.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Orchestrator (or event chain):
+  T1 Order Service: create PENDING        -> C1 cancel order
+  T2 Inventory: reserve stock             -> C2 release stock
+  T3 Payment: authorize card              -> C3 void/refund authorization
+  T4 Shipping: create shipment            -> C4 cancel shipment
+On T3 failure: run C2 then C1 (reverse order), mark saga FAILED + alert
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  CO[Saga Orchestrator
+state machine] -->|T1| O[Order Service]
+  CO -->|T2| I[Inventory Service]
+  CO -->|T3| P[Payment Service]
+  O -->|ok/fail| CO
+  I -->|ok/fail| CO
+  P -->|ok/fail| CO
+  CO -->|C2 release| I
+  CO -->|C1 cancel| O
 ```
 
-**Where `Saga` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Local transaction | A normal ACID commit inside one service's database. |
+| Compensation | A new business action that undoes a prior step's effect. |
+| Orchestration Saga | A central coordinator tells each step what to do next. |
+| Choreography Saga | Services react to events with no central controller. |
+| Saga log / state | Durable record of which steps succeeded or failed. |
+| Idempotent step | Re-running a step produces the same result. |
+| Forward recovery | Retrying forward instead of compensating when safe. |
+| 2PC | Two-phase commit: atomic but blocking, rarely used across services. |
+| Reconciliation | A background job that finds and fixes stuck workflows. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
-|---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Dimension | Saga (Orchestration) | Saga (Choreography) | 2PC / XA | Principal call |
+|---|---|---|---|---|
+| Workflow visibility | Explicit state machine | Implicit in event handlers | Atomic but blocking | Orchestration for complex flows |
+| Coupling | Coordinator knows steps | Services know events | Tight transactional coupling | Avoid 2PC across autonomous services |
+| Failure handling | Central compensation logic | Distributed handlers | Automatic rollback | Saga compensations are business logic |
+| Scalability | High; no global locks | High | Low; locks held across network | Saga for distributed scale |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Each saga step is a local ACID transaction in one service; no 2PC across services.
+- Every step and compensation is idempotent on saga_id + step_id.
+- Saga state is durable and recoverable; failures drive either forward retries or reverse compensations to a terminal state.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Inventory reservation TTL example: 10-15 minutes — long enough for payment authorization (typically <2s p99), short enough that abandoned carts release stock quickly.
+- Payment authorization vs capture: authorize (hold funds, reversible via void) before final fulfillment; capture only after all prerequisites succeed, reducing refund rate.
+- Saga step budget: keep compensatable window short; each additional step multiplies the state combinations to test — target <=5-7 steps per saga with explicit state transition tests.
 
-## 5. Failure-mode & cascade analysis
-- **Split-brain / dual write / lost event:** leader failover without fencing, or a non-atomic DB+broker write, creates inconsistent state. Use quorum + fencing tokens + outbox/CDC + idempotent consumers.
+## What breaks in production (and the fix)
+- **Compensation fails:** Release-stock or void-payment fails due to a downstream outage, leaving partial state (orphaned reservation or captured funds). *Fix:* Make compensations retryable with durable queueing, add expiry/TTL on holds, and provide reconciliation jobs + human escalation for un-compensatable states.
+- **Duplicate saga execution:** Coordinator retries a command after a response was lost; inventory is reserved twice or payment captured twice. *Fix:* Idempotency keys persisted atomically with each step's result; dedupe on (saga_id, step_id).
+- **Dirty read / oversell:** Two sagas read the same available stock before either reserves it and both proceed. *Fix:* Reservation with conditional update (`UPDATE stock SET available = available - 1 WHERE available >= 1`), optimistic version checks, and short TTL holds.
 
-**Incident walkthrough (apply to `Saga`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- saga_success_rate, saga_duration_p99, and terminal_state_counts (COMPLETED / COMPENSATING / FAILED / MANUAL_REVIEW).
+- compensation_failure_rate and stuck_saga_count (sagas in non-terminal state > threshold).
+- reservation_expiry_rate and manual_reconciliation_queue_depth.
+- trace_id linking all steps of a saga across services and the broker.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Saga`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Saga commands are privileged cross-service operations: authenticate the orchestrator with a dedicated workload identity and authorize each step against the initiating user/tenant context.
+- Payment/PII data in saga state stores must be minimized (store references, not card data) and encrypted, with audit trails for compensations and refunds.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Saga`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Chris Richardson's canonical Order Creation saga (Order Service → Customer credit check → Inventory reservation → Payment authorization → Shipment) is the standard reference for orchestration with compensating transactions.
+2. E-commerce and travel systems use short TTL inventory/ticket holds plus authorize-then-capture payment specifically to keep the compensatable window small and make sagas safe.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Saga`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. How is a Saga different from a distributed transaction (2PC)?
 
-### Q1. Principal-level: How would you design Saga for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Saga, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** 2PC uses a coordinator and prepare/commit phases to hold locks across all databases until every participant commits, giving ACID atomicity but blocking and poor availability under partitions. A Saga commits each local transaction immediately and uses business-level compensations to undo prior steps if a later one fails. It trades isolation and automatic rollback for availability, scalability, and service autonomy — which is why it fits database-per-service.
 
-### Q2. An incident occurs where Saga is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. What do you do when a compensation itself fails?
 
-### Q3. What are the most costly anti-patterns around Saga you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Saga as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** I never assume compensation is reliable. Compensations must be durable, idempotent, and retried with backoff via a reliable queue; underlying reservations get TTL expiry as a backstop; and un-compensatable or repeatedly failing cases go to a reconciliation queue with alerting and an auditable manual resolution procedure. I also order steps so irreversible actions happen last.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. When do you choose choreography over orchestration?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Saga` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** Choreography works well for 2-4 simple steps with independent services and no complex branching — it keeps coupling low. Once you need visibility into 'where is this order in the workflow', conditional branching, timeouts, or multi-step compensations, orchestration with an explicit state machine is far easier to operate and debug. Most mature systems start with events and converge on an orchestrator for critical flows.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Saga`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Implementing 2PC/XA across service-owned databases.
+- Assuming compensation always succeeds or is a technical rollback equivalent to DB rollback.
+- Performing irreversible side effects (emails, shipments, captures) before all compensatable steps succeed.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Saga` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Saga steps ordered with irreversible actions last and reservation TTLs defined.
+- [ ] Choreography vs orchestration chosen explicitly with state machine documented.
+- [ ] Every step/compensation idempotent on (saga_id, step_id).
+- [ ] Durable saga state, stuck-saga detection, and reconciliation runbook.
+- [ ] Concurrency controls (conditional updates/versioning) prevent oversell.

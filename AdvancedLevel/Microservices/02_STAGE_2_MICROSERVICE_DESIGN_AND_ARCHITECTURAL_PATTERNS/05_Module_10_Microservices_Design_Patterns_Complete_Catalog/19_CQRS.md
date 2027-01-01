@@ -1,125 +1,112 @@
-# CQRS — Principal-Level Engineering Notes
+# Command Query Responsibility Segregation (CQRS) — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Separate the write model (optimized for invariants and transactions) from the read model (optimized for query shape), synchronizing them via events.
 
----
+## Plain-English explanation (read this first)
+Normally one data model handles both writes and reads. CQRS splits them: the write model enforces business rules and stores data in the shape that makes changes safe; the read model stores query-shaped copies that make screens fast. Events update the read side, so reads lag slightly behind writes (eventual consistency). CQRS does not require Event Sourcing.
 
-## 1. Executive framing (the 60-second answer)
-**Mechanics:** Separate the *write model* (commands, normalized, consistency-critical) from the *read model* (queries, denormalized/materialized views optimized for specific UI/API needs), synchronized asynchronously via events/CDC.
+## How it works — step by step
+1. Separate commands (change state) from queries (read state).
+2. Let the write model enforce invariants with a local transaction.
+3. Publish events atomically with the write (Outbox).
+4. Project those events into read models shaped for each screen.
+5. Show freshness lag; for critical read-after-write, read from the write side or wait for the projection.
 
-**Principal-level guidance:**
-- **Apply selectively:** CQRS adds eventual consistency, duplicate models, and projection lag — use it only on bounded contexts with asymmetric read/write load or complex read shapes (e.g., product catalog with 100× more reads than writes, analytics feeds), not across an entire system.
-- **Consistency contract:** define and expose read-model freshness (e.g., "search reflects updates within 2s p99"). Implement read-your-writes via session-based primary routing or version tokens when needed.
-- **Projection correctness:** handlers must be idempotent and order-aware per aggregate; design for replay/rebuild; monitor projection lag as an SLI, not just an ops metric.
-- **Splitting the write DB?** CQRS does not require separate physical stores — a single DB with normalized tables + materialized views or a separate search index is often enough.
-- **Combined with event sourcing:** events feed projections, giving replayability; combined with plain DB + outbox/CDC, it's simpler and often sufficient.
-
-**Anti-pattern:** full CQRS + event sourcing + microservices on a greenfield product with a 5-person team — maximal complexity before domain/scale understanding.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Command -> [Write Model / Aggregate + Outbox] --events--> [Broker] --> [Projector]
+                     |                                                    |
+                     v                                                    v
+              [Write DB]                                       [Read Model(s): search, summary]
+Query --------------------------------------------------------------> [fast local read]
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  CMD[Command API] --> W[(Write DB
+normalized + Outbox)]
+  W -->|CDC / Outbox| B[(Broker)]
+  B --> P[Projector / Event Handler]
+  P --> R[(Read DB
+denormalized)]
+  Q[Query API] --> R
 ```
 
-**Where `CQRS` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Command | A request to change state (PlaceOrder). |
+| Query | A request to read state (GetOrders). |
+| Write model | The normalized model that protects business rules. |
+| Read model | A denormalized model shaped for fast queries. |
+| Projection | The process that turns events into a read model. |
+| Eventual consistency | Reads catch up to writes after a short delay. |
+| Read-your-writes | A user sees their own just-committed change. |
+| Projection lag | How far behind the read model is. |
+| Rebuild | Recreating a read model from the full event history. |
+| Command-side replica | A local read-only copy used for write validation. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Dimension | CQRS + separate read store | Single shared model | Principal call |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Read performance | Denormalized, indexed for query; scales independently | Compromised by write normalization | CQRS when read/write patterns diverge |
+| Consistency | Eventual, lag must be surfaced | Immediate | Keep single model if strong read-after-write required |
+| Complexity | Projectors, lag, rebuild, reconciliation | One schema, simpler | Apply only where benefit is measured |
+| Scaling | Scale read replicas independently of writes | Scale whole store together | CQRS for asymmetric QPS |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- The write model is the single authority for invariants; read models never accept writes.
+- Commands commit state and outbox events atomically.
+- Projections are eventually consistent with a measurable freshness watermark and are rebuildable.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Typical projector lag target: p99 <100ms-2s for operational views; alert when freshness watermark exceeds the SLO.
+- Read/write ratio justification: CQRS pays off when reads outnumber writes by 10:1+ and query complexity or read QPS is a measured bottleneck.
+- Rebuild time estimate: event count × projection throughput; test full rebuild in staging so recovery from a broken projector is bounded (e.g. <1 hour).
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Stale read after write:** User updates profile, immediately reloads and sees old value, losing trust. *Fix:* Return canonical result from the command, use a freshness token/version to gate reads, or briefly pin user reads to the primary.
+- **Projector bug corrupts read model:** A handler miscomputes a field; every subsequent event compounds the error. *Fix:* Idempotent replayable projectors, checksum/reconciliation jobs against the write side, and canary projection versions with parity checks.
+- **Event ordering across aggregates:** Two events for related entities arrive out of order and the projection shows an impossible state. *Fix:* Key events by aggregate, include versions/watermarks, and design projections to tolerate out-of-order updates or use periodic reconciliation.
 
-**Incident walkthrough (apply to `CQRS`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- projection_lag / freshness_watermark_p99 per read model (user-visible consistency SLI).
+- projector_error_rate, replay_duration, and events_replayed_total.
+- projection_vs_source_drift_count from reconciliation jobs.
+- command_p99 vs query_p99 and independent scaling/capacity utilization.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `CQRS`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Read models often replicate data broadly for fast access — apply field-level minimization, encryption, and tenant isolation on projections just as strictly as on the primary store.
+- Commands require strict authorization and validation; read APIs must enforce tenant scoping so a denormalized table cannot leak cross-tenant records.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `CQRS`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. CQRS was formalized by Greg Young and popularized alongside Event Sourcing in high-throughput domains; many teams adopt CQRS *without* Event Sourcing by projecting from a normalized write DB via CDC.
+2. E-commerce product listings and order-history views are classic CQRS use cases: writes are low-rate transactions while reads are high-QPS, complex filtered searches served from denormalized indexes.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `CQRS`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. Does CQRS require Event Sourcing?
 
-### Q1. Principal-level: How would you design CQRS for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For CQRS, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** No. Event Sourcing is one way to store the write side, but CQRS works perfectly with a conventional relational write DB plus CDC/outbox events feeding read models. Choose Event Sourcing only when the audit trail and temporal reconstruction are genuine requirements; CQRS alone solves divergent read/write scaling and query complexity.
 
-### Q2. An incident occurs where CQRS is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. How do you handle read-your-own-writes consistency?
 
-### Q3. What are the most costly anti-patterns around CQRS you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating CQRS as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** I combine techniques: return the authoritative updated state in the command response so the UI does not need an immediate read; attach a version/watermark and have the query side wait (bounded) until its watermark catches up; or route that user's reads to the primary for a short consistency window. I avoid pretending the read model is strongly consistent.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. When is CQRS the wrong choice?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `CQRS` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** When read and write models are nearly identical, when the domain is small/low-traffic, or when the business cannot tolerate any staleness between write and read. The extra projectors, lag monitoring, rebuild tooling, and reconciliation add real operational cost without benefit in those cases.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `CQRS`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Applying CQRS uniformly to every service instead of one measured bottleneck.
+- Treating read models as authoritative or allowing writes into projections.
+- Shipping read-your-writes bugs with no freshness watermark, replay, or reconciliation.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `CQRS` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Divergent read/write scaling or query complexity measured and documented.
+- [ ] Write model owns invariants; read models strictly derived and rebuildable.
+- [ ] Freshness watermark SLI and read-your-writes strategy defined.
+- [ ] Idempotent projectors with replay and source-vs-projection reconciliation.
+- [ ] Tenant isolation and PII minimization on all projections.

@@ -1,127 +1,108 @@
-# Database per Service — Principal-Level Engineering Notes
+# Database per Service — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Each microservice exclusively owns its own datastore (schema or instance), so no other service can directly read or write its tables.
 
----
+## Plain-English explanation (read this first)
+Every service owns its own database or private schema. No other service may read or write those tables directly — it must call the API or subscribe to events. That is what makes independent deploys safe: renaming a column cannot break another team. The trade-off is that cross-service queries and transactions need other patterns, such as API Composition or Saga.
 
-## 1. Executive framing (the 60-second answer)
-**Mechanics:** Each microservice exclusively owns its schema and storage; other services access it only through its API or published events — no shared tables, no cross-service joins, no direct DB credentials for other teams.
+## How it works — step by step
+1. Give each service its own credentials with access only to its private schema.
+2. Run schema migrations inside that service's own deploy (expand/contract).
+3. Forbid cross-service table grants in CI and review database permissions quarterly.
+4. Publish events or read-only APIs for other teams' data needs.
+5. Use Saga for cross-service workflows and Materialized Views for cross-service reads.
 
-**Why principals insist on it:** Shared databases are the strongest form of *temporal coupling* — a schema change by team A breaks team B at deploy time, forcing lock-step releases and destroying independent deployability. Database ownership is the real boundary of a microservice, not the code repo.
-
-**Principal-level challenges & answers:**
-- **Cross-service queries:** abandon joins; use API composition (small, low-latency), CQRS materialized read models updated by events, or a reporting/analytics replica via CDC for complex queries. Never join operational DBs across services.
-- **Distributed transactions:** saga + outbox + compensation instead of cross-DB 2PC.
-- **Data duplication & consistency:** replicate read-only projections via events; accept staleness with explicit freshness SLIs.
-- **Cost/test inflation:** more DB instances → use multi-tenant schemas or shared DB *clusters* with **strictly isolated schemas/credentials/namespaces** as a pragmatic middle ground (ownership of schema, not necessarily separate physical servers).
-- **Migration:** start with a shared DB but enforce schema ownership and access controls from day one; split physically only when scale/ownership justifies it.
-
-**Anti-pattern:** "distributed monolith with a shared database" — all the operational cost of microservices with none of the autonomy.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Order Service ---[exclusive creds]--> [orders DB (Postgres)]
+Catalog Service --[exclusive creds]--> [catalog DB (Postgres + search index)]
+Payment Service --[exclusive creds]--> [payments DB (Postgres, encrypted)]
+   Cross-service data: events + API contracts, NEVER direct table grants
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  O[Order Service] -->|sole writer| OD[(Order DB)]
+  C[Catalog Service] -->|sole writer| CD[(Catalog DB)]
+  P[Payment Service] -->|sole writer| PD[(Payment DB)]
+  O -->|OrderPlaced event| E[(Broker)]
+  E --> P
+  E --> C
 ```
 
-**Where `Database per Service` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Private schema | Tables only the owning service's credentials can touch. |
+| Single writer | One service owns all mutations of an entity. |
+| Service-only credentials | Separate DB users per service; no shared admin login. |
+| Expand/contract | Add new schema, dual-run, then remove old schema. |
+| Polyglot persistence | Different storage engines for different workloads. |
+| Cross-service join | A query spanning two private databases (avoid with SQL JOIN). |
+| Schema lock | A shared schema that blocks teams from changing independently. |
+| Data ownership | Accountability for correctness, migrations, and backups. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Dimension | Database per Service | Shared Database | Principal call |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Autonomy | Independent schema, deploy, scaling | Schema coupled across teams | Per-service wins at scale/team count |
+| Cross-service query | Composition / Materialized View | Simple SQL JOIN | Shared DB wins only for simple, low-scale reads |
+| Transactions | Saga + outbox + reconciliation | ACID across tables | Use shared DB when invariants are genuinely atomic |
+| Operations | N stores to back up/monitor/secure | One store to operate | Invest in platform automation first |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- No service other than the owner holds write credentials to a datastore/schema.
+- Schema changes are backward-compatible across the rolling-deploy window (expand/contract).
+- Every cross-service data need is served by an API or published event, never a direct table read.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Ownership audit target: 0 cross-service writable grants; alert on any new grant outside the owning service's role.
+- Migration window: every schema change must be compatible for at least the duration of a rolling deploy + one rollback (typically 30-60 minutes, often 1-2 releases).
+- Operational scaling heuristic: each additional datastore adds backup, monitoring, patching, and capacity-planning toil — justify a new engine per service with a measured access-pattern need, not novelty.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Shared DB creeping back:** A new feature needs a quick join, so a second service is granted read access to another's tables; soon writes follow and boundaries dissolve. *Fix:* Enforce credentials/network policy, provide API Composition/views as the sanctioned alternative, and review exceptions in ADRs.
+- **Split database at the wrong seam:** Two services share one aggregate's invariants but get separate DBs, forcing constant sagas and compensation for what should be a local transaction. *Fix:* Align database boundaries to aggregates/bounded contexts; merge services when atomic invariants are inseparable.
+- **Operational sprawl:** 50 services each run a bespoke DB with ad-hoc backups, no standard monitoring, and unknown cost. *Fix:* Provide self-service, standardized DB provisioning with automated backups, PITR, metrics, and capacity alerts.
 
-**Incident walkthrough (apply to `Database per Service`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- cross_service_db_grant_count (must be zero) and schema_drift_violations.
+- per-store backup_success_rate, restore_test_age, storage growth, and connection_pool_saturation.
+- saga_compensation_rate and outbox_lag (cross-service consistency health).
+- query_fanout_count and materialized_view_freshness_lag.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Database per Service`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Per-service credentials and network policies limit lateral movement: a compromised service cannot read other domains' data directly.
+- Data classification follows the owning service: encryption at rest, KMS key scoping, PII minimization, and audit logging are enforced per store according to the sensitivity of that domain.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Database per Service`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Chris Richardson's Microservices Patterns positions Database per Service as the foundation of loose coupling, with Saga, API Composition, and CQRS/Materialized View as the necessary companion patterns.
+2. Amazon and Netflix famously moved away from shared databases to service-owned stores, accepting eventual consistency and investing heavily in tooling for backups, schema migrations, and reconciliation.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Database per Service`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. Should every microservice have its own physical database server?
 
-### Q1. Principal-level: How would you design Database per Service for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Database per Service, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** No — the requirement is exclusive ownership, not a separate server. Separate schemas/databases with service-only credentials on a shared managed cluster satisfy ownership while reducing operational cost; use separate instances when isolation, scaling, compliance, or blast radius demands it. What violates the pattern is shared writable tables or another team controlling your schema.
 
-### Q2. An incident occurs where Database per Service is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. How do you handle a query that joins data from three services?
 
-### Q3. What are the most costly anti-patterns around Database per Service you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Database per Service as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Start with API Composition if volume is modest and freshness matters — fetch each service's data in parallel by ID and join in memory. If the query is high-QPS, needs cross-service sorting/pagination, or has multiple joins, build a Materialized View updated from domain events (CQRS) and query that single store.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. When is a shared database the right call despite the pattern?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Database per Service` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** When two components are actually one bounded context with inseparable atomic invariants (e.g. double-entry ledger debit/credit), or in an early-stage system where the overhead of distribution is not yet justified. Prefer starting with a modular monolith sharing one DB and splitting data ownership when the domain and team boundaries become clear.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Database per Service`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Granting read/write access to another service's tables 'temporarily' for a feature.
+- Splitting a single aggregate's atomic invariants across two databases.
+- Choosing a novel database engine per service without platform support for operations and backups.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Database per Service` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Exclusive service credentials; zero cross-service writable grants.
+- [ ] Storage engine chosen per access pattern with platform support.
+- [ ] Expand/contract migration policy rolling-deploy safe.
+- [ ] Saga/outbox for cross-service writes; composition or views for queries.
+- [ ] Automated backup, PITR, restore drills, and capacity alerts per store.

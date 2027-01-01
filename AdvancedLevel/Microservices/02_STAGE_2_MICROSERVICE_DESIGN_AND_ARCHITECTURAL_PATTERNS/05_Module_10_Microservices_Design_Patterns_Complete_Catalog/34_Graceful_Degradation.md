@@ -1,118 +1,112 @@
-# Graceful Degradation — Principal-Level Engineering Notes
+# Graceful Degradation — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Intentionally reduce non-essential functionality under stress or partial failure so core user journeys remain available within the SLO.
 
----
+## Plain-English explanation (read this first)
+Under stress or partial outage, deliberately turn off optional features so the critical journey keeps working. On a shopping site, browsing and checkout stay alive while recommendations, reviews, and analytics are disabled or delayed. This is a product decision made before the incident, not an improvised panic switch.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Graceful Degradation:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Classify features with product owners as Critical / Important / Optional.
+2. Define each optional feature's degraded mode: off, cached, or async.
+3. Wire feature flags and priority queues for fast, reversible toggling.
+4. Set trigger conditions (SLO burn, saturation, dependency failure).
+5. Communicate degradation honestly and track user-facing SLIs.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Graceful Degradation** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Normal:     Browse + Search + Checkout + Recommendations + Reviews + Personalization
+Degraded 1: disable Recommendations, Reviews (optional features off)
+Degraded 2: static catalog pages, no personalization; Checkout fully functional
+Underlying: feature flags + priority queues + circuit breakers + load shedding
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  M[Capacity / SLO Signals] --> D[Degradation Controller
+or Runbook/Flags]
+  D -->|level 1| OFF1[Disable Optional Features]
+  D -->|level 2| OFF2[Serve Static / Simplified Paths]
+  D -->|protect| CORE[Critical Journey:
+Browse + Checkout]
+  CORE --> U[User
+with clear status]
 ```
 
-**Where `Graceful Degradation` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Graceful degradation | Reducing nonessential function to protect core function. |
+| Critical / Important / Optional | Priority tiers agreed with the business. |
+| Feature flag | A runtime switch to turn behavior on/off. |
+| Priority queue | Processing critical work ahead of optional work. |
+| Degraded mode | The explicitly reduced behavior. |
+| Load shedding distinction | Shedding rejects work; degradation reduces features. |
+| Fail open vs fail closed | Whether failure permits or blocks the action. |
+| User-facing SLI | Measures what customers actually experience. |
+| Reversibility | Ability to restore full function quickly. |
+| Product decision | Which features matter most is a business call. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
-|---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Mode | Tier 0 (Critical) | Tier 1 (Deferrable) | Tier 2 (Optional) | Principal call |
+|---|---|---|---|---|
+| Normal | Full | Full | Full | Baseline |
+| Reduced | Full | Cached / slower | Off |  shed optional first |
+| Minimal | Full (simplified) | Queued / off | Off | Protect revenue + trust |
+| Recovery | Full | Replay backlog | Gradual ramp | Hysteresis + canary |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Tier 0 user journeys remain within SLO at every degradation level.
+- Degradation is triggered by explicit, measurable signals and is reversible.
+- Users/operators are informed; degraded output is labeled, never disguised as normal.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Trigger example: enter 'reduced' when p99 > 1.5× SLO for 5min OR fast error-budget burn; enter 'minimal' when saturation >85% or Tier 0 p99 breaches SLO; exit only after 15min stability.
+- Capacity reclaim example: disabling recommendations + reviews can cut fan-out by 40-60% and free DB/broker capacity for checkout during a traffic spike.
+- Recovery backlog: deferrable work queued during degradation must be replayed within a defined window (e.g. <1h) with idempotent handlers.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Ad-hoc degradation during incidents:** Engineers disable random features manually under pressure with no runbook, breaking a hidden dependency of checkout. *Fix:* Pre-defined tiers, tested flags, and game-day drills with product sign-off.
+- **Degradation flapping:** Auto-toggling on a noisy metric oscillates between modes, making behavior worse than staying in one mode. *Fix:* Hysteresis, minimum dwell time, smoothed signals, and manual override.
+- **Hidden coupling to 'optional' features:** Checkout actually depends on the recommendation service for a promo code; turning it off breaks checkout. *Fix:* Map real dependencies via tracing and contract tests before classifying a feature optional.
 
-**Incident walkthrough (apply to `Graceful Degradation`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- current_degradation_level and degradation_transition_total with trigger reason.
+- tier0_slo_compliance and tier0_p99 during degraded modes (the core proof).
+- shed_feature_rate and deferred_work_queue_depth / replay_lag.
+- recovery_time_to_normal and flag_propagation_latency.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Graceful Degradation`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Degradation must never disable security controls (authN/authZ, fraud checks, audit logging) to save capacity — protect or fail closed on those paths instead.
+- Feature-flag systems that control degradation are privileged infrastructure: authenticated, audited, and protected from accidental global changes.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Graceful Degradation`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Netflix's 'degrade gracefully' practices disable non-critical features (e.g. personalized rows) while protecting playback, validated through Chaos Monkey/Fit tests.
+2. Major retailers during peak sales intentionally disable reviews, recommendations, and non-essential personalization to keep browse and checkout within latency budgets.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Graceful Degradation`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. How do you decide which features to turn off first under load?
 
-### Q1. Principal-level: How would you design Graceful Degradation for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Graceful Degradation, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** I classify features into tiers with product/business owners based on user and revenue criticality, then verify actual dependencies with tracing so a 'optional' feature is not secretly required by checkout. Tier 2 enhancements (recommendations, analytics, reviews) shed first; Tier 0 journeys (auth, browse, checkout) get protected capacity and bulkheads.
 
-### Q2. An incident occurs where Graceful Degradation is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. What is the difference between graceful degradation and load shedding?
 
-### Q3. What are the most costly anti-patterns around Graceful Degradation you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Graceful Degradation as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Load shedding is the mechanism of rejecting excess requests (usually lowest-priority first) when overloaded. Graceful degradation is the broader product/system response: reducing functionality, serving simplified/static paths, and communicating status so the remaining traffic still gets a usable experience. Degradation uses shedding plus fallbacks, flags, and prioritized capacity.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. How do you prevent degradation from flapping during recovery?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Graceful Degradation` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** Use smoothed signals, hysteresis thresholds (different enter/exit thresholds), a minimum dwell time per mode, and gradual ramping of restored features behind canaries. Always provide a manual override with clear ownership during incidents.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Graceful Degradation`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Unplanned, undocumented feature disabling during incidents.
+- Turning off security/fraud/audit controls as a 'performance optimization'.
+- No hysteresis, causing oscillation between normal and degraded modes.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Graceful Degradation` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Features assigned tiers with product/business sign-off and dependency verification.
+- [ ] Discrete degradation levels with measurable triggers and hysteresis.
+- [ ] Tier 0 journeys protected by bulkheads/priority and tested under load.
+- [ ] Honest user/operator status and deferred-work replay plan.
+- [ ] Degradation modes exercised in game days; manual override available.

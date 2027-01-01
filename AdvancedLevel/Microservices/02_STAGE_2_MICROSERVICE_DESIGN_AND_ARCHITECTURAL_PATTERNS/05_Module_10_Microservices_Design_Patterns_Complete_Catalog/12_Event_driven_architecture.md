@@ -1,116 +1,113 @@
-# Event driven architecture — Principal-Level Engineering Notes
+# Event-Driven Architecture (EDA) — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Services publish immutable facts (events) and react to them asynchronously, decoupling producers from consumers in time and topology.
 
----
+## Plain-English explanation (read this first)
+Instead of calling each other directly, services publish facts: 'OrderCreated', 'PaymentReceived'. Interested services react on their own schedule. The publisher does not wait and does not know who is listening. This makes the system loose and easy to extend, but consumers must tolerate duplicate, late, and out-of-order events, and the system becomes eventually consistent.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Event driven architecture:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Name facts in past tense as immutable domain events.
+2. Publish them atomically with the state change (Transactional Outbox).
+3. Let consumers subscribe independently and keep their own read models.
+4. Make every consumer idempotent (dedupe by event ID) and order-tolerant where needed.
+5. Monitor consumer lag and dead-letter queues as first-class SLIs.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Event driven architecture** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Order Service --publish--> [Event Broker / Log] --subscribe--> Inventory Service
+        |                      |  partitions by orderId          --> Notification Service
+        +-- outbox table ------+                                 --> Analytics / Read Model
+                                     retries -> DLQ -> replay
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  O[Order Service
++ Outbox] -->|OrderPlaced| B[(Event Broker
+partitioned by orderId)]
+  B --> I[Inventory Service]
+  B --> N[Notification Service]
+  B --> V[Read Model Projector]
+  I -->|StockReserved| B
+  B --> DLQ[Dead Letter Queue]
+  DLQ -->|replay| I
 ```
 
-**Where `Event driven architecture` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Event | A recorded fact that happened; cannot be changed. |
+| Domain event | A business-significant fact inside one bounded context. |
+| Integration event | A versioned fact published across service boundaries. |
+| Notification event | A lightweight 'something happened' signal. |
+| Event-carried state transfer | Event includes enough data so consumers need no callback. |
+| Choreography | Services reacting to events without a central controller. |
+| Eventual consistency | Reads converge to the latest state after a short delay. |
+| Idempotent consumer | Processing the same event twice has the same effect as once. |
+| Out-of-order delivery | A later event arriving before an earlier one. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Dimension | Event-driven | Request/Response (sync) | Principal call |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Coupling | Temporal + topological decoupling | Caller needs consumer up | EDA for cross-service propagation |
+| Consistency | Eventually consistent; lag measurable | Immediate response | Use sync when user needs immediate truth |
+| Failure | Retries, DLQ, replay; no backpressure to publisher | Failure propagates to caller | EDA isolates downstream outages |
+| Complexity | Schema evolution, idempotency, observability | Deadlines and chains | Adopt EDA with platform support |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Events are immutable facts; they are never updated or deleted to 'fix' state (corrections are new events).
+- Consumers are idempotent on event_id and tolerant of duplicates and partition-local ordering only.
+- Publishing is atomic with state change (Transactional Outbox / CDC), never a bare dual write.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- At-least-once means duplicate rate is non-zero by design; target consumer idempotency hit rate tracked as duplicate_event_total, never assumed zero.
+- Consumer lag SLI: end-to-end event-age p99 (publish_timestamp → processed), e.g. target <5s for operational views, minutes for analytics.
+- Partition key cardinality: enough keys to spread load (e.g. >=10x consumer parallelism) while preserving per-aggregate order.
+- Retention: 7-30 days for operational replay/debugging, longer for audit/compliance; size storage and reprocessing cost accordingly.
 
-## 5. Failure-mode & cascade analysis
-- **Split-brain / dual write / lost event:** leader failover without fencing, or a non-atomic DB+broker write, creates inconsistent state. Use quorum + fencing tokens + outbox/CDC + idempotent consumers.
+## What breaks in production (and the fix)
+- **Dual-write inconsistency:** Service commits DB then publishes to broker; a crash between them loses the event or publishes a phantom event. *Fix:* Transactional Outbox + CDC/Polling Publisher so the event is committed in the same DB transaction as the state.
+- **Poison event blocks a partition:** One malformed event fails repeatedly, halting all later events on that partition. *Fix:* Retry with bounded backoff, then route to DLQ with context; alert and provide replay tooling after fixing the consumer.
+- **Unbounded consumer lag:** A slow consumer falls hours behind; read models show stale data and replay takes too long. *Fix:* Autoscale consumers by lag, partition for parallelism, monitor freshness SLIs, and optimize/idempotently batch processing.
 
-**Incident walkthrough (apply to `Event driven architecture`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- consumer_lag and end_to_end_event_age_p99 per consumer group (freshness SLI).
+- publish_rate, consume_rate, duplicate_event_total, dlq_event_total.
+- event_schema_violation_total (registry compatibility failures).
+- replay_duration and events_replayed_total (operational maturity metric).
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Event driven architecture`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Events often carry PII; either publish minimal references (notification pattern), encrypt at rest with scoped keys, and enforce topic-level ACLs so consumers only read topics they are authorized for.
+- Events are immutable audit evidence — protect the log with tamper-evident storage/retention policies and include actor/tenant provenance in event headers.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Event driven architecture`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Kafka-based event backbones at LinkedIn, Uber, and Netflix propagate domain events to dozens of downstream consumers, using partitioned logs by entity ID and consumer groups for independent scaling.
+2. Transactional Outbox + Debezium CDC is the standard production pairing to make DB commit and event publication atomic without 2PC.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Event driven architecture`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. Is 'exactly-once delivery' achievable with Kafka?
 
-### Q1. Principal-level: How would you design Event driven architecture for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Event driven architecture, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** No — brokers offer at-least-once (or at-most-once) delivery. Exactly-once *effects* are achieved end-to-end by combining at-least-once delivery with idempotent consumers that deduplicate on event_id and atomically commit state and offsets. Kafka transactions help within Kafka, but external databases and side effects (emails, payments) still require idempotency keys and reconciliation.
 
-### Q2. An incident occurs where Event driven architecture is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. How do you handle ordering when events for one entity arrive out of order across partitions?
 
-### Q3. What are the most costly anti-patterns around Event driven architecture you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Event driven architecture as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Partition by the aggregate ID so all events for one entity land in the same partition and are consumed in order. Where global cross-entity ordering matters, include entity version numbers and reject/applied-in-order buffering with watermarks, or accept eventual consistency with reconciliation against the source of truth. Avoid assuming global ordering from a distributed log.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. How do you evolve an event schema without breaking existing consumers?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Event driven architecture` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** Use a schema registry with backward/forward compatibility rules: only additive optional fields, no renaming or type changes, and versioned topics or event types for breaking changes. Keep old versions consumable during a deprecation window, and test consumers against historical fixtures before retiring a version.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Event driven architecture`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Publishing events with a bare DB-write-then-publish (dual write) and no outbox.
+- Treating events as commands (telling a specific service what to do) and creating hidden orchestration coupling.
+- Assuming global ordering or exactly-once delivery from the broker.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Event driven architecture` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Events modeled as immutable facts with id, type, version, occurred_at, provenance.
+- [ ] Atomic publish via Transactional Outbox + CDC/poller.
+- [ ] Consumers idempotent on event_id with DLQ and replay tooling.
+- [ ] Partition key chosen for per-aggregate ordering and parallelism.
+- [ ] Schema registry compatibility rules and consumer lag/freshness alerts active.

@@ -1,118 +1,109 @@
-# Hedged Requests — Principal-Level Engineering Notes
+# Hedged Requests — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Issue a duplicate request to a second replica after a short delay and use the first response, cutting tail latency at the cost of extra load.
 
----
+## Plain-English explanation (read this first)
+In a large system, a few requests are slow because one replica hit a bad disk or a GC pause. A hedged request sends a duplicate to another replica after a short wait (say, p95), takes whichever reply arrives first, and cancels the loser. It cuts tail latency for idempotent reads, but adds extra load — never hedge writes or hedge during system-wide overload.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Hedged Requests:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Use only for idempotent, read-only operations.
+2. Set the hedge delay near the p95 latency of the primary call.
+3. Send at most one extra request to an independent replica.
+4. Cancel the losing request to reclaim work.
+5. Disable hedging when replicas or the whole system are saturated.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Hedged Requests** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+t=0:     send Request to Replica A
+         (first response wins; loser cancelled)
+t=50ms:  if A not answered, send identical Request to Replica B (hedge)
+         use min(A_latency, 50ms + B_latency)  -> cuts p99 tail
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  R[Client Request] -->|t=0| A[Replica A]
+  R -->|after hedge delay if pending| B[Replica B]
+  A --> F{First Response Wins}
+  B --> F
+  F --> OUT[Return + Cancel Loser]
 ```
 
-**Where `Hedged Requests` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Hedged request | A duplicate sent because the original is slow, not failed. |
+| Tail latency | The slowest small fraction of calls (p95/p99). |
+| Hedge delay | How long to wait before firing the duplicate. |
+| Replica independence | Different hosts/AZs so the same hiccup does not hit both. |
+| Cancellation | Stopping the losing request where supported. |
+| Idempotent read | Safe to run twice with no side effects. |
+| Extra load budget | The acceptable percentage of duplicate work. |
+| First-success wins | Return the quickest valid response. |
+| Retry vs hedge | Retry follows failure; hedge fires while still waiting. |
+| Write hazard | Hedging writes can double-apply side effects. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
+| Technique | Hedged Request | Retry | Principal call |
 |---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Trigger | No response within hedge delay (still in flight) | Failure/timeout | Hedge for tail latency, retry for failures |
+| Extra load | Small, bounded fraction of traffic | Can spike under failure | Cap hedge budget; disable in brownout |
+| Safety | Requires idempotent/version-safe ops | Requires idempotency on writes | Never hedge non-idempotent writes |
+| Best for | Replicated stateless reads with GC/slow-node tails | Transient errors | Combo: hedge reads, budgeted retry on failures |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Only idempotent operations are hedged (or writes with a shared idempotency key).
+- Hedge ratio is bounded and disabled under dependency overload.
+- The losing request is cancelled; first valid response wins with version awareness.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Google's 'The Tail at Scale' showed hedged requests can cut p99 latency dramatically (e.g. from hundreds of ms to tens of ms) with only ~5-10% extra requests when hedge delay is set near p95.
+- Hedge delay example: if healthy read p95 = 40ms and p99 = 150ms, hedge at ~50ms so only the slowest ~5-10% of requests duplicate.
+- Hedge budget cap: <=5-10% extra request volume; auto-disable when dependency error_rate >1% or saturation >80%.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Hedge storm during overload:** A dependency slows globally, every request passes the hedge delay, and traffic instantly doubles, deepening the outage. *Fix:* Adaptive hedge budget tied to dependency health; disable hedging when error rate/saturation/latency degrade.
+- **Duplicate non-idempotent side effects:** Hedging a 'create' or 'charge' operation commits twice on two replicas. *Fix:* Restrict to idempotent reads or share an idempotency key across both attempts.
+- **Inconsistent replicas:** Replica A returns stale value and wins before fresher Replica B responds. *Fix:* Compare monotonic versions/timestamps where correctness matters, or hedge only strongly consistent/linearizable reads.
 
-**Incident walkthrough (apply to `Hedged Requests`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- hedged_request_ratio (extra requests / total) and hedge_win_rate.
+- p99/p99.9 latency with vs without hedging (measured via flags/A-B).
+- hedge_trigger_rate by replica/zone (identifies consistently slow instances).
+- cancelled_loser_requests_total and extra_load_during_degradation.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Hedged Requests`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Hedged requests duplicate calls carrying the same credentials — ensure replay/nonce checks or rate limiters do not treat the legitimate hedge as an attack or double-count quotas.
+- Hedging across regions can replicate request data to another jurisdiction; respect data-residency rules when choosing hedge targets.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Hedged Requests`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Google's 'The Tail at Scale' (Dean & Barroso) introduced hedged requests and tied-requests as core techniques for large fan-out systems where p99 of many replicas dominates user latency.
+2. Distributed search (Elasticsearch/OpenSearch) and bigtable-style stores commonly use hedged queries across replica shards to mask slow nodes and GC pauses.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Hedged Requests`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. How is a hedged request different from a retry?
 
-### Q1. Principal-level: How would you design Hedged Requests for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Hedged Requests, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** A retry happens *after* a call fails or times out, so the user already waited that duration. A hedge fires *while the first call is still in flight* after a short delay, racing two replicas and taking the first answer — reducing tail latency rather than just recovering from failure. Both consume extra capacity and require idempotency, but hedging is a latency optimization with a strict budget.
 
-### Q2. An incident occurs where Hedged Requests is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. What happens if you hedge during a dependency brownout?
 
-### Q3. What are the most costly anti-patterns around Hedged Requests you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Hedged Requests as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** You double the load on an already-struggling dependency and can turn a slowdown into an outage — the exact opposite of the goal. That is why hedging must be budget-capped and automatically disabled when dependency error rate, latency, or saturation crosses a threshold.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. Can you hedge write operations?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Hedged Requests` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** Only with a shared idempotency key that all replicas honor atomically, so duplicate execution yields the same single result. In practice I hedge idempotent reads (the dominant tail-latency problem) and avoid hedging writes unless the operation is explicitly idempotent and version-safe.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Hedged Requests`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Hedging non-idempotent writes without idempotency keys.
+- No hedge budget or health-based disable switch.
+- Setting hedge delay so short that most requests duplicate under normal load.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Hedged Requests` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Only idempotent/version-safe operations hedged.
+- [ ] Hedge delay tuned near healthy p95; loser request cancelled.
+- [ ] Extra-load budget <=5-10%; auto-disable on dependency degradation.
+- [ ] p99 improvement and hedge ratio measured via A/B or flags.
+- [ ] Quotas/replay checks and data-residency rules account for duplicate calls.

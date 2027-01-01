@@ -1,118 +1,114 @@
-# Application Metrics — Principal-Level Engineering Notes
+# Application Metrics — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Expose numeric time-series measurements (RED/USE, business SLIs) from services to drive SLOs, dashboards, and alerting.
 
----
+## Plain-English explanation (read this first)
+Metrics are cheap numeric time series — request rate, error ratio, latency histograms, queue depth — used for SLOs, dashboards, burn-rate alerts, and autoscaling. Unlike logs, they aggregate across thousands of instances. Two rules matter most: measure user-facing SLIs with histograms (averages hide tails), and keep label cardinality strictly bounded (one user_id label can crash the time-series DB).
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Application Metrics:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Define user-journey SLIs (availability = good/total, latency = fraction under threshold).
+2. Emit RED (Rate, Errors, Duration histograms) and USE (Utilization, Saturation, Errors).
+3. Choose histogram buckets around SLO thresholds.
+4. Allow-list labels; normalize URLs into route templates (/orders/:id).
+5. Alert on multi-window error-budget burn, with exemplars linking spikes to traces.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Application Metrics** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Service -> [Metrics SDK / OTel] -> [/metrics scrape or OTLP push]
+   -> [TSDB: Prometheus / Mimir / managed]
+   -> SLI recording rules -> SLO burn-rate alerts -> dashboards & autoscalers
+   Labels: service, method, status, tenant_tier (NEVER user_id / raw URI)
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  S[Service
+OTel Metrics] --> P[(TSDB
+Prometheus/Mimir)]
+  P --> RR[Recording Rules
+SLIs]
+  RR --> SLO[SLO + Burn-Rate Alerts]
+  RR --> D[Dashboards]
+  RR --> ASG[Autoscaling / HPA]
 ```
 
-**Where `Application Metrics` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| SLI | Service Level Indicator — a measured user-facing signal. |
+| SLO | Service Level Objective — target for an SLI over a window. |
+| Error budget | Allowed failure time (99.9% ≈ 43min/28d). |
+| Burn rate | How fast the error budget is being consumed. |
+| RED method | Rate, Errors, Duration for services. |
+| USE method | Utilization, Saturation, Errors for resources. |
+| Histogram | Distribution of latency observations in buckets. |
+| Buckets | Latency ranges used to compute p95/p99. |
+| Label cardinality | Distinct label combinations → number of time series. |
+| TSDB | Time-Series Database (Prometheus/Mimir). |
+| Recording rule | Precomputed SLI query. |
+| Exemplar | Trace ID linked to a histogram bucket. |
+| Multi-window alert | Fast + slow burn windows to reduce noise. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
-|---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Metric type | Counter | Gauge | Histogram | Principal call |
+|---|---|---|---|---|
+| Behavior | Monotonic cumulative | Point-in-time value | Distribution of observations | Pick for the question |
+| Examples | requests_total, errors_total | in_flight_requests, queue_depth | request_duration_seconds | Histograms for latency SLOs |
+| Pitfall | Resets on restart (use rate()) | Can miss brief spikes | Wrong buckets hide tails | Bucket around SLO thresholds |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- SLIs are derived from user-visible requests and tie directly to SLOs/error budgets.
+- Latency is measured with histograms; label cardinality is strictly bounded.
+- Alerts are actionable, tied to runbooks/owners and error-budget burn.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Cardinality math: 5 services × 20 routes × 5 statuses × 3 tiers = 1,500 series; adding user_id with 10M values → ~15 billion series (TSDB failure).
+- Error budget: 99.9% ≈ 43min/28d, 99.95% ≈ 21min/28d, 99.99% ≈ 4.3min/28d; burn-rate alerts catch fast and slow exhaustion.
+- Scrape/export cadence: 15-60s for service metrics, 10-30s for autoscaling signals; keep scrape CPU <1-2% of service budget.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Cardinality explosion:** A developer adds `user_email` as a label; TSDB memory spikes and monitoring collapses during the very incident it should catch. *Fix:* Label allow-list in instrumentation SDK/CI, path templating, and cardinality budget alerts per metric.
+- **Average latency hides tail:** Dashboard shows 40ms average while p99 is 4s and users time out. *Fix:* Histograms with SLO-aligned buckets and p95/p99/p99.9 SLIs on dashboards and alerts.
+- **Alert fatigue:** Hundreds of raw threshold alerts page on noise; real SLO breaches are ignored. *Fix:* Multi-window burn-rate alerts, runbook + owner for every page, and error-budget policy.
 
-**Incident walkthrough (apply to `Application Metrics`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- sli_availability and sli_latency (good/total) per user journey over 28d.
+- error_budget_remaining and burn_rate by window (1h/5m, 6h, 3d).
+- active_series_count per metric and cardinality_growth_rate.
+- metric_exemplar_count and scrape_health / export_lag.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Application Metrics`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Metrics endpoints (/metrics) can reveal internal topology, versions, and traffic patterns; restrict access to the monitoring network and avoid encoding PII/tenant identifiers in labels.
+- Metrics pipelines should be isolated from application failure domains so monitoring survives the outage it observes.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Application Metrics`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Google's SRE book defines SLIs/SLOs/error budgets and multi-window burn-rate alerting, now standard practice with Prometheus/Mimir and OpenTelemetry metrics.
+2. The RED method (Tom Wilkie) and USE method (Brendan Gregg) are widely adopted heuristics for choosing service- and resource-level metrics.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Application Metrics`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. Why are histograms essential instead of average latency?
 
-### Q1. Principal-level: How would you design Application Metrics for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Application Metrics, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** Averages collapse the distribution and hide bimodal tails: 99 requests at 10ms and 1 request at 10s averages ~110ms, looking healthy while 1% of users time out. Histograms preserve the distribution so you can compute p95/p99/p99.9 and the exact fraction of requests under the latency SLO, and attach exemplars to investigate outliers.
 
-### Q2. An incident occurs where Application Metrics is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. How do you prevent cardinality explosions in metrics?
 
-### Q3. What are the most costly anti-patterns around Application Metrics you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Application Metrics as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Enforce a strict label allow-list in the metrics SDK/CI, normalize high-cardinality identifiers (route templates instead of raw URLs, tenant tiers instead of user IDs), set per-metric series budgets, and alert on active_series_count growth before the TSDB is impacted.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. How should alerts be designed for an SLO-driven team?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Application Metrics` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** Page on fast error-budget burn (e.g. 14.4× over 1h AND 5m) for user-visible SLOs with an owner and runbook, ticket slow burn (6×/6h, 1×/3d), and eliminate raw single-metric threshold pages that lack user impact. Tie release pace to remaining error budget.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Application Metrics`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Using unbounded labels like user_id or raw request URI.
+- Alerting on average latency or CPU alone without user-facing SLO context.
+- No exemplars/trace links, making metric spikes uninvestigable.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Application Metrics` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] User-facing SLIs and 28d SLOs defined per critical journey.
+- [ ] RED/USE metrics with histograms bucketed around SLO thresholds.
+- [ ] Label allow-list, path templating, and active-series budget enforced.
+- [ ] Multi-window burn-rate alerts with owners and runbooks.
+- [ ] Exemplars link metric spikes to traces; /metrics access restricted.

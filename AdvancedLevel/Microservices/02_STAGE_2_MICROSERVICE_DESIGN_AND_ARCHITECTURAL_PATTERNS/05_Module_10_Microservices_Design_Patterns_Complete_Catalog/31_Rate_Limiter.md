@@ -1,128 +1,109 @@
-# Rate Limiter — Principal-Level Engineering Notes
+# Rate Limiter — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Cap the rate of requests from a client, tenant, or to a dependency using algorithms like token bucket or sliding window, rejecting excess with 429.
 
----
+## Plain-English explanation (read this first)
+Rate limiting caps how many requests a client, API key, or tenant may make in a time window. Excess calls get HTTP 429 with a `Retry-After` hint. It protects shared capacity from abuse and noisy neighbors — unlike load shedding, which protects a server that is already overloaded right now.
 
-## 1. Executive framing (the 60-second answer)
-**Mechanics & algorithms (principal depth):**
-- **Token bucket:** bucket of capacity B refilling at R tokens/s; allows controlled bursts up to B. Stores `(tokens, last_refill)` atomically in Redis via Lua (avoids read-modify-write race). Most common for public APIs.
-- **Leaky bucket:** constant outflow rate; smooths bursts strictly; implemented as a queue or metering.
-- **Fixed window:** counter per minute boundary — suffers boundary burst (2× limit across a second boundary).
-- **Sliding window counter/log:** weighted previous+current window (bounded memory, accurate enough) or sorted-set log (exact, O(log N) per request, memory-heavy).
+## How it works — step by step
+1. Choose the identity key: IP, API key, user, tenant, or endpoint.
+2. Pick an algorithm: token bucket for controlled bursts, sliding window for smoother limits.
+3. Enforce client quotas at the edge and adaptive capacity limits inside services.
+4. Return 429 with Retry-After and expose rate-limit headers.
+5. Use atomic Redis/Lua counters across instances; document fail-open vs fail-closed.
 
-**Distributed design:**
-- **Atomicity & hot keys:** use Redis Lua scripts / single-shard key per `(tenant, window)`; a global limit on one key becomes a Redis hotspot → shard counters across K sub-keys and sum (approximate), or use local token buckets with gossip-aggregated global quota.
-- **Where to enforce:** edge/CDN/WAF (cheap, absorbs floods), API gateway (tenant/quota), service (defense in depth). Return `429 Too Many Requests` + `Retry-After` + `X-RateLimit-*` headers.
-- **Fairness:** per-tenant + global + per-user tiers; weighted priorities so one noisy tenant cannot starve others; differentiate authenticated vs anonymous.
-- **Fail-open vs fail-closed:** if Redis is down, decide explicitly — fail-open with a local fallback cap vs fail-closed (protects downstream but causes total outage). This decision belongs in an SLO/incident runbook.
-
-**Real data:** Stripe enforces ~100 req/s live mode with burst allowance; GitHub API 5,000 req/h authenticated; token bucket with Lua in Redis handles 100k+ RPS per shard in practice.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Client requests -> [Rate Limiter: token bucket per client/API key]
+   tokens refill at r/sec, bucket capacity b (burst)
+   token available -> allow; empty -> 429 + Retry-After
+   External: Gateway quota | Internal: per-tenant + per-dependency budget
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  C[Client / Tenant] --> RL{Rate Limiter
+Token Bucket}
+  RL -->|token available| S[Protected Service]
+  RL -->|empty| R[429 Too Many Requests
++ Retry-After]
+  RL -.->|atomic state| ST[(Redis Lua / local quota)]
 ```
 
-**Where `Rate Limiter` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Token bucket | Tokens refill at a fixed rate; requests spend tokens; allows bursts. |
+| Leaky bucket | Queues requests and drains them at a fixed rate. |
+| Fixed window | N requests per calendar minute; boundary burst problem. |
+| Sliding window log | Stores timestamps for exact recent-window counting. |
+| Sliding window counter | Weighted approximation of previous + current window. |
+| Burst capacity | Bucket size — how big a short spike is allowed. |
+| Refill rate | Sustained requests/second permitted. |
+| 429 Too Many Requests | Standard response for quota/throttle rejection. |
+| Distributed counter | Shared atomic counter (e.g. Redis) across gateways. |
+| Quota vs throttling | Business contract vs transient protection. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
-|---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Algorithm | Token Bucket | Fixed Window | Sliding Window Log/Counter | Principal call |
+|---|---|---|---|---|
+| Burst | Controlled (capacity b) | 2x at boundaries | Smooth | Token bucket for API quotas |
+| Memory | O(keys) | O(keys) | O(keys × requests) for log | Counter for approximate sliding |
+| Accuracy | Exact average + burst | Approximate at edges | High | Choose by quota strictness |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Excess requests are rejected deterministically with 429 + Retry-After, never silently queued indefinitely.
+- Limiter failure mode is deliberate (fail-open for availability vs fail-closed for strict quota/billing).
+- Limits are keyed on authenticated identity where available, not just IP.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Token bucket example: r=100 req/s, b=200 → sustained 100 RPS with up to 200-request burst; refill continuously rather than resetting at minute boundaries.
+- Distributed limiter overhead: Redis Lua round trip ~0.5-2ms intra-AZ; local token bucket adds <0.1ms but permits up to N_instances × burst.
+- Layered quotas: external client limit 1000 RPS → gateway total 50k RPS → per-tenant internal budget 200 RPS → per-dependency concurrency cap.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Limiter becomes a SPOF:** Every request calls Redis for quota; a Redis outage either blocks all traffic (fail-closed) or removes all limits (fail-open). *Fix:* Decide fail-open vs fail-closed per quota type; use local fallback buckets with synced rates and multi-AZ Redis.
+- **Boundary burst:** Fixed-window counters reset at :00, doubling traffic for a second and stressing the backend. *Fix:* Token bucket or sliding-window counter instead of fixed window.
+- **Wrong key = unfairness:** Limiting by NAT IP blocks all users behind one corporate proxy, or a single authenticated tenant bypasses limits by rotating IPs. *Fix:* Key on authenticated principal/tenant/API key first; IP only as unauthenticated fallback.
 
-**Incident walkthrough (apply to `Rate Limiter`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- rate_limit_rejections_total and rejected_ratio by client/key/route.
+- token_bucket_available_tokens (detects chronic saturation).
+- limiter_backend_latency_p99 and limiter_fail_open_total.
+- protected_resource_utilization during rejection events (proves limits protect capacity).
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Rate Limiter`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Rate limiting is the primary defense against credential stuffing, scraping, brute-force auth, and application-layer DoS — apply strict limits on login, token refresh, and expensive endpoints.
+- Never trust client-supplied identifiers for quota keys; derive them from verified authentication to prevent quota evasion.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Rate Limiter`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. Kong, Envoy, and AWS API Gateway implement token-bucket/sliding-window quotas at the edge; Redis + Lua scripts are the standard exact distributed counter pattern.
+2. GitHub, Stripe, and Twilio expose per-key rate limits with `Retry-After`/rate-limit headers so clients can self-throttle, while enforcing stricter internal budgets on expensive operations.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Rate Limiter`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. How is rate limiting different from load shedding and bulkheads?
 
-### Q1. Principal-level: How would you design Rate Limiter for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Rate Limiter, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** A rate limiter caps requests per unit time (long-term arrival rate, often per client/quota). A bulkhead caps concurrent in-flight work (resource protection per dependency). Load shedding drops low-priority work when the *server* is already overloaded. They complement each other: quota at the edge, bulkheads for dependencies, adaptive shedding under stress.
 
-### Q2. An incident occurs where Rate Limiter is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. How do you implement exact distributed rate limiting without making Redis a SPOF?
 
-### Q3. What are the most costly anti-patterns around Rate Limiter you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Rate Limiter as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** Use an atomic Redis Lua script (check + decrement in one operation) across a multi-AZ Redis cluster with a bounded timeout; on Redis unavailability, fall back to per-instance local token buckets at rate/N so limits degrade gracefully instead of blocking or vanishing entirely. Choose fail-closed only for billing/quota contracts where over-serving is unacceptable.
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. Why is token bucket usually preferred over fixed window?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Rate Limiter` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** Fixed window allows nearly 2× the limit across a window boundary (end of one minute + start of the next), which can spike backend load. Token bucket refills continuously with a bounded burst capacity b, giving predictable average rate and controlled bursts — better aligned with both API quotas and backend protection.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Rate Limiter`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Fixed-window counters causing boundary bursts.
+- Keying limits on IP for authenticated traffic or trusting client-supplied IDs.
+- Letting the limiter's shared store hard-block all traffic when it fails.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Rate Limiter` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Algorithm chosen (token bucket default) with rate and burst capacity defined.
+- [ ] Keys derived from verified identity/tenant; weighted cost for expensive ops.
+- [ ] Distributed atomicity approach and fail-open/closed behavior documented.
+- [ ] 429 + Retry-After returned; quota vs shedding distinguished.
+- [ ] Rejection ratio, token availability, and limiter latency instrumented.

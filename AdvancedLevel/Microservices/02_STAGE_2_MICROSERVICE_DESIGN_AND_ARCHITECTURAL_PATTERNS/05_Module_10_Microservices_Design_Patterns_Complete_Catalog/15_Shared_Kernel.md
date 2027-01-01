@@ -1,118 +1,105 @@
-# Shared Kernel — Principal-Level Engineering Notes
+# Shared Kernel — Fast Mastery Notes
 
-> **Module:** Microservices Design Patterns Complete Catalog | **Domain:** Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns
-> **Audience:** Senior → Staff → Principal Engineer (principal-interview depth)
+> **Folder:** Stage 2 / Module 10 — Microservices Design Patterns Complete Catalog
+> **One-line idea:** Two bounded contexts jointly own a small, explicitly agreed-upon subset of the domain model and its code.
 
----
+## Plain-English explanation (read this first)
+Two closely cooperating teams jointly own a very small piece of shared code — for example a Money value object or an identifier format. Because both teams change it together, every change needs joint review. Keep it tiny: as soon as business entities end up in the shared kernel, every change becomes a negotiation between teams.
 
-## 1. Executive framing (the 60-second answer)
-**Principal-level mechanics for Shared Kernel:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost. Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga).
+## How it works — step by step
+1. Identify a small, stable concept both contexts truly share (value objects, ID specs).
+2. Write a joint ownership contract naming reviewers and test obligations.
+3. Keep business entities and volatile rules out of the shared package.
+4. Version it and run both teams' test suites before any release.
+5. Prefer duplication or an ACL when joint review becomes a bottleneck.
 
-In a large-scale microservices design patterns complete catalog architecture, treat **Shared Kernel** as a first-class engineering surface: define its explicit contract and invariants, quantify its latency/error/cost budget, make its failure behavior safe (bounded retries, idempotency, timeouts, fallback), and instrument it against user-facing SLIs before rollout.  Senior engineers implement it; staff engineers integrate it across services; principal engineers decide *where it should and should not be used*, and shape the platform/org guardrails that make the right choice the easy one.
-
-**One-line principle:** Pattern selection is trade-off driven: each pattern solves a specific failure/scale problem and introduces a specific cost.
-
-## 2. Architecture & data/control flow
+## Picture
 ```plaintext
-Request -> Gateway -> [Resilience: Breaker/Bulkhead/Retry] -> [Data: Outbox/Saga/CQRS] -> [Ops: Metrics/Traces]
+Context A [Pricing] ----+
+                        +--> [Shared Kernel: Money, Currency, OrderId spec]
+                        |      joint ownership + change review
+Context B [Billing] ----+
 ```
 ```mermaid
 flowchart LR
-  N0["Request"]
-  N1["Gateway"]
-  N0 --> N1
-  N2["(Resilience: Breaker/Bulkhead/Retry)"]
-  N1 --> N2
-  N3["(Data: Outbox/Saga/CQRS)"]
-  N2 --> N3
-  N4["(Ops: Metrics/Traces)"]
-  N3 --> N4
+  A[Pricing Context] --> K[(Shared Kernel
+Money / Currency / IDs)]
+  B[Billing Context] --> K
+  K -.->|joint owners: Team A + Team B| G[Change Agreement / CI Review]
 ```
 
-**Where `Shared Kernel` sits:** it is a decision point inside *Microservices Design Patterns Complete Catalog*. Identify the trust boundaries, the state it owns or mutates, the synchronous vs asynchronous edges, and the failure domain it can affect. A principal draw always labels timeouts, retries, idempotency boundaries, and observability hooks.
+## Key concepts & terms (mini glossary)
 
-## 3. Deep mechanics, invariants & trade-off matrix
-Grouped catalog: decomposition, integration, data, resilience, deployment, observability; combine deliberately (outbox+CDC+saga)
+| Term | Simple meaning |
+|---|---|
+| Shared Kernel | A small model jointly owned by two bounded contexts. |
+| Joint ownership | Both teams must approve changes to the shared code. |
+| Value object | An immutable object defined by its values, like Money(10,'USD'). |
+| Change review | Mandatory review by all owning teams before release. |
+| Semantic drift | Two copies of a concept slowly diverging in meaning. |
+| Bounded context boundary | The line where one model's meaning stops. |
+| Tiny core | The discipline of keeping shared code minimal. |
+| ACL alternative | Use a translator when you cannot co-own the model. |
 
-Pattern coverage vs operational overhead; incident rate by pattern misuse
+## Quick comparison
 
-| Dimension | Senior-level check | Staff-level check | Principal-level check |
-|---|---|---|---|
-| Correctness | Does it enforce the stated invariant? | Are compensations/idempotency/reconciliation defined? | Which invariant is non-negotiable globally, and how is it proven under partition? |
-| Performance | p95/p99 and throughput measured? | Capacity model + headroom for AZ loss? | Tail-latency/fan-out math, cost curve, and degradation policy? |
-| Failure | Timeouts & retries bounded? | Blast radius contained (bulkhead/shedding)? | Metastable-failure & recovery-path analysis practiced in drills? |
-| Change | Config externalized? | Backward compatibility + rollout/rollback? | Reversibility, guardrails, and org ownership that sustain it? |
+| Pattern | Shared Kernel | Anti-Corruption Layer | Published Language | Principal call |
+|---|---|---|---|---|
+| Model coupling | Joint ownership of small subset | Independent models + translation | Shared event/schema contract | Kernel only for tight, stable agreement |
+| Governance | High (joint review) | Low (one-sided translation) | Medium (schema registry) | Cost of governance vs duplication |
+| Scales to | 2-3 closely aligned contexts | Any number of legacy/foreign contexts | Many event consumers | Choose per relationship |
 
-**Alternatives considered:** When to apply vs avoid each pattern. Evaluate each against the stated SLO, failure modes, team maturity, and operational toil rather than popularity.
+## Rules you must not break
+- Shared code is small, stateless, and free of business workflow or persistence.
+- Changes require review/approval from every owning team before release.
+- Shared types are immutable value objects/specs, never mutable cross-service entities.
 
-## 4. Quantitative engineering targets & production data
-- Every pattern has a documented failure mode and rollback; combine outbox+CDC+saga rather than 2PC across services.
-- Industry references: Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture.
-- Benchmarks (representative production ranges, not universal constants):
-  - Cross-AZ RTT ~1–3ms vs cross-region ~30–200ms — placement and replication topology dominate achievable latency.
-  - Error budget: 99.9% ≈ 43 min/28d, 99.95% ≈ 21 min/28d, 99.99% ≈ 4.3 min/28d; alert on multi-window burn rate rather than raw thresholds.
-  - Retry amplification across a 5-hop chain with 3 retries/hop can reach 3⁵ ≈ 243× — enforce an end-to-end retry budget (≤10% of requests).
-  - Observability cost is driven by cardinality: one unnormalized label (e.g., `user_id`, raw URI) can multiply time series by 10⁶–10⁷.
+## Numbers and limits to remember
+- Size guardrail: a shared kernel should be measured in hundreds of lines / a handful of value objects; if it grows past a few thousand lines or multiple packages, split it.
+- Ownership guardrail: <=2-3 teams; with more teams, consensus cost dominates and a Published Language or ACL is healthier.
+- Change cadence: kernel changes should be rare (e.g. <1/month); frequent changes indicate the contexts actually have different models.
 
-## 5. Failure-mode & cascade analysis
-- **Dependency degradation cascade:** a slow/failing downstream exhausts caller threads/connections; break the chain with timeouts, concurrency caps, circuit breakers, and fallbacks.
-- **Config/schema drift & mixed versions:** deployments and rolling upgrades create incompatible states; enforce backward compatibility, contract tests, and automated drift detection.
-- **Silent correctness failure:** HTTP 200 with wrong/stale data (common in async/derived systems); track freshness/staleness SLIs and reconcile against source of truth.
+## What breaks in production (and the fix)
+- **Kernel becomes a shared domain library:** Every team adds its entities and helpers to 'common'; any change requires all services to redeploy and test. *Fix:* Enforce scope limits via CODEOWNERS, architecture tests, and a strict rule: value objects and IDs only.
+- **Unequal ownership:** One team effectively maintains the kernel while the other consumes and blocks changes without contributing. *Fix:* Require active co-ownership and review SLAs, or convert to Customer/Supplier / ACL.
+- **Breaking change ships:** A field type changes in the kernel; one context discovers it in production. *Fix:* Semantic versioning, additive-only changes, consumer contract tests in kernel CI, and staged rollout.
 
-**Incident walkthrough (apply to `Shared Kernel`):** a downstream degradation raises p99 → retries amplify load → thread/connection pools saturate → queues grow → callers time out → health checks flap → traffic concentrates on remaining healthy nodes → metastable failure. The mitigation stack: propagate deadlines, cap concurrency (adaptive limits/bulkheads), break the circuit, shed lowest-priority work, fail fast with a safe fallback, and roll back/flag off while preserving data consistency.
+## What to measure
+- shared_kernel_public_surface_size (LOC/types exported) — guard against bloat.
+- kernel_change_review_latency and cross_team_build_breakages.
+- consumer_version_skew (% services on latest compatible kernel version).
+- kernel_change_frequency — high frequency signals misplaced shared model.
 
-## 6. Observability, SLOs & alerting
-- **Golden signals / RED:** traffic (rate), errors (rate/fraction), duration (p50/p95/p99/p99.9), saturation (CPU, memory, connections, queue depth, consumer lag).
-- **SLIs tied to user journeys**, measured at the edge/user vantage point; SLO over a rolling 28-day window; error-budget policy governs release pace.
-- **Multi-window, multi-burn-rate alerts:** page on fast burn (14.4× over 1h AND 5m), ticket on slow burn (6×/6h, 1×/3d); every page has a runbook and owner.
-- **Correlation:** W3C `traceparent` across HTTP/gRPC/brokers; structured JSON logs with `trace_id`, `service`, `version`, `tenant_tier`; exemplars link metric spikes to traces; tail-based sampling keeps 100% of errors/latency outliers.
-- Signals specific to `Shared Kernel`:
-  - `patterns` error rate / success ratio and SLO burn rate
-  - `patterns` tail latency (p95/p99) and saturation/queue depth
-  - `patterns` reconciliation lag, stale-read age, and retry/shedding counters
+## Security and privacy in plain words
+- Because kernel code is imported into multiple services' process memory, a vulnerability or malicious change has a wide blast radius; require signed releases, pinned digests, and mandatory two-team review.
+- Keep secrets, credentials, and environment-specific configuration out of shared artifacts.
 
-## 7. Security, compliance & threat model (STRIDE)
-- **Trust boundaries** for `Shared Kernel`: client→gateway, gateway→service, service→DB/broker, service→3rd party, CI/CD & admin plane. Verify authN, authZ, and encryption at *each*.
-- **Spoofing / elevation:** mTLS + SPIFFE workload identity, OIDC/JWT with issuer+audience checks, RBAC/ABAC + permission boundaries/SCPs, deny by default.
-- **Tampering / repudiation:** TLS integrity, signed artifacts (cosign/Sigstore), immutable audit logs with actor identity and timestamps.
-- **Information disclosure:** encryption in transit/at rest, KMS rotation, least-privilege secrets (Vault/dynamic creds), PII redaction in logs/traces, prompt/data isolation for AI paths.
-- **DoS:** authN/quota/rate limiting, concurrency caps, load shedding; supply-chain controls (SBOM, pinned digests, OPA/Kyverno admission).
+## Real-world examples
+1. DDD literature (Eric Evans) uses two teams sharing a 'Ledger/Accounting' kernel as the canonical example: tightly aligned contexts with a joint change agreement reduce duplication without merging contexts.
+2. Multi-service fintech platforms commonly share a small `Money`/`Currency`/rounding kernel so pricing, billing, and settlement cannot disagree on arithmetic, while keeping their own aggregates private.
 
-## 8. Real-world case studies & reference systems
-1. **Microservices Design Patterns Complete Catalog at scale:** Chris Richardson 'Microservices Patterns' catalog; Fowler Patterns of Enterprise Application Architecture describe how large organizations operationalize these ideas. Production systems pair a *low-latency path* with an *authoritative reconciliation path* (e.g., real-time fraud alert + nightly ledger reconciliation), so a fast approximation never corrupts money.
-2. **Applied to `Shared Kernel`:** teams that succeed begin with a reversible, observable implementation behind a feature flag, validate with shadow traffic or a 1% canary against SLO guardrails, and only then ramp — while tracking unit economics and operational toil.
-3. **Failure lesson:** the most expensive outages come from *interaction effects* (retry storms, shared DBs, mass expiry, bad config rollout, missing fencing), not from any single component — which is why principal design focuses on coupling and failure domains.
+## Fast interview answers
 
-## 9. Principal-level interview questions & model answers
+### Q1. How is a Shared Kernel different from a common/shared library?
 
-### Q1. Principal-level: How would you design Shared Kernel for a system handling 100k RPS across 3 regions with a 99.95% SLO, and what would you *not* do?
-**Model answer:** Start from requirements, not technology. Decompose the SLO into an error budget and a latency budget; identify the user-visible invariants that must never be violated. For Shared Kernel, apply Pattern trade-off matrix, composition, failure/isolation/deployment/observability patterns. Choose the simplest mechanism that meets the SLO (avoid When to apply vs avoid each pattern complexity until measured need), define failure behavior explicitly (timeouts, bounded retries, idempotency, fallback), and design reversibility (feature flags, expand/contract schema, canary). Quantify capacity with Little's Law, plan for one AZ/region failure, and specify the SLIs/alerts/runbooks before shipping. Explicitly call out alternatives and *why* you rejected them — principal interviews test judgment and trade-off articulation, not feature lists.
+**Answer:** A common library is technical code (logging, HTTP, telemetry) with one owner and broad reuse. A Shared Kernel is *domain* code with *joint* ownership by a small number of bounded contexts and an explicit governance agreement. Both can rot, but a Shared Kernel rots specifically when the shared domain concepts diverge and one team's semantics get imposed on another.
 
-### Q2. An incident occurs where Shared Kernel is suspected after a dependency slowdown. Walk me through your diagnosis and mitigation order.
-**Model answer:** Mitigate user impact first, diagnose second: check SLO burn and user-facing SLIs, then rollback/flag-off/shed/failover to stop the bleeding. Only then reconstruct the timeline with correlated logs, metrics, and traces (trace_id across hops), checking queueing/saturation, retry amplification, and config/deploy changes. Distinguish symptom from cause; verify recovery against the SLI, reconcile any data (sagas/backlogs), and drive a blameless postmortem with owned action items. Emphasize what telemetry you needed *before* the incident so it's a 5-minute diagnosis, not a 2-hour hunt.
+### Q2. When would you refuse a request to put something in the Shared Kernel?
 
-### Q3. What are the most costly anti-patterns around Shared Kernel you've seen in production, and how do you prevent them at an organizational level?
-**Model answer:** Common failure classes: (1) treating Shared Kernel as a silver bullet and applying it without measuring the bottleneck, (2) missing timeouts/observability/idempotency, (3) unbounded queues or retries creating metastable overload, (4) config/schema drift breaking compatibility, (5) no rollback/reversibility. Prevention is structural: automated policy-as-code guardrails in CI/admission, golden paths via the platform, ADRs recording context/consequences, error-budget policy, and load/chaos tests in pre-prod. A principal engineer fixes the *system that produces the mistake*, not just the individual bug.
+**Answer:** When it is an entity with a lifecycle, contains business policy specific to one context, touches persistence, requires frequent change, or more than 2-3 teams need it. Those cases call for duplication (cheap), an ACL (if foreign semantics), or a Published Language (for event contracts).
 
-### Q4. How do you decide between the main alternatives in Microservices Design Patterns Complete Catalog — e.g. When to apply vs avoid each pattern — for a greenfield vs a mature system?
-**Model answer:** State the decision criteria explicitly: consistency/availability requirements, latency budget, scale trajectory, team size and cognitive load, operational maturity, and cost. For greenfield, bias to the simplest reversible choice (often a modular monolith + outbox before full distribution); for mature scale, introduce complexity incrementally where metrics prove the need. Quantify trade-offs (p99 latency, error budget impact, operational toil, $/transaction), define reversal criteria, and record the decision in an ADR. There is no universally correct answer — defend the assumptions.
+### Q3. How do you keep deployment independence when two services share kernel code?
 
-## 10. Anti-patterns & "when NOT to use"
-- Applying `Shared Kernel` to satisfy a resume/buzzword rather than a measured requirement; complexity without an SLO/scale justification.
-- Confusing availability with correctness; choosing AP where strong invariants are required (or CP where user availability dominates).
-- Treating documentation, dashboards, or a one-time design review as a substitute for automated guardrails and practiced rollback.
-- Centralizing everything (bottleneck, slow delivery) or decentralizing everything (unowned duplication, incoherent data) — the right boundary follows domain + team ownership.
+**Answer:** Publish the kernel as a versioned artifact with strict backward compatibility; each service pins its version and upgrades independently within a deprecation window. Contract/compatibility CI tests run against known consumers before a kernel release, so no lockstep deploy is required.
 
-## 11. Decision checklist (staff/principal sign-off)
-- [ ] User-visible invariant and SLO/SLI defined *before* choosing `Shared Kernel`.
-- [ ] Alternatives (When to apply vs avoid each pattern) explicitly compared with quantified trade-offs.
-- [ ] Failure behavior: timeouts, bounded retries + jitter, idempotency, bulkhead/shading, fallback, rollback.
-- [ ] Consistency/freshness contract and reconciliation path defined.
-- [ ] Capacity model (Little's Law, fan-out, headroom for AZ/region loss) and load/chaos tests planned.
-- [ ] Observability (RED/USE, SLO burn alerts, traces+logs correlation, cardinality caps) and runbook ready.
-- [ ] Threat model (STRIDE), least-privilege identities, secrets rotation, supply-chain checks done.
-- [ ] Reversible rollout (flags, expand/contract schema, canary/shadow) and error-budget policy agreed.
-- [ ] Ownership (single team) and ADR recorded with context, consequences, and reversal criteria.
+## Mistakes to avoid
+- Using 'Shared Kernel' as a justification for a giant shared domain model library.
+- Allowing one team to unilaterally change kernel semantics that another context depends on.
+- Sharing persistent entities or database access through the kernel.
 
----
-*Principal takeaway: interviews at staff/principal level test whether you can frame `Shared Kernel` as a set of explicit trade-offs under constraints (SLO, scale, failure, security, cost, team), defend what you deliberately *didn't* build, and describe how you'd operate and evolve it in production.*
+## 1-minute sign-off checklist
+- [ ] Shared surface limited to immutable value objects, IDs, and universal rules.
+- [ ] Joint ownership with CODEOWNERS from all participating teams.
+- [ ] Semantic versioning, additive-only changes, and consumer contract tests.
+- [ ] Scope and exit criteria documented (size/team-count/change-frequency triggers).
+- [ ] No entities, business workflows, or persistence in the kernel.
