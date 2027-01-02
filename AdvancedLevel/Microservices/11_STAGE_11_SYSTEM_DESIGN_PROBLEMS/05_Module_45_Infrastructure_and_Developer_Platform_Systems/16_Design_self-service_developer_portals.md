@@ -1,35 +1,82 @@
-# Design self‑service developer portals
+# Design self-service developer portals
 
-> **Design self‑service developer portals** · Module 45 — Infrastructure and Developer Platform Systems
+> **Design self-service developer portals** · Module 45 — Infrastructure and Developer Platform Systems
 
 ## The idea in plain words
-A self‑service developer portal provides a web‑based UI or CLI that lets developers provision resources, deploy services, and manage configurations without direct infrastructure access; it abstracts away the complexity of IaC, RBAC, and while enforcing organizational policies.
+Design self-service developer portals is a platform-system design problem: you are building internal infrastructure that other engineers depend on. The goal is not just "make it work" but make it safe, self-serve, observable, cost-aware, and scalable across teams and regions.
 
-## Why you care
-Developer productivity hinges on removing friction; when developers must raise tickets, wait for infra teams, or manually craft kubectl/Terraform commands, velocity drops. A portal gives instant, policy‑controlled access to common resources.
+## Why you care (senior/principal lens)
+Platform failures multiply: one bad control-plane decision can break hundreds of services. Senior engineers design for multi-tenancy, blast-radius isolation, safe rollouts, strong defaults, and clear ownership. Principal engineers also think about org adoption, migration path, and long-term operability (design self-service developer portals context).
 
-## Portal capabilities
-1. **Resource creation wizards:** step‑by‑step UI to create namespaces, Deployments, Services, or DB instances with sensible defaults and required tags.
-2. **Policy enforcement:** underlying OPA/Gatekeeper policies validate requests in real‑time; invalid requests are rejected with clear error messages and suggested fixes.
-3. **Resource quotas visibility:** each developer sees their quota usage (CPU, memory, storage) against their team’s limits; auto‑scale requests can be submitted.
-4. **One‑click deployments:** pre‑packaged application templates (e.g., "micro‑service", "data‑pipeline") that scaffold a Helm chart, CI pipeline, and monitoring stack with a single click.
-5. **Audit logging:** every action is logged with user, timestamp, and resource changes; logs flow to the security/compliance team.
+## Requirements to clarify first
+- Functional: what users/teams need to do via this platform, APIs/CLI/UI, workflows, and integration points (design self-service developer portals context).
+- Scale: number of teams/services/regions/requests, peak load, config change rate, data size (design self-service developer portals context).
+- Reliability: SLOs, availability target, failure domains, RTO/RPO, degraded mode (design self-service developer portals context).
+- Security: authn/authz, tenancy isolation, secrets, audit logs, compliance.
+- Change management: rollout, rollback, versioning, backward compatibility, migration (design self-service developer portals context).
 
-## Picture the flow
+## Core design (step by step)
+1. **Control plane vs data plane:** separate decision/config management (control plane) from request execution (data plane). Control plane must be highly available but should not be on every data-path request when cached (design self-service developer portals context).
+2. **Source of truth:** store desired state in a strongly consistent, audited store; generate derived config/materialized views for fast reads (design self-service developer portals context).
+3. **API/model:** define clear resources, idempotent APIs, schema versioning, and validation/admission rules (design self-service developer portals context).
+4. **Propagation:** use pull/watch/push with versioned config, canary rollout, and automatic rollback on health degradation (design self-service developer portals context).
+5. **Multi-tenancy & isolation:** per-tenant quotas, rate limits, namespaces, RBAC, and noisy-neighbor controls (design self-service developer portals context).
+6. **Observability:** metrics/logs/traces for both control plane and data plane; audit trail for every change (design self-service developer portals context).
+7. **Failure handling:** cache last-known-good config, safe defaults, circuit breakers, and regional failover (design self-service developer portals context).
+
+## Architecture sketch
 ```text
-Developer → Portal UI → Policy check (OPA/Gatekeeper) → Resource creation (Terraform/Helm) → Terraform/Helm apply → Audit log → Quota update → Confirmation UI
+Developers/CI -> Platform API/UI/CLI
+                    |
+              Control Plane (authz, validation, policy, workflow)
+                    |
+              Source of Truth (versioned config/state + audit)
+                    |
+        +-----------+-----------+
+        |                       |
+  Config distributor        Data Plane fleet (regional)
+  (watch/push/pull)         gateways/agents/runtimes
+        |                       |
+    canary/rollback         serve traffic using last-known-good
+        |                       |
+      metrics/alerts <-------- health/signals/SLOs
 ```
 
-## A concrete example
-An internal developer portal at `devops.company.com`; a developer clicks “Create API service”, selects “Go micro‑service template”, enters a name, and the portal scaffolds a Helm chart with readiness/liveness probes, adds the service to the internal DNS, and assigns the appropriate quota; the developer clicks “Deploy” and the platform applies the Helm chart via Argo CD; the portal shows a success badge and a link to the live service.
+## Key design decisions and trade-offs
+- Consistency vs availability in design self-service developer portals: control-plane writes need correctness; data plane may use cached last-known-good.
+- Global vs regional control in design self-service developer portals: global gives unified policy; regional gives blast-radius isolation and low latency.
+- Flexibility vs guardrails in design self-service developer portals: platforms must be self-serve but prevent unsafe configs.
+- Push vs pull in design self-service developer portals: push is fast; pull is simpler/resilient; hybrid often best.
+- Build vs buy for design self-service developer portals: managed services speed delivery; custom gives control/cost optimization at scale.
 
-## Common mistakes
-- Portals that allow creating resources that violate compliance policies (no real‑time policy check).
-- Over‑exposing infrastructure details (the portal should abstract away IaC syntax).
-- No audit logging or unclear ownership of created resources.
+## Failure modes and mitigations
+- Bad config rollout: schema validation, dry-run, canary, health-gated promotion, auto-rollback (design self-service developer portals context).
+- Control-plane outage: data plane continues with cached config; control plane HA/multi-AZ (design self-service developer portals context).
+- Region outage: regional isolation, failover runbooks, global DNS/traffic manager (design self-service developer portals context).
+- Noisy tenant: quotas, rate limits, fair scheduling, per-tenant dashboards.
+- Secret/cert expiry: automated rotation, expiry alerts, overlap window.
+- Stale propagation: versioned config, convergence metrics, forced refresh.
 
-## What to watch (metrics)
-- Portal usage rate, creation success/failure rate, policy rejection count, quota over‑usage incidents, audit‑log coverage.
+## Security and governance
+- RBAC/ABAC for humans and services; least privilege.
+- mTLS/service identity for internal components.
+- Signed artifacts/config, audit logs, immutable change history.
+- Policy-as-code admission (OPA/Kyverno/custom validators).
+- Secrets in vault/KMS; never in plain config or images.
+
+## What to watch (metrics / SLOs)
+- Control-plane API success/latency, config apply latency, convergence time.
+- Data-plane request success/latency p95/p99, error budget burn.
+- Rollout success/rollback rate, bad-config rejection count.
+- Per-tenant quota usage, throttles, noisy-neighbor signals.
+- Cert/secret expiry, drift detections, audit event completeness.
 
 ## 30-second interview answer
-"A self‑service developer portal gives developers instant, policy‑controlled access to provision resources and deploy services via wizards and one‑click templates; I enforce real‑time policy checks, quota visibility, and audit logging so speed doesn't compromise compliance."
+"I'd design design self-service developer portals with a clear control-plane/data-plane split: versioned desired state in an audited source of truth, validated and canary-rolled to regional data-plane agents that keep last-known-good config. I'd enforce tenancy, quotas, and RBAC, and make rollout safety first-class with health-gated promotion and auto-rollback. The senior/principal lens is blast-radius isolation, safe self-service, and operability under failure."
+
+## Senior-level follow-ups to expect
+- How do you do safe global rollout? (canary by region/tenant, automatic rollback) (design self-service developer portals context)
+- What if control plane is down? (data plane uses cached config)
+- How do you prevent noisy neighbors? (quotas, rate limits, isolation)
+- How do you handle schema evolution? (versioned APIs, compatibility windows)
+- How do you prove compliance? (audit logs, policy-as-code, signed changes)

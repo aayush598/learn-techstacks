@@ -1,41 +1,66 @@
 # CNI
 
-> **Cluster networking** · Module 24 — Kubernetes Beginner to Advanced
+> **CNI** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-CNI (Container Network Interface) is the plugin standard Kubernetes uses to assign pod IP addresses and wire pod connectivity when a pod is created or removed.
+CNI is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability.
 
-## Why you care
-The CNI plugin determines pod IP allocation, cross-node routing, NetworkPolicy enforcement, and whether kube-proxy is even needed — a foundational choice for scale, security, and performance.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing cni lets you design safe defaults and debug fast.
 
-## What a CNI plugin does
-1. **IPAM:** allocate a unique IP per pod from the Pod CIDR (host-local, DHCP, cloud VPC IPAM).
-2. **Connectivity:** create veth pairs/routes/overlay tunnels so pods reach each other across nodes.
-3. **Policy:** enforce NetworkPolicies (L3/L4, sometimes L7) — or delegate to a policy controller.
-4. **Kube-proxy replacement (some):** Cilium eBPF can handle Service load balancing too.
-
-## Common plugins
-- **Calico:** BGP routed or overlay; strong NetworkPolicy; widely used.
-- **Cilium:** eBPF datapath, high performance, L3–L7 policy, Hubble observability, kube-proxy replacement.
-- **Flannel:** simple overlay (VXLAN/host-gw), no native policy (pair with Calico).
-- **Cloud CNIs:** AWS VPC CNI, GCP Datapath V2, Azure CNI — pod IPs from VPC (native routing, IP exhaustion risk).
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for cni.
+2. API server validates/admit cni changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired cni state.
+4. Kubelet/runtime executes pods for cni; CNI/CSI/CRI handle network/storage/runtime.
+5. Health, rollout, and scaling signals continuously adjust cni behavior.
+6. On cni failure, inspect events, pod status, logs, describe, metrics, and recent config changes.
 
 ## Picture the flow
 ```text
-kubelet --CNI ADD (pod sandbox)--> CNI plugin --IPAM + veth/route/eBPF--> pod gets IP & connectivity
-   NetworkPolicy rules programmed in iptables/IPVS/eBPF by policy controller
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> cni behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-Cilium with eBPF and kube-proxy replacement assigns pod IPs, enforces default-deny NetworkPolicies at the socket level, and load-balances Service VIPs in eBPF for lower latency at high scale.
+A team rolled out a change related to cni. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate.
 
-## Common mistakes
-- Choosing a CNI that doesn't support required NetworkPolicies (e.g. plain Flannel).
-- Pod CIDR/IPAM too small for pod density or overlapping with VPC CIDR (AWS VPC CNI IP exhaustion).
-- Changing CNI on a live cluster (usually requires rebuild/migration).
+## Design decisions and trade-offs
+- Simplicity vs control in cni: managed defaults are easy; production needs explicit settings.
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (cni context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (cni context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (cni context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for cni without understanding behavior.
+- Missing requests/limits/probes/securityContext for cni.
+- No rollout strategy or rollback plan for cni.
+- Weak RBAC/secrets handling around cni.
+- No observability (events/metrics/logs) for cni.
+- Treating YAML as static; ignoring reconciliation/drift for cni.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- IP allocation failures/exhaustion, pod-start CNI errors, cross-node latency, policy enforcement drops, eBPF/conntrack table usage.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to cni.
 
-## 30-second interview answer
-"CNI is the plugin interface kubelet calls to assign pod IPs and wire connectivity; plugin choice (Calico, Cilium, cloud VPC CNI) sets routing, NetworkPolicy support, and performance. I plan IPAM capacity/CIDRs and require a CNI with proper policy enforcement."
+## Senior-level interview answer
+"CNI is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable."
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for cni?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

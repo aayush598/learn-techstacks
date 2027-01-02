@@ -1,38 +1,66 @@
-# Kube-proxy
+# Kube proxy
 
-> **Kubelet** · Module 24 — Kubernetes Beginner to Advanced
+> **Kube proxy** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-kube-proxy runs on every node and programs local networking rules (iptables, IPVS, or eBPF) so traffic to a Service's virtual IP is load-balanced to the right backend Pods.
+Kube proxy is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability.
 
-## Why you care
-It's what makes Services work: a stable VIP/DNS name transparently routes to changing, healthy pod IPs across nodes.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing kube proxy lets you design safe defaults and debug fast.
 
-## How it works
-1. Watches API server for **Services** and **EndpointSlices**.
-2. Programs kernel rules on the node:
-   - **iptables mode:** DNAT to a random ready endpoint (default, scales poorly with thousands of Services).
-   - **IPVS mode:** kernel L4 LB with hash/least-conn scheduling, better scale.
-   - **eBPF mode (e.g. Cilium):** replaces kube-proxy entirely with eBPF datapath.
-3. Traffic to `ServiceIP:port` is redirected to a healthy `PodIP:port`; sessionAffinity can stick to one backend.
-4. Only handles **ClusterIP/NodePort/LoadBalancer** virtual IPs, not external ingress.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for kube proxy.
+2. API server validates/admit kube proxy changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired kube proxy state.
+4. Kubelet/runtime executes pods for kube proxy; CNI/CSI/CRI handle network/storage/runtime.
+5. Health, rollout, and scaling signals continuously adjust kube proxy behavior.
+6. On kube proxy failure, inspect events, pod status, logs, describe, metrics, and recent config changes.
 
 ## Picture the flow
 ```text
-Pod -> Service VIP (10.96.0.10:80) --kube-proxy iptables/IPVS DNAT--> PodIP 10.244.1.5:8080
-   (EndpointSlice updates keep the backend list current)
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> kube proxy behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-`curl http://orders.default.svc:8080` hits the ClusterIP, and kube-proxy's IPVS rules load-balance to one of 5 ready `orders` pods.
+A team rolled out a change related to kube proxy. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate.
 
-## Common mistakes
-- Using `sessionAffinity: ClientIP` without understanding uneven load / source NAT side effects.
-- Assuming kube-proxy does health checks (it just uses EndpointSlice readiness; probes decide readiness).
-- Staying on iptables mode in very large clusters (rule-update latency; switch to IPVS/eBPF).
+## Design decisions and trade-offs
+- Simplicity vs control in kube proxy: managed defaults are easy; production needs explicit settings.
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (kube proxy context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (kube proxy context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (kube proxy context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for kube proxy without understanding behavior.
+- Missing requests/limits/probes/securityContext for kube proxy.
+- No rollout strategy or rollback plan for kube proxy.
+- Weak RBAC/secrets handling around kube proxy.
+- No observability (events/metrics/logs) for kube proxy.
+- Treating YAML as static; ignoring reconciliation/drift for kube proxy.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- Rule-sync latency, dropped/conntrack-full errors, IPVS backend count, Service 502/timeout rate.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to kube proxy.
 
-## 30-second interview answer
-"kube-proxy watches Services and EndpointSlices and programs iptables/IPVS (or Cilium eBPF replaces it) to DNAT Service VIP traffic to healthy pod IPs — the data-plane half of Kubernetes service discovery and load balancing."
+## Senior-level interview answer
+"Kube proxy is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable."
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for kube proxy?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

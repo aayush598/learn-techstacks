@@ -3,35 +3,61 @@
 > **Resource oriented design** · Module 8 — API Design and API Management
 
 ## The idea in plain words
-Resource-oriented design models an API as a set of addressable **resources** (nouns like orders, customers, payments) that clients manipulate with standard operations, rather than a grab-bag of action URLs.
+Resource oriented design is an API design/management concept that defines how clients and services exchange contracts safely and predictably. At senior level it is treated as a product contract with operational, security, and evolution constraints.
 
-## Why you care
-Noun-based resources make an API intuitive and composable: once you know `/orders`, you can guess `/orders/{id}`, `/orders/{id}/items`, and which HTTP verbs apply. Action URLs (`/createOrder`, `/getOrder`) explode into an unmaintainable zoo.
+## Why you care (senior lens)
+Getting resource oriented design right reduces integration bugs, breaking changes, and incident load. It also makes APIs easier to secure, observe, scale, and evolve across teams.
 
 ## How it works, step by step
-1. Identify the domain nouns (resources) and their relationships.
-2. Give each resource a stable URI (`/orders/{orderId}`).
-3. Map CRUD-ish operations to HTTP methods (GET read, POST create, PUT/PATCH update, DELETE remove).
-4. Model sub-resources and collections (`/orders/{id}/refunds`).
-5. Represent state and links in the body (JSON, HAL/HATEOAS when needed).
+1. Define the consumer use case and contract for resource oriented design (inputs, outputs, errors).
+2. Apply consistent conventions for resource oriented design (naming, status semantics, validation, versioning).
+3. Design resource oriented design for reliability: timeouts, retries, idempotency where needed, and clear failure modes.
+4. Secure resource oriented design: authn/authz, least privilege, rate limits, and auditability.
+5. Observe resource oriented design: metrics, logs, traces, and request IDs per endpoint/consumer.
+6. Plan resource oriented design evolution: backward-compatible changes first; deprecate with migration window.
 
 ## Picture the flow
 ```text
-/orders              GET (list)   POST (create)
-/orders/{id}         GET (read)   PUT (replace)  PATCH (partial)  DELETE
-/orders/{id}/items   GET (sub-resource collection)
+Client -> API Gateway/Service (resource oriented design rules)
+  -> validate/auth/rate-limit
+  -> business logic
+  -> consistent response/error
+  -> metrics/logs/traces + versioned evolution
 ```
 
 ## A concrete example
-To cancel an order, `POST /orders/42/cancellations` creates a cancellation resource, instead of a bespoke `/cancelOrder?id=42` RPC-style endpoint.
+For a payments platform, resource oriented design is applied to keep client behavior predictable. A bad rollout or unclear contract caused retries and support incidents; standardizing resource oriented design with validation, observability, and a deprecation plan fixed it.
 
-## Common mistakes
-- Using verbs in URLs (`/getOrder`, `/deleteUser`) instead of HTTP methods.
-- Making resources too fine-grained (chatty N+1 calls) or too coarse-grained (god endpoints).
-- Exposing internal DB schema directly as resources, locking you to that schema forever.
+## Design decisions and trade-offs
+- Consistency vs flexibility in resource oriented design: strict standards improve scale but may feel restrictive.
+- Backward compatibility vs cleanup in resource oriented design: compatibility reduces breakage but carries debt.
+- Security/control vs developer speed in resource oriented design: guardrails add friction but prevent incidents.
+
+## Common mistakes (and how to avoid them)
+- Treating resource oriented design as an afterthought instead of a contract.
+- No versioning/deprecation plan for changes.
+- Missing observability and request IDs.
+- No rate limits/quotas for abusive or buggy clients.
+- Ignoring idempotency for retryable operations.
+
+## Production checklist
+- Contract documented (OpenAPI/proto) with examples.
+- Auth, rate limits, quotas, and timeout budgets defined.
+- Backward-compatibility and deprecation policy in place.
+- Metrics/logs/traces with request IDs and consumer labels.
+- Runbook for common failures and rollback.
 
 ## What to watch (metrics)
-- Resource count and consistency, average calls per user action, API surface growth rate.
+- Request rate, latency p95/p99, and error rate by endpoint/consumer.
+- 4xx/5xx breakdown (validation, auth, throttling, server errors).
+- Contract drift/breaking-change incidents and deprecation adoption.
+- Quota/rate-limit hits and top consumers.
 
-## 30-second interview answer
-"Resource-oriented design exposes addressable domain nouns with stable URIs and standard HTTP methods, so the API is predictable and composable. I model sub-resources for relationships and avoid verb URLs or leaking internal tables."
+## Senior-level interview answer
+"At senior level, resource oriented design is a contract plus an operations model. I define clear semantics, backward-compatible evolution, strong observability, and safe failure behavior. The real test is whether many teams can use it for years without surprise breakage."
+
+## Quick self-check
+- Can I explain the contract and failure semantics clearly?
+- Is this change backward compatible?
+- Do we have idempotency, limits, and observability?
+- Can a new consumer integrate without tribal knowledge?

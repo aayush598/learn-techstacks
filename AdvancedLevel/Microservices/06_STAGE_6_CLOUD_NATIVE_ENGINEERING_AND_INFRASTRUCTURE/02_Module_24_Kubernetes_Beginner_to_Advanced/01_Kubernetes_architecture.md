@@ -3,32 +3,64 @@
 > **Kubernetes architecture** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-Kubernetes is a declarative orchestration platform: you state the desired state (e.g. "run 3 replicas of app v2"), and the control plane continuously reconciles the cluster to match it across worker nodes.
+Kubernetes architecture is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability.
 
-## Why you care
-It automates scheduling, scaling, self-healing, rollouts, and service discovery for containers — letting teams ship and scale services without manually managing servers or processes.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing kubernetes architecture lets you design safe defaults and debug fast.
 
-## The two halves
-1. **Control plane:** API server, etcd, scheduler, controller manager, cloud controller — the brain that stores state and makes decisions.
-2. **Worker nodes:** kubelet, container runtime (containerd/CRI-O), kube-proxy — the muscles that run pods and wire networking.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for kubernetes architecture.
+2. API server validates/admit kubernetes architecture changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired kubernetes architecture state.
+4. Kubelet/runtime executes pods for kubernetes architecture; CNI/CSI/CRI handle network/storage/runtime.
+5. Health, rollout, and scaling signals continuously adjust kubernetes architecture behavior.
+6. On kubernetes architecture failure, inspect events, pod status, logs, describe, metrics, and recent config changes.
 
 ## Picture the flow
 ```text
-kubectl/apply -> API Server -> etcd (desired state)
-   Controllers observe & reconcile -> Scheduler assigns Pod -> kubelet runs via CRI
-   kube-proxy/CNI wire networking -> probes report status back to API Server
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> kubernetes architecture behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-You apply a Deployment with `replicas: 3`; the controller ensures 3 Pods exist, the scheduler places them on nodes, kubelets start them, and if one node dies a replacement Pod is scheduled elsewhere automatically.
+A team rolled out a change related to kubernetes architecture. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate.
 
-## Common mistakes
-- Configuring workloads imperatively (`kubectl run`/`edit`) instead of declarative Git-managed manifests (drift).
-- Treating the control plane as on the data path (pods keep running if the control plane is briefly down; only new scheduling/reconciliation pauses).
-- Ignoring etcd backups and control-plane HA (cluster-wide SPOF).
+## Design decisions and trade-offs
+- Simplicity vs control in kubernetes architecture: managed defaults are easy; production needs explicit settings.
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (kubernetes architecture context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (kubernetes architecture context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (kubernetes architecture context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for kubernetes architecture without understanding behavior.
+- Missing requests/limits/probes/securityContext for kubernetes architecture.
+- No rollout strategy or rollback plan for kubernetes architecture.
+- Weak RBAC/secrets handling around kubernetes architecture.
+- No observability (events/metrics/logs) for kubernetes architecture.
+- Treating YAML as static; ignoring reconciliation/drift for kubernetes architecture.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- API server availability/latency, etcd health, pending pods, controller reconciliation lag, node readiness.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to kubernetes architecture.
 
-## 30-second interview answer
-"Kubernetes has a control plane (API server, etcd, scheduler, controllers) that stores desired state and reconciles it, and worker nodes (kubelet, CRI runtime, kube-proxy/CNI) that run pods. You declare desired state; controllers continuously drive actual state to match with self-healing and rollouts."
+## Senior-level interview answer
+"Kubernetes architecture is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable."
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for kubernetes architecture?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

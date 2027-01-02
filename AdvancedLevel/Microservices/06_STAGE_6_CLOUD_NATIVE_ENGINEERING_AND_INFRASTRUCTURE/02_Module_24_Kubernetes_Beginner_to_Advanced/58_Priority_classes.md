@@ -1,36 +1,66 @@
 # Priority classes
 
-> **Cluster scheduling** · Module 24 — Kubernetes Beginner to Advanced
+> **Priority classes** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-A PriorityClass is a cluster‑wide object that assigns a priority value to pods; the scheduler uses this value when deciding which pods to admit first, and which pods to evict under node pressure.
+Priority classes is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability (priority classes context).
 
-## Why you care
-You can prioritize critical system pods (DNS, storage controller, monitoring) over best‑effort workloads (batch jobs, dev environments) so that when a node runs low on resources, the least‑valuable pods are evicted first.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing priority classes lets you design safe defaults and debug fast (priority classes context).
 
-## How it works
-1. **Create a PriorityClass:** name and `value` (integer, 0‑1000000 typically) and an optional `globalDefault` (whether to use this for pods without a priority).
-2. **Assign to a pod:** `spec.priorityClassName: <name>` in the pod spec.
-3. **Scheduler behavior:** when a node doesn't have enough resources for all pending pods, the scheduler ranks pods by priority; higher‑value pods are scheduled first, lower‑value pods stay Pending or are evicted first under node pressure.
-4. **Eviction ordering:** under node memory/CPU pressure, the kube‑eviction‑manager selects pods to evict based on QoS tier first, then by priority (lower priority evicted first within the same QoS tier).
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for priority classes (priority classes context).
+2. API server validates/admit priority classes changes; etcd stores desired state (priority classes context).
+3. Controllers/scheduler reconcile actual state toward desired priority classes state (priority classes context).
+4. Kubelet/runtime executes pods for priority classes; CNI/CSI/CRI handle network/storage/runtime (priority classes context).
+5. Health, rollout, and scaling signals continuously adjust priority classes behavior (priority classes context).
+6. On priority classes failure, inspect events, pod status, logs, describe, metrics, and recent config changes (priority classes context).
 
 ## Picture the flow
 ```text
-Pending pods: P1 (priority 1000000, Guaranteed), P2 (priority 0, Best‑effort), P3 (priority 500000, Burstable)
-   Node has capacity for only one → P1 scheduled, P2 and P3 stay Pending
-   Node memory pressure → evict P2 (Best‑effort, low priority) before P1 (Guaranteed)
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> priority classes behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-A cluster runs a latency‑sensitive API (priority 1000000, Guaranteed), a batch ETL job (priority 0, Best‑effort), and a monitoring agent (priority 500000, Burstable); if a node runs out of memory, the ETL job is evicted first, then the monitoring agent if needed, and the API stays up.
+A team rolled out a change related to priority classes. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate (priority classes context).
 
-## Common mistakes
-- Setting too many pods with the highest priority, defeating the purpose (all become Guaranteed‑class).
-- Not setting `globalDefault` so pods without a priorityClassName get a reasonable default (usually 0).
-- Using very high values (e.g. > 1000000) may cause unexpected behavior or conflicts with system priorities.
+## Design decisions and trade-offs
+- Simplicity vs control in priority classes: managed defaults are easy; production needs explicit settings (priority classes context).
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (priority classes context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (priority classes context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (priority classes context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for priority classes without understanding behavior.
+- Missing requests/limits/probes/securityContext for priority classes.
+- No rollout strategy or rollback plan for priority classes.
+- Weak RBAC/secrets handling around priority classes.
+- No observability (events/metrics/logs) for priority classes.
+- Treating YAML as static; ignoring reconciliation/drift for priority classes.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- Priority distribution across pods, Pending pod count due to insufficient priority, eviction count per priority tier, scheduler logs for priority‑based decisions.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to priority classes.
 
-## 30-second interview answer
-"A PriorityClass assigns an integer priority to pods; the scheduler favors higher‑priority pods when resources are scarce, and under node pressure lower‑priority pods are evicted first within the same QoS tier; I use high values for critical system pods and 0 for best‑effort batch jobs."
+## Senior-level interview answer
+"Priority classes is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable." (priority classes context)
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for priority classes?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

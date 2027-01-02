@@ -3,34 +3,62 @@
 > **Adaptive concurrency** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-Adaptive concurrency automatically adjusts the number of in-flight requests allowed to a dependency based on observed latency, finding the saturation point dynamically instead of using a fixed guess.
+Adaptive concurrency is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-A hard-coded concurrency limit is either too low (wasting throughput) or too high (causing queues and timeouts), and becomes wrong as capacity or downstream health changes. Adaptive limits track the true sweet spot in real time.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Adaptive concurrency limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
-## How it works (e.g. TCP Vegas / gradient / AIMD)
-1. Track **minimum smoothed RTT** (unloaded latency) and current RTT.
-2. Estimate concurrency limit ≈ `minRTT × successful throughput` (Little's Law at the knee).
-3. If current latency rises above `minRTT × factor` (queue building), reduce the limit; if healthy, probe upward slowly.
-4. Additive-increase / multiplicative-decrease (AIMD) keeps it stable and fair.
-5. Reject/fail fast requests beyond the current limit; use jitter to avoid oscillation.
+## How it works, step by step
+1. Identify the failure mode adaptive concurrency addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define adaptive concurrency trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for adaptive concurrency (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply adaptive concurrency at the right boundary (client, gateway, service, queue, DB).
+5. Provide adaptive concurrency fallback/degraded behavior that preserves critical business actions.
+6. Test adaptive concurrency with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-Measure minRTT & current RTT -> queueing detected? -> decrease limit (AIMD)
-   healthy -> slowly increase limit -> always stay near the latency knee
+Request -> dependency call
+  normal: success
+  failure signal (adaptive concurrency trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-Netflix's concurrency-limiter raises the allowed in-flight calls to a DB while latency stays near 5 ms, and quickly cuts it when latency creeps toward 20 ms, preventing a queue buildup.
+Checkout depends on recommendations. Recommendations slow down to 5s. With adaptive concurrency configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- Only using concurrency caps (static) with no feedback from latency.
-- Reacting to average latency instead of smoothed min/current comparison (too noisy).
-- Oscillating limits with no smoothing or AIMD damping.
+## Design decisions and trade-offs
+- Resilience vs complexity in adaptive concurrency: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in adaptive concurrency: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in adaptive concurrency: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using adaptive concurrency without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing adaptive concurrency with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Estimated concurrency limit over time, latency vs minRTT, throughput, rejections, oscillation frequency.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"Adaptive concurrency continuously estimates the dependency's knee from minRTT and observed latency (Little's Law + AIMD), shrinking the in-flight limit when queues build and probing up when healthy — avoiding static, stale concurrency caps."
+## Senior-level interview answer
+"For adaptive concurrency, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

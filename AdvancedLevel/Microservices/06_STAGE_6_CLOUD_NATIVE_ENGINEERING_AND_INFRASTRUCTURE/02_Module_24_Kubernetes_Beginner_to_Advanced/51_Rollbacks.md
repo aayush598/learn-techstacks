@@ -1,35 +1,66 @@
 # Rollbacks
 
-> **Deployment** · Module 24 — Kubernetes Beginner to Advanced
+> **Rollbacks** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-A Rollback reverts a Deployment to a previous ReplicaSet revision — restoring the prior pod template and scaling it up while scaling the current one down, useful when a new version introduces bugs or regressions.
+Rollbacks is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability (rollbacks context).
 
-## Why you care
-It provides an instant safety net for faulty deployments without needing to manually edit manifests or redeploy from scratch.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing rollbacks lets you design safe defaults and debug fast (rollbacks context).
 
-## How it works
-1. Every rollout creates a new revision (numbered) stored in the Deployment's history (`revisionHistoryLimit`, default 10).
-2. `kubectl rollout history deployment/<name>` lists revisions.
-3. `kubectl rollout undo deployment/<name>` sets the `revision` annotation to the prior version and triggers a new rollout.
-4. The old ReplicaSet is scaled back up, the current one scales down; the new revision is appended to history.
-5. You can specify `kubectl rollout undo deployment/<name> --to-revision=<n>` to jump to a specific earlier revision.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for rollbacks.
+2. API server validates/admit rollbacks changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired rollbacks state.
+4. Kubelet/runtime executes pods for rollbacks; CNI/CSI/CRI handle network/storage/runtime (rollbacks context).
+5. Health, rollout, and scaling signals continuously adjust rollbacks behavior.
+6. On rollbacks failure, inspect events, pod status, logs, describe, metrics, and recent config changes (rollbacks context).
 
 ## Picture the flow
 ```text
-Rollout v1 -> v2 (bad) -> rollback -> v2 reverted to v1 -> new revision v3 (v1's template) -> history: v1, v2, v3
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> rollbacks behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-After deploying image v2 causes 502 errors, `kubectl rollout undo deployment/api` reverts to image v1; traffic quickly returns to v1 pods, and a new revision v3 (based on v1) is recorded.
+A team rolled out a change related to rollbacks. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate (rollbacks context).
 
-## Common mistakes
-- `revisionHistoryLimit` too low (rollout history truncated, undo unavailable).
-- Rolling back without verifying the prior version's compatibility (DB schema, feature flags).
-- Not monitoring post‑rollback metrics to confirm the issue is resolved.
+## Design decisions and trade-offs
+- Simplicity vs control in rollbacks: managed defaults are easy; production needs explicit settings (rollbacks context).
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (rollbacks context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (rollbacks context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (rollbacks context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for rollbacks without understanding behavior.
+- Missing requests/limits/probes/securityContext for rollbacks.
+- No rollout strategy or rollback plan for rollbacks.
+- Weak RBAC/secrets handling around rollbacks.
+- No observability (events/metrics/logs) for rollbacks.
+- Treating YAML as static; ignoring reconciliation/drift for rollbacks.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- Rollout history count, time to revert, post‑rollback error rate, revision skew across nodes.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to rollbacks.
 
-## 30-second interview answer
-"A Rollback reverts a Deployment to a previous ReplicaSet revision via `kubectl rollout undo`, restoring the prior template and appending a new revision to history; I keep `revisionHistoryLimit` adequate and verify metrics after reverting."
+## Senior-level interview answer
+"Rollbacks is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable." (rollbacks context)
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for rollbacks?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

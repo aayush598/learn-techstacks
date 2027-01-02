@@ -3,34 +3,61 @@
 > **Client side discovery** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-In client-side discovery, the client asks a service registry for the list of healthy instances of a service and picks one itself (using a load-balancing algorithm) before sending the request directly.
+Client side discovery is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-It removes a central load-balancer hop and lets clients make smart, per-request choices (zone-aware, least-latency, custom routing). The cost is that every client language needs registry-aware logic and caching.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Client side discovery prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
 ## How it works, step by step
-1. On startup, a service instance registers itself with the registry (e.g. Consul, Eureka, Nacos).
-2. A client queries the registry (or watches for updates) to get healthy endpoints for `orders`.
-3. The client caches the endpoint list locally.
-4. For each request, it picks an instance using round-robin, least-latency, or zone-aware logic.
-5. It handles failures by retrying a different instance and refreshing the list.
+1. Define the source of truth for client side discovery (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate client side discovery changes (schema, policy, canary) before broad rollout.
+5. Handle client side discovery failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe client side discovery propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Service -> register/heartbeat -> Registry
-Client -> query/watch Registry -> cache [A,B,C] -> client-side LB -> direct call to B
+Source of truth -> publish client side discovery update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-Netflix Ribbon/Eureka: the client resolves `orders` to a list of instances and picks the least-loaded one in the same zone, avoiding a centralized LB.
+A rollout changed DB endpoint config. Without controlled client side discovery, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Implementing registry polling/watch logic independently in every language/team (library sprawl).
-- Caching endpoints too long, so traffic keeps going to dead instances.
-- No circuit breaking on the registry itself (a registry outage breaks all discovery).
+## Design decisions and trade-offs
+- Freshness vs stability in client side discovery: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in client side discovery: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in client side discovery: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from client side discovery.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Endpoint-list freshness, stale-endpoint error rate, client-side LB distribution, registry query rate.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"In client-side discovery the client queries the registry for healthy instances and load-balances the call itself, removing a central hop and enabling smart routing. It costs client-side library complexity and requires caching plus registry-outage resilience."
+## Senior-level interview answer
+"At senior level, client side discovery is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

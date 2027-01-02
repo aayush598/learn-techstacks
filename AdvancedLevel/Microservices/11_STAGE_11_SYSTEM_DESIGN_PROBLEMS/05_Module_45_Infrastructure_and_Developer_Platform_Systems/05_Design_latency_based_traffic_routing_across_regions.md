@@ -1,34 +1,82 @@
-# Design latency‑based traffic routing across regions
+# Design latency based traffic routing across regions
 
-> **Design latency‑based traffic routing across regions** · Module 45 — Infrastructure and Developer Platform Systems
+> **Design latency based traffic routing across regions** · Module 45 — Infrastructure and Developer Platform Systems
 
 ## The idea in plain words
-Latency‑based traffic routing directs clients to the region that offers the lowest network latency, measured either through probe‑based measurements, anycast routing, or client‑reported latency telemetry, ensuring optimal performance for globally distributed users.
+Design latency based traffic routing across regions is a platform-system design problem: you are building internal infrastructure that other engineers depend on. The goal is not just "make it work" but make it safe, self-serve, observable, cost-aware, and scalable across teams and regions.
 
-## Why you care
-Network latency varies significantly across regions; serving a user from a geographically close region reduces round‑trip time, improves perceived performance, and can lower bandwidth costs. Automated latency‑based routing removes the need for manual geo‑DNS management.
+## Why you care (senior/principal lens)
+Platform failures multiply: one bad control-plane decision can break hundreds of services. Senior engineers design for multi-tenancy, blast-radius isolation, safe rollouts, strong defaults, and clear ownership. Principal engineers also think about org adoption, migration path, and long-term operability (design latency based traffic routing across regions context).
 
-## How it works
-1. **Latency probes:** deploy lightweight probes (e.g., `tcpping`, `httping`) from each region to a set of candidate backends; record round‑trip time (RTT).
-2. **Probe aggregation:** a central controller collects probe results, computes the median/percentile latency per region‑backend pair, and stores the data in a distributed store (etcd/Redis).
-3. **Routing decision:** when a new client request arrives, the gateway or DNS resolver queries the latency store and routes the client to the region with the lowest measured latency, respecting any capacity or policy constraints.
-4. **Automatic re‑probing:** periodically re‑run probes (e.g., every 60 s) to detect changes (network congestion, outages) and update routing accordingly.
+## Requirements to clarify first
+- Functional: what users/teams need to do via this platform, APIs/CLI/UI, workflows, and integration points (design latency based traffic routing across regions context).
+- Scale: number of teams/services/regions/requests, peak load, config change rate, data size (design latency based traffic routing across regions context).
+- Reliability: SLOs, availability target, failure domains, RTO/RPO, degraded mode (design latency based traffic routing across regions context).
+- Security: authn/authz, tenancy isolation, secrets, audit logs, compliance.
+- Change management: rollout, rollback, versioning, backward compatibility, migration (design latency based traffic routing across regions context).
 
-## Picture the flow
+## Core design (step by step)
+1. **Control plane vs data plane:** separate decision/config management (control plane) from request execution (data plane). Control plane must be highly available but should not be on every data-path request when cached (design latency based traffic routing across regions context).
+2. **Source of truth:** store desired state in a strongly consistent, audited store; generate derived config/materialized views for fast reads (design latency based traffic routing across regions context).
+3. **API/model:** define clear resources, idempotent APIs, schema versioning, and validation/admission rules (design latency based traffic routing across regions context).
+4. **Propagation:** use pull/watch/push with versioned config, canary rollout, and automatic rollback on health degradation (design latency based traffic routing across regions context).
+5. **Multi-tenancy & isolation:** per-tenant quotas, rate limits, namespaces, RBAC, and noisy-neighbor controls (design latency based traffic routing across regions context).
+6. **Observability:** metrics/logs/traces for both control plane and data plane; audit trail for every change (design latency based traffic routing across regions context).
+7. **Failure handling:** cache last-known-good config, safe defaults, circuit breakers, and regional failover (design latency based traffic routing across regions context).
+
+## Architecture sketch
 ```text
-Probes (from each region) → Latency store (etcd/Redis) → Routing gateway → Client request → Lowest‑latency region → Backend service
+Developers/CI -> Platform API/UI/CLI
+                    |
+              Control Plane (authz, validation, policy, workflow)
+                    |
+              Source of Truth (versioned config/state + audit)
+                    |
+        +-----------+-----------+
+        |                       |
+  Config distributor        Data Plane fleet (regional)
+  (watch/push/pull)         gateways/agents/runtimes
+        |                       |
+    canary/rollback         serve traffic using last-known-good
+        |                       |
+      metrics/alerts <-------- health/signals/SLOs
 ```
 
-## A concrete example
-A global API gateway uses Azure Front Door with latency‑based routing; probes from each Azure region measure RTT to the backend pool; a user in Southeast Asia is routed to the Singapore region because its measured latency is 45 ms vs 120 ms from the US East region.
+## Key design decisions and trade-offs
+- Consistency vs availability in design latency based traffic routing across regions: control-plane writes need correctness; data plane may use cached last-known-good.
+- Global vs regional control in design latency based traffic routing across regions: global gives unified policy; regional gives blast-radius isolation and low latency.
+- Flexibility vs guardrails in design latency based traffic routing across regions: platforms must be self-serve but prevent unsafe configs.
+- Push vs pull in design latency based traffic routing across regions: push is fast; pull is simpler/resilient; hybrid often best.
+- Build vs buy for design latency based traffic routing across regions: managed services speed delivery; custom gives control/cost optimization at scale.
 
-## Common mistakes
-- Using static geo‑IP mapping without live latency data (fails when network conditions change).
-- Over‑probing, adding unnecessary overhead to the network and probes.
-- Not accounting for client‑side factors (e.g., ISP routing, CDN edge locations) that affect perceived latency.
+## Failure modes and mitigations
+- Bad config rollout: schema validation, dry-run, canary, health-gated promotion, auto-rollback (design latency based traffic routing across regions context).
+- Control-plane outage: data plane continues with cached config; control plane HA/multi-AZ (design latency based traffic routing across regions context).
+- Region outage: regional isolation, failover runbooks, global DNS/traffic manager (design latency based traffic routing across regions context).
+- Noisy tenant: quotas, rate limits, fair scheduling, per-tenant dashboards.
+- Secret/cert expiry: automated rotation, expiry alerts, overlap window.
+- Stale propagation: versioned config, convergence metrics, forced refresh.
 
-## What to watch (metrics)
-- Probe RTT distribution, median latency per region‑backend, probe success rate, routing update frequency, client‑reported latency vs measured latency.
+## Security and governance
+- RBAC/ABAC for humans and services; least privilege.
+- mTLS/service identity for internal components.
+- Signed artifacts/config, audit logs, immutable change history.
+- Policy-as-code admission (OPA/Kyverno/custom validators).
+- Secrets in vault/KMS; never in plain config or images.
+
+## What to watch (metrics / SLOs)
+- Control-plane API success/latency, config apply latency, convergence time.
+- Data-plane request success/latency p95/p99, error budget burn.
+- Rollout success/rollback rate, bad-config rejection count.
+- Per-tenant quota usage, throttles, noisy-neighbor signals.
+- Cert/secret expiry, drift detections, audit event completeness.
 
 ## 30-second interview answer
-"Latency‑based traffic routing uses periodic probes to measure round‑trip time from each region to backends, stores the results, and routes incoming clients to the region with the lowest measured latency; I keep probe intervals balanced, store results in a distributed store, and re‑probe regularly to adapt to network changes."
+"I'd design design latency based traffic routing across regions with a clear control-plane/data-plane split: versioned desired state in an audited source of truth, validated and canary-rolled to regional data-plane agents that keep last-known-good config. I'd enforce tenancy, quotas, and RBAC, and make rollout safety first-class with health-gated promotion and auto-rollback. The senior/principal lens is blast-radius isolation, safe self-service, and operability under failure."
+
+## Senior-level follow-ups to expect
+- How do you do safe global rollout? (canary by region/tenant, automatic rollback) (design latency based traffic routing across regions context)
+- What if control plane is down? (data plane uses cached config)
+- How do you prevent noisy neighbors? (quotas, rate limits, isolation)
+- How do you handle schema evolution? (versioned APIs, compatibility windows)
+- How do you prove compliance? (audit logs, policy-as-code, signed changes)

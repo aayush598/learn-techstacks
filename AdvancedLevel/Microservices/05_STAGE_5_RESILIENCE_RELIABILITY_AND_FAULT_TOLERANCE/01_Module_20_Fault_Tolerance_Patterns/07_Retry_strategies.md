@@ -3,35 +3,62 @@
 > **Retry strategies** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-Retrying a failed transient request can recover from brief glitches — but only if retries are bounded, delayed, and applied only to safe/transient failures.
+Retry strategies is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-Naive retries are a leading cause of cascading outages: they multiply load on an already struggling dependency (retry storms). Well-designed retries improve reliability; poorly designed ones amplify incidents.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Retry strategies limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
-## Rules for good retries
-1. **Retry only transient errors:** timeouts, 429, 502/503/504, connection resets — never 4xx permanent errors.
-2. **Only idempotent operations** (or use an idempotency key for POST) to avoid duplicate side effects.
-3. **Bound attempts:** a small max (e.g. 2–3 retries) plus a **retry budget** (≤10% of traffic).
-4. **Backoff + jitter:** wait with exponential growth and randomization to avoid synchronization.
-5. **Respect `Retry-After`** on 429/503 and honor the caller's deadline.
-6. **Pair with circuit breaker & timeout** so you don't retry a dead dependency.
+## How it works, step by step
+1. Identify the failure mode retry strategies addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define retry strategies trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for retry strategies (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply retry strategies at the right boundary (client, gateway, service, queue, DB).
+5. Provide retry strategies fallback/degraded behavior that preserves critical business actions.
+6. Test retry strategies with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-Request -> fails with transient error + time left in budget?
-   -> wait backoff+jitter -> retry (<= max attempts) -> success or fail fast
+Request -> dependency call
+  normal: success
+  failure signal (retry strategies trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-A client retries 503s up to 2 times with 100–400 ms exponential backoff + full jitter, only for idempotent GETs, and stops if the retry budget or overall 800 ms deadline is exhausted.
+Checkout depends on recommendations. Recommendations slow down to 5s. With retry strategies configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- Retrying non-idempotent writes without an idempotency key (double charges/orders).
-- Immediate retries with no backoff/jitter → thundering herd.
-- Unbounded retries that keep load high long after the dependency is dead.
+## Design decisions and trade-offs
+- Resilience vs complexity in retry strategies: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in retry strategies: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in retry strategies: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using retry strategies without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing retry strategies with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Retry rate (% of requests retried), retry-budget usage, retry-amplified load, success-after-retry rate.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"I retry only transient errors on idempotent operations, bounded by a small attempt count and a retry budget, with exponential backoff + jitter and deadline awareness, paired with a circuit breaker — so retries help without amplifying an outage."
+## Senior-level interview answer
+"For retry strategies, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

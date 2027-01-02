@@ -1,36 +1,66 @@
 # Stateful workloads
 
-> **Storage** · Module 24 — Kubernetes Beginner to Advanced
+> **Stateful workloads** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-Stateful workloads are applications that maintain state (data, identity, ordering) across pod restarts and reschedules, requiring stable network identity and persistent storage — typically managed by StatefulSets.
+Stateful workloads is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability (stateful workloads context).
 
-## Why you care
-Stateless Deployments scale horizontally without regard to which pod handles which request; stateful workloads need ordered deployment, per-pod storage, and consistent peer addressing (databases, caches, message queues).
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing stateful workloads lets you design safe defaults and debug fast (stateful workloads context).
 
-## How StatefulSets differ from Deployments
-1. **Stable pod names:** `name-0`, `name-1`, ... with DNS `name-N.namespace.svc.cluster.local`.
-2. **Stable storage:** `volumeClaimTemplates` give each pod its own PVC, retained across restarts.
-3. **Ordered creation/termination:** `podManagementPolicy: OrderedReady` creates 0→N-1 and terminates N-1→0; `Parallel` creates/terminates simultaneously.
-4. **Headless Service** (`clusterIP: None`) gives per-pod DNS records for peer discovery.
-5. `persistentVolumeClaimRetentionPolicy` controls PVC deletion on StatefulSet scale-down or deletion.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for stateful workloads (stateful workloads context).
+2. API server validates/admit stateful workloads changes; etcd stores desired state (stateful workloads context).
+3. Controllers/scheduler reconcile actual state toward desired stateful workloads state (stateful workloads context).
+4. Kubelet/runtime executes pods for stateful workloads; CNI/CSI/CRI handle network/storage/runtime (stateful workloads context).
+5. Health, rollout, and scaling signals continuously adjust stateful workloads behavior (stateful workloads context).
+6. On stateful workloads failure, inspect events, pod status, logs, describe, metrics, and recent config changes (stateful workloads context).
 
 ## Picture the flow
 ```text
-StatefulSet db with 3 replicas -> Pod db-0 + PVC data-db-0 | db-1 + PVC data-db-1 | db-2 + PVC data-db-2
-   Headless Service db -> DNS db-0.db, db-1.db, db-2.db -> each pod's IP
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> stateful workloads behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-A 3-node PostgreSQL cluster uses a StatefulSet + headless Service so each replica has its own disk, stable hostname, and can form a replication quorum using per-pod DNS addresses.
+A team rolled out a change related to stateful workloads. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate (stateful workloads context).
 
-## Common mistakes
-- Using a Deployment for a DB (pods lose identity/storage on reschedule).
-- Deleting a StatefulSet expecting data deletion (PVCs persist; clean up explicitly).
-- Not setting `podManagementPolicy` and getting simultaneous creation (can cause split-brain in DB clusters).
+## Design decisions and trade-offs
+- Simplicity vs control in stateful workloads: managed defaults are easy; production needs explicit settings (stateful workloads context).
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (stateful workloads context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (stateful workloads context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (stateful workloads context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for stateful workloads without understanding behavior.
+- Missing requests/limits/probes/securityContext for stateful workloads.
+- No rollout strategy or rollback plan for stateful workloads.
+- Weak RBAC/secrets handling around stateful workloads.
+- No observability (events/metrics/logs) for stateful workloads.
+- Treating YAML as static; ignoring reconciliation/drift for stateful workloads.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- Replica readiness ordinals, PVC binding status per ordinal, pod restart identity stability, scale/termination duration, quorum health for DB clusters.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to stateful workloads.
 
-## 30-second interview answer
-"StatefulSets give pods stable names, stable DNS via a headless Service, ordered startup/teardown, and per-pod PVCs from volumeClaimTemplates — so stateful replicas reattach to their own storage and peers keep addressing them via stable names."
+## Senior-level interview answer
+"Stateful workloads is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable." (stateful workloads context)
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for stateful workloads?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

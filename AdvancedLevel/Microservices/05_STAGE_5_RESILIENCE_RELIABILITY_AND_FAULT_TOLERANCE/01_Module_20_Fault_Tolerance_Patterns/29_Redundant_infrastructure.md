@@ -1,37 +1,64 @@
 # Redundant infrastructure
 
-> **Redundancy** · Module 20 — Fault Tolerance Patterns
+> **Redundant infrastructure** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-Redundant infrastructure eliminates single points of failure across the whole stack — multiple load balancers, gateways, AZs, networks, power, and regions — so no one facility or component can take the system down.
+Redundant infrastructure is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-App-level redundancy is useless if the single load balancer, one NAT gateway, or one AZ beneath it fails. True availability requires redundancy at every layer, spread across independent failure domains.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Redundant infrastructure limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
-## Layers to make redundant
-1. **Edge/DNS:** multiple DNS providers/anycast, multi-region ingress.
-2. **Load balancers / gateways:** multi-AZ, stateless, N+1 capacity.
-3. **Compute:** multiple nodes/AZs, autoscaling groups.
-4. **Data:** replicated DB/cluster across AZs (+ cross-region DR).
-5. **Networking:** redundant subnets, NAT gateways per AZ, private links.
-6. **Control plane / dependencies:** multi-AZ queues, caches, config, secrets, identity.
+## How it works, step by step
+1. Identify the failure mode redundant infrastructure addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define redundant infrastructure trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for redundant infrastructure (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply redundant infrastructure at the right boundary (client, gateway, service, queue, DB).
+5. Provide redundant infrastructure fallback/degraded behavior that preserves critical business actions.
+6. Test redundant infrastructure with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-Region A (AZ-a, AZ-b, AZ-c: LB + app + replica) <--> async replicate <--> Region B (standby/active)
-   (any single AZ or component failure -> traffic shifts to healthy domains)
+Request -> dependency call
+  normal: success
+  failure signal (redundant infrastructure trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-A production stack runs 3 AZs with an ALB and NAT gateway per AZ, an SDKS multi-AZ DB cluster, ElastiCache with replica failover, and a warm standby in a second region for DR.
+Checkout depends on recommendations. Recommendations slow down to 5s. With redundant infrastructure configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- Multi-AZ app backed by a single-AZ NAT gateway or single shared cache.
-- "Multi-region" with no tested promotion or DNS failover path.
-- No capacity headroom to survive losing a full AZ (N+1 at the AZ level).
+## Design decisions and trade-offs
+- Resilience vs complexity in redundant infrastructure: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in redundant infrastructure: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in redundant infrastructure: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using redundant infrastructure without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing redundant infrastructure with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Per-layer redundancy coverage, AZ/regional capacity headroom, DR failover drill RTO/RPO, single-point-of-failure audit results.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"Redundant infrastructure removes SPOFs at every layer — DNS/edge, LB/gateway, compute, data, network — spread across multiple AZs (and regions for DR) with N+1 capacity so losing any one domain is absorbed, validated by failover drills."
+## Senior-level interview answer
+"For redundant infrastructure, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

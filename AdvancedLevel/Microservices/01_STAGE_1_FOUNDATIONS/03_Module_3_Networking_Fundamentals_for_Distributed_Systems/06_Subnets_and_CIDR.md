@@ -3,37 +3,63 @@
 > **Subnets and CIDR** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-A subnet divides a network into smaller address blocks; CIDR is the notation (`10.0.1.0/24`) that says how many bits are fixed for the network and how many are free for hosts. `/24` means 256 addresses, `/28` means 16.
+CIDR (Classless Inter-Domain Routing) represents IP ranges as `prefix/length` (e.g., 10.0.1.0/24). Subnetting splits a larger network into smaller networks to control routing, security boundaries, and IP allocation.
 
-## Why you care
-Subnets map directly to security and availability boundaries in the cloud: public subnets hold load balancers, private subnets hold apps, and isolated subnets hold databases. Getting CIDR sizes wrong leads to IP exhaustion or wasted space.
+## Why you care (senior lens)
+Bad subnet design causes IP exhaustion, overlapping routes, broken peering, and blast-radius issues. In microservices/K8s, subnet sizing affects pod/node scale, load balancers, and cross-VPC connectivity. Senior engineers plan CIDR early; changing it later is painful.
 
 ## How it works, step by step
-1. An IP has a **network prefix** (fixed bits) and a **host part** (free bits).
-2. `/N` fixes the first N bits; usable hosts = `2^(32-N) - 2` for IPv4 (minus network and broadcast).
-3. Subnets partition a VPC CIDR into non-overlapping blocks.
-4. A route table ties each subnet to a gateway (internet, NAT, or peering).
-5. Security groups/NACLs attach at the subnet or instance boundary.
+1. CIDR /24 means 24 network bits, 8 host bits => 256 addresses (usable depends on platform).
+2. Subnet mask 255.255.255.0 corresponds to /24.
+3. Network address: all host bits 0; broadcast (IPv4): all host bits 1.
+4. To split 10.0.0.0/16: can create 256 /24s or mixed sizes (VLSM).
+5. Routing uses longest-prefix match: more specific route wins.
+6. Plan non-overlapping ranges across VPCs/regions/on-prem for peering.
 
 ## Picture the flow
 ```text
 VPC 10.0.0.0/16
-  -> public  10.0.1.0/24   (ALB, NAT)
-  -> private 10.0.2.0/24   (app)
-  -> isolated 10.0.3.0/24  (DB, no internet route)
+  ├─ public-subnet-a  10.0.1.0/24 (ALB/NAT)
+  ├─ private-app-a    10.0.2.0/24 (services)
+  ├─ private-data-a   10.0.3.0/24 (DB)
+  └─ pod-subnet       10.0.16.0/20 (EKS pods)
+Route table: 10.0.0.0/16 local, 0.0.0.0/0 -> IGW/NAT
 ```
 
 ## A concrete example
-Splitting `10.0.0.0/16` into `/24` blocks gives 256 subnets of 254 usable IPs each. A `/28` (14 hosts) fits a small bastion or a single replica set cleanly.
+An EKS cluster runs out of pod IPs because pod subnet was /24 (254 usable). Scaling adds nodes but pods stay Pending with IP allocation errors. Fix: use larger secondary CIDR/pod subnets (e.g., /20), plan per-AZ, and monitor free IPs. The lesson: size for peak + growth + churn.
 
-## Common mistakes
-- Overlapping CIDRs between VPCs (breaks peering and transit gateways).
-- Sizing subnets too small so autoscaling runs out of IPs.
-- Forgetting reserved IPs in cloud subnets (AWS reserves 5 per subnet).
+## Design decisions and trade-offs
+- Reserve space for future subnets/AZs; don't allocate the whole /16 immediately.
+- Use non-overlapping ranges for peering/VPN.
+- Separate public/private/data subnets for security and routing.
+- Account for platform-reserved IPs per subnet.
+
+## Common mistakes (and how to avoid them)
+- Overlapping CIDRs blocking VPC peering/Transit Gateway routing.
+- Under-sizing subnets for K8s pods/ENIs/autoscaling.
+- No IPAM process causing random collisions.
+- Using overly large flat subnets (big blast domain).
+- Forgetting IPv6 subnet planning (/64 patterns).
+
+## Production checklist
+- Define SLOs/alerts for subnets and cidr signals (latency, errors, saturation).
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
 - Free IP count per subnet.
-- Subnet utilization growth vs autoscaling headroom.
+- IP allocation failures (pods/ENIs/LBs).
+- Route table conflicts/blackholes.
+- Growth rate vs remaining CIDR capacity.
 
-## 30-second interview answer
-"CIDR writes an IP plus prefix length, e.g. `10.0.1.0/24`, defining the network vs host bits. Subnets carve a VPC into non-overlapping blocks with their own routes and security boundaries, so I keep public, app, and data tiers separated and plan IP headroom."
+## Senior-level interview answer
+"CIDR defines IP ranges with prefix length; subnetting partitions them for routing and isolation. I design with non-overlapping ranges, per-AZ subnets, and enough headroom for peak pods/nodes/LBs. The senior move is IPAM discipline and capacity alerts on free IPs—most subnet outages are slow-motion planning failures."
+
+## Quick self-check
+- Can I draw the subnets and cidr path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

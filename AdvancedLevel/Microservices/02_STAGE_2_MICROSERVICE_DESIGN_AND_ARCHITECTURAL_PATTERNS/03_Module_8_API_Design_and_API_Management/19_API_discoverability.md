@@ -3,34 +3,61 @@
 > **API discoverability** · Module 8 — API Design and API Management
 
 ## The idea in plain words
-API discoverability is how easily a consumer can find an API, understand what it offers, and learn how to call it — through a developer portal, catalog, OpenAPI docs, and self-service onboarding.
+API discoverability is an API design/management concept that defines how clients and services exchange contracts safely and predictably. At senior level it is treated as a product contract with operational, security, and evolution constraints.
 
-## Why you care
-In a microservices organization with hundreds of APIs, undiscoverable services get duplicated or called through informal backchannels. A catalog with owners, schemas, SLAs, and deprecation status makes reuse the easy path.
+## Why you care (senior lens)
+Getting api discoverability right reduces integration bugs, breaking changes, and incident load. It also makes APIs easier to secure, observe, scale, and evolve across teams.
 
 ## How it works, step by step
-1. Register every API in a central catalog (developer portal / service marketplace).
-2. Attach metadata: owner team, purpose, OpenAPI spec, version, SLO, auth method, rate limits.
-3. Make docs and sandbox keys self-service (no ticket required).
-4. Show health/status and changelog/deprecation notices.
-5. Enforce discovery as part of the deploy pipeline (no spec, no launch).
+1. Define the consumer use case and contract for api discoverability (inputs, outputs, errors).
+2. Apply consistent conventions for api discoverability (naming, status semantics, validation, versioning).
+3. Design api discoverability for reliability: timeouts, retries, idempotency where needed, and clear failure modes.
+4. Secure api discoverability: authn/authz, least privilege, rate limits, and auditability.
+5. Observe api discoverability: metrics, logs, traces, and request IDs per endpoint/consumer.
+6. Plan api discoverability evolution: backward-compatible changes first; deprecate with migration window.
 
 ## Picture the flow
 ```text
-Deploy -> publish OpenAPI + metadata -> API catalog/portal
-   -> developer searches, reads docs, gets sandbox key -> self-service integration
+Client -> API Gateway/Service (api discoverability rules)
+  -> validate/auth/rate-limit
+  -> business logic
+  -> consistent response/error
+  -> metrics/logs/traces + versioned evolution
 ```
 
 ## A concrete example
-A new engineer searches the internal portal for "shipping", finds `shipping-api v2` with owner, SLO, Swagger UI, and a one-click sandbox token — instead of asking in Slack who owns the shipping service.
+For a payments platform, api discoverability is applied to keep client behavior predictable. A bad rollout or unclear contract caused retries and support incidents; standardizing api discoverability with validation, observability, and a deprecation plan fixed it.
 
-## Common mistakes
-- Docs exist but are hidden in a wiki nobody can find.
-- No owner or support channel listed, so bugs go nowhere.
-- Letting shadow/undocumented endpoints run in production.
+## Design decisions and trade-offs
+- Consistency vs flexibility in api discoverability: strict standards improve scale but may feel restrictive.
+- Backward compatibility vs cleanup in api discoverability: compatibility reduces breakage but carries debt.
+- Security/control vs developer speed in api discoverability: guardrails add friction but prevent incidents.
+
+## Common mistakes (and how to avoid them)
+- Treating api discoverability as an afterthought instead of a contract.
+- No versioning/deprecation plan for changes.
+- Missing observability and request IDs.
+- No rate limits/quotas for abusive or buggy clients.
+- Ignoring idempotency for retryable operations.
+
+## Production checklist
+- Contract documented (OpenAPI/proto) with examples.
+- Auth, rate limits, quotas, and timeout budgets defined.
+- Backward-compatibility and deprecation policy in place.
+- Metrics/logs/traces with request IDs and consumer labels.
+- Runbook for common failures and rollback.
 
 ## What to watch (metrics)
-- Catalog coverage (% of production APIs registered), self-service onboarding time, duplicate-API count.
+- Request rate, latency p95/p99, and error rate by endpoint/consumer.
+- 4xx/5xx breakdown (validation, auth, throttling, server errors).
+- Contract drift/breaking-change incidents and deprecation adoption.
+- Quota/rate-limit hits and top consumers.
 
-## 30-second interview answer
-"Discoverability makes APIs findable and usable without human help: a catalog with owner, OpenAPI spec, SLO, auth, and self-service sandbox access. I tie publishing to deployment so undocumented APIs can't ship."
+## Senior-level interview answer
+"At senior level, api discoverability is a contract plus an operations model. I define clear semantics, backward-compatible evolution, strong observability, and safe failure behavior. The real test is whether many teams can use it for years without surprise breakage."
+
+## Quick self-check
+- Can I explain the contract and failure semantics clearly?
+- Is this change backward compatible?
+- Do we have idempotency, limits, and observability?
+- Can a new consumer integrate without tribal knowledge?

@@ -3,34 +3,61 @@
 > **API composition** · Module 8 — API Design and API Management
 
 ## The idea in plain words
-API composition answers a client query that spans multiple services by calling each owning service and joining their results in memory inside a composer/aggregator, instead of duplicating data.
+API composition is an API design/management concept that defines how clients and services exchange contracts safely and predictably. At senior level it is treated as a product contract with operational, security, and evolution constraints.
 
-## Why you care
-With database-per-service, data is spread across owners. Composition lets you serve a combined view (e.g. order + customer + product) without building and maintaining a separate replicated read store.
+## Why you care (senior lens)
+Getting api composition right reduces integration bugs, breaking changes, and incident load. It also makes APIs easier to secure, observe, scale, and evolve across teams.
 
 ## How it works, step by step
-1. Client sends one request to the composer (often a BFF or gateway).
-2. Composer calls the relevant services in parallel where possible (fan-out).
-3. It joins results on a shared key (e.g. `customer_id`).
-4. It handles partial failures with fallbacks/timeouts and returns a single response.
-5. Cache or batch calls to avoid N+1 request explosions.
+1. Define the consumer use case and contract for api composition (inputs, outputs, errors).
+2. Apply consistent conventions for api composition (naming, status semantics, validation, versioning).
+3. Design api composition for reliability: timeouts, retries, idempotency where needed, and clear failure modes.
+4. Secure api composition: authn/authz, least privilege, rate limits, and auditability.
+5. Observe api composition: metrics, logs, traces, and request IDs per endpoint/consumer.
+6. Plan api composition evolution: backward-compatible changes first; deprecate with migration window.
 
 ## Picture the flow
 ```text
-Client -> Composer -> [Orders svc, Customers svc, Products svc] (parallel fan-out)
-   -> join in memory -> single combined response
+Client -> API Gateway/Service (api composition rules)
+  -> validate/auth/rate-limit
+  -> business logic
+  -> consistent response/error
+  -> metrics/logs/traces + versioned evolution
 ```
 
 ## A concrete example
-To show an order detail page, the composer fetches `GET /orders/42`, `GET /customers/7`, and `GET /products/sku-9` in parallel and merges them into one JSON payload for the client.
+For a payments platform, api composition is applied to keep client behavior predictable. A bad rollout or unclear contract caused retries and support incidents; standardizing api composition with validation, observability, and a deprecation plan fixed it.
 
-## Common mistakes
-- Sequential fan-out multiplying latency (call in parallel with bounded timeouts).
-- N+1 calls (fetching each line item's product one by one instead of batching).
-- No partial-failure handling, so one optional service breaks the whole page.
+## Design decisions and trade-offs
+- Consistency vs flexibility in api composition: strict standards improve scale but may feel restrictive.
+- Backward compatibility vs cleanup in api composition: compatibility reduces breakage but carries debt.
+- Security/control vs developer speed in api composition: guardrails add friction but prevent incidents.
+
+## Common mistakes (and how to avoid them)
+- Treating api composition as an afterthought instead of a contract.
+- No versioning/deprecation plan for changes.
+- Missing observability and request IDs.
+- No rate limits/quotas for abusive or buggy clients.
+- Ignoring idempotency for retryable operations.
+
+## Production checklist
+- Contract documented (OpenAPI/proto) with examples.
+- Auth, rate limits, quotas, and timeout budgets defined.
+- Backward-compatibility and deprecation policy in place.
+- Metrics/logs/traces with request IDs and consumer labels.
+- Runbook for common failures and rollback.
 
 ## What to watch (metrics)
-- Fan-out call count, composed latency p99, partial-fallback rate, downstream error amplification.
+- Request rate, latency p95/p99, and error rate by endpoint/consumer.
+- 4xx/5xx breakdown (validation, auth, throttling, server errors).
+- Contract drift/breaking-change incidents and deprecation adoption.
+- Quota/rate-limit hits and top consumers.
 
-## 30-second interview answer
-"API composition fetches data from multiple owning services in parallel and joins it in a composer at read time, avoiding duplicated read stores. The key risks are fan-out latency, N+1 calls, and partial failures — handled with parallelism, batching, and fallbacks."
+## Senior-level interview answer
+"At senior level, api composition is a contract plus an operations model. I define clear semantics, backward-compatible evolution, strong observability, and safe failure behavior. The real test is whether many teams can use it for years without surprise breakage."
+
+## Quick self-check
+- Can I explain the contract and failure semantics clearly?
+- Is this change backward compatible?
+- Do we have idempotency, limits, and observability?
+- Can a new consumer integrate without tribal knowledge?

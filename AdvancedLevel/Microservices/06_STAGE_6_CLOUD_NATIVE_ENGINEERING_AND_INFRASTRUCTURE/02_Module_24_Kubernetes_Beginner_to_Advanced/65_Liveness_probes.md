@@ -3,34 +3,64 @@
 > **Liveness probes** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-A liveness probe answers "is this process alive and not deadlocked?" — if it fails repeatedly, the orchestrator restarts the container to self‑heal.
+Liveness probes is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability (liveness probes context).
 
-## Why you care
-A process can be running but stuck (deadlock, infinite loop, exhausted threads). Liveness lets the platform detect unrecoverable local states and restart the instance automatically.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing liveness probes lets you design safe defaults and debug fast (liveness probes context).
 
 ## How it works, step by step
-1. Orchestrator periodically performs an HTTP/TCP/exec check (e.g. GET `/live`).
-2. If it fails `failureThreshold` times, the container is killed and restarted (respecting restart policy).
-3. The handler should check only **local liveness** — not external dependencies.
-4. Startup probe (if configured) gates liveness until boot completes so slow starts aren't killed.
-5. Tune `periodSeconds`, `timeoutSeconds`, and `failureThreshold` to tolerate brief GC pauses.
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for liveness probes (liveness probes context).
+2. API server validates/admit liveness probes changes; etcd stores desired state (liveness probes context).
+3. Controllers/scheduler reconcile actual state toward desired liveness probes state (liveness probes context).
+4. Kubelet/runtime executes pods for liveness probes; CNI/CSI/CRI handle network/storage/runtime (liveness probes context).
+5. Health, rollout, and scaling signals continuously adjust liveness probes behavior (liveness probes context).
+6. On liveness probes failure, inspect events, pod status, logs, describe, metrics, and recent config changes (liveness probes context).
 
 ## Picture the flow
 ```text
-/live fails N times → kubelet kills container → restart (self‑heal)
-   (startup probe protects slow boot; no dependency checks)
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> liveness probes behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-`livenessProbe: httpGet /live, period 10s, failureThreshold 3` with a 5 s startup probe; a deadlocked worker fails /live and gets restarted within 30 s.
+A team rolled out a change related to liveness probes. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate (liveness probes context).
 
-## Common mistakes
-- Checking DB/dependency health in liveness (a DB blip restarts the entire fleet → cascade).
-- Timeout too short relative to GC pauses (false restarts).
-- Liveness on a path that returns 200 while the main event loop is stuck.
+## Design decisions and trade-offs
+- Simplicity vs control in liveness probes: managed defaults are easy; production needs explicit settings (liveness probes context).
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (liveness probes context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (liveness probes context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (liveness probes context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for liveness probes without understanding behavior.
+- Missing requests/limits/probes/securityContext for liveness probes.
+- No rollout strategy or rollback plan for liveness probes.
+- Weak RBAC/secrets handling around liveness probes.
+- No observability (events/metrics/logs) for liveness probes.
+- Treating YAML as static; ignoring reconciliation/drift for liveness probes.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- Liveness‑triggered restarts, crash‑loop count, false‑positive restarts during dependency incidents.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to liveness probes.
 
-## 30-second interview answer
-"A liveness probe detects a deadlocked or unrecoverable process and triggers a restart after N failures; it must check only local liveness — never dependencies — with a startup probe and tolerant thresholds to avoid cascading restarts."
+## Senior-level interview answer
+"Liveness probes is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable." (liveness probes context)
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for liveness probes?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

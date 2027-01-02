@@ -3,33 +3,80 @@
 > **Design a global API gateway** · Module 45 — Infrastructure and Developer Platform Systems
 
 ## The idea in plain words
-A global API gateway serves as the single entry point for north‑south traffic across multiple regions, handling TLS termination, request routing, authentication, rate limiting, and observability while directing users to the nearest or highest‑performance healthy backend.
+Design a global API gateway is a platform-system design problem: you are building internal infrastructure that other engineers depend on. The goal is not just "make it work" but make it safe, self-serve, observable, cost-aware, and scalable across teams and regions.
 
-## Why you care
-In globally distributed systems, clients need consistent, low‑latency access without exposing regional deployment details. A global gateway abstracts regional topology, enables active‑active or active‑passive failover, and centralizes security and compliance policies.
+## Why you care (senior/principal lens)
+Platform failures multiply: one bad control-plane decision can break hundreds of services. Senior engineers design for multi-tenancy, blast-radius isolation, safe rollouts, strong defaults, and clear ownership. Principal engineers also think about org adoption, migration path, and long-term operability (design a global api gateway context).
 
-## Core capabilities
-1. **Anycast / DNS‑based routing:** advertise the same anycast IP from multiple regions; DNS resolvers route to the nearest endpoint.
-2. **Health‑aware routing:** monitor regional health (via heartbeats, circuit breakers, or external monitors) and traffic‑shift away from unhealthy regions.
-3. **Policy‑based routing:** route based on client source IP, geolocation, header values, or weighted percentages (canary/ A‑B testing).
-4. **Global TLS management:** provision and renew certificates across regions; support SNI and mTLS if required.
-5. **Centralized telemetry:** collect request metrics, latency, and error rates from all regions into a single observability backend.
+## Requirements to clarify first
+- Functional: what users/teams need to do via this platform, APIs/CLI/UI, workflows, and integration points (design a global api gateway context).
+- Scale: number of teams/services/regions/requests, peak load, config change rate, data size (design a global api gateway context).
+- Reliability: SLOs, availability target, failure domains, RTO/RPO, degraded mode (design a global api gateway context).
+- Security: authn/authz, tenancy isolation, secrets, audit logs, compliance.
+- Change management: rollout, rollback, versioning, backward compatibility, migration (design a global api gateway context).
 
-## Picture the flow
+## Core design (step by step)
+1. **Control plane vs data plane:** separate decision/config management (control plane) from request execution (data plane). Control plane must be highly available but should not be on every data-path request when cached (design a global api gateway context).
+2. **Source of truth:** store desired state in a strongly consistent, audited store; generate derived config/materialized views for fast reads (design a global api gateway context).
+3. **API/model:** define clear resources, idempotent APIs, schema versioning, and validation/admission rules (design a global api gateway context).
+4. **Propagation:** use pull/watch/push with versioned config, canary rollout, and automatic rollback on health degradation (design a global api gateway context).
+5. **Multi-tenancy & isolation:** per-tenant quotas, rate limits, namespaces, RBAC, and noisy-neighbor controls (design a global api gateway context).
+6. **Observability:** metrics/logs/traces for both control plane and data plane; audit trail for every change (design a global api gateway context).
+7. **Failure handling:** cache last-known-good config, safe defaults, circuit breakers, and regional failover (design a global api gateway context).
+
+## Architecture sketch
 ```text
-Client DNS → Anycast IP → Nearest regional gateway → TLS terminate → Route to healthy regional service → egress to backend
+Developers/CI -> Platform API/UI/CLI
+                    |
+              Control Plane (authz, validation, policy, workflow)
+                    |
+              Source of Truth (versioned config/state + audit)
+                    |
+        +-----------+-----------+
+        |                       |
+  Config distributor        Data Plane fleet (regional)
+  (watch/push/pull)         gateways/agents/runtimes
+        |                       |
+    canary/rollback         serve traffic using last-known-good
+        |                       |
+      metrics/alerts <-------- health/signals/SLOs
 ```
 
-## A concrete example
-Caddy or Envoy deployed in 3 cloud regions, each with a anycast IP `api.example.com`. A user in Europe hits the European gateway, which forwards to the `eu‑west‑1` service; if that region reports unhealthy, traffic automatically shifts to `eu‑central‑1`.
+## Key design decisions and trade-offs
+- Consistency vs availability in design a global api gateway: control-plane writes need correctness; data plane may use cached last-known-good.
+- Global vs regional control in design a global api gateway: global gives unified policy; regional gives blast-radius isolation and low latency.
+- Flexibility vs guardrails in design a global api gateway: platforms must be self-serve but prevent unsafe configs.
+- Push vs pull in design a global api gateway: push is fast; pull is simpler/resilient; hybrid often best.
+- Build vs buy for design a global api gateway: managed services speed delivery; custom gives control/cost optimization at scale.
 
-## Common mistakes
-- Relying on a single regional gateway as a SPOF.
-- Mis‑configuring health checks so traffic is sent to failing regions.
-- Ignoring DNS propagation delay when switching regions after a failover.
+## Failure modes and mitigations
+- Bad config rollout: schema validation, dry-run, canary, health-gated promotion, auto-rollback (design a global api gateway context).
+- Control-plane outage: data plane continues with cached config; control plane HA/multi-AZ (design a global api gateway context).
+- Region outage: regional isolation, failover runbooks, global DNS/traffic manager (design a global api gateway context).
+- Noisy tenant: quotas, rate limits, fair scheduling, per-tenant dashboards.
+- Secret/cert expiry: automated rotation, expiry alerts, overlap window.
+- Stale propagation: versioned config, convergence metrics, forced refresh.
 
-## What to watch (metrics)
-- Cross‑region request latency, regional error rates, health‑check failure rate, DNS TTL adherence, failover time.
+## Security and governance
+- RBAC/ABAC for humans and services; least privilege.
+- mTLS/service identity for internal components.
+- Signed artifacts/config, audit logs, immutable change history.
+- Policy-as-code admission (OPA/Kyverno/custom validators).
+- Secrets in vault/KMS; never in plain config or images.
+
+## What to watch (metrics / SLOs)
+- Control-plane API success/latency, config apply latency, convergence time.
+- Data-plane request success/latency p95/p99, error budget burn.
+- Rollout success/rollback rate, bad-config rejection count.
+- Per-tenant quota usage, throttles, noisy-neighbor signals.
+- Cert/secret expiry, drift detections, audit event completeness.
 
 ## 30-second interview answer
-"A global API gateway uses anycast DNS or centralized L7 routing to direct clients to the nearest healthy regional endpoint, with policy‑based fallbacks and centralized telemetry. I keep health checks aggressive, DNS TTLs short for fast failover, and centralize Observability so every region's metrics feed a single dashboard."
+"I'd design design a global api gateway with a clear control-plane/data-plane split: versioned desired state in an audited source of truth, validated and canary-rolled to regional data-plane agents that keep last-known-good config. I'd enforce tenancy, quotas, and RBAC, and make rollout safety first-class with health-gated promotion and auto-rollback. The senior/principal lens is blast-radius isolation, safe self-service, and operability under failure."
+
+## Senior-level follow-ups to expect
+- How do you do safe global rollout? (canary by region/tenant, automatic rollback) (design a global api gateway context)
+- What if control plane is down? (data plane uses cached config)
+- How do you prevent noisy neighbors? (quotas, rate limits, isolation)
+- How do you handle schema evolution? (versioned APIs, compatibility windows)
+- How do you prove compliance? (audit logs, policy-as-code, signed changes)

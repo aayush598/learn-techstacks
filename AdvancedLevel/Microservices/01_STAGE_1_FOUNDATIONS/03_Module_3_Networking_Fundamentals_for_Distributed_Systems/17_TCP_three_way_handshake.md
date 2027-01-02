@@ -1,38 +1,65 @@
-# TCP three-way handshake
+# TCP three way handshake
 
-> **TCP three-way handshake** · Module 3 — Networking Fundamentals for Distributed Systems
+> **TCP three way handshake** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-Before sending data, TCP opens a connection with a three-message exchange — SYN, SYN-ACK, ACK — so both sides agree on initial sequence numbers and buffer readiness.
+TCP three way handshake is a networking concept that directly affects how distributed systems connect, route, secure, and observe traffic. At senior level, treat it as a production capability: define the behavior, failure modes, and operating signals before rollout.
 
-## Why you care
-The handshake costs one full round-trip (RTT) before any application bytes flow. Across regions that latency is real, which is why connection pooling and TLS 1.3 / QUIC (0-RTT/1-RTT) matter so much.
+## Why you care (senior lens)
+Understanding TCP three way handshake helps you design systems that stay reachable, fast, and diagnosable under load and failure. It also gives you a precise language for incidents: you can say what broke, what degraded, and what to change.
 
 ## How it works, step by step
-1. **Client → Server `SYN`:** includes client's initial sequence number `x` and supported options (MSS, window scale, SACK).
-2. **Server → Client `SYN-ACK`:** acknowledges `x+1` and sends its own initial sequence number `y`.
-3. **Client → Server `ACK`:** acknowledges `y+1`; connection is now `ESTABLISHED`.
-4. Application data can now be sent; each side tracks sequence and ack numbers.
+1. Define what TCP three way handshake controls in the path: addressing, delivery, routing, security, naming, or performance.
+2. Identify where tcp three way handshake sits in the stack and which headers/metadata it adds or consumes.
+3. Trace a normal request path and mark where TCP three way handshake makes a decision.
+4. Trace a tcp three way handshake failure path: what happens when packets drop, latency spikes, config is wrong, or dependency is unavailable?
+5. Set safe defaults for tcp three way handshake (timeouts, limits, retries/backoff, validation) and make behavior observable.
+6. Test tcp three way handshake under load and failure (packet loss, node restart, misroute, cert expiry) before production.
 
 ## Picture the flow
 ```text
-Client                    Server
-  |---- SYN (seq=x) ------>|
-  |<--- SYN-ACK (seq=y, ack=x+1) ---|
-  |---- ACK (ack=y+1) ---->|
-  |=== ESTABLISHED, data flows ===|
+Client/Service
+  -> TCP three way handshake decision point
+  -> network path / policy / protocol behavior
+  -> destination service
+  -> response + metrics/logs
+Failure path: detect -> isolate layer -> apply safe fallback -> verify recovery
 ```
 
 ## A concrete example
-A service calling another across 80 ms RTT spends ~80 ms in the handshake alone before the first HTTP byte. Reusing a pooled connection avoids paying that on every request.
+In a microservices platform, a request from checkout to payments passes through TCP three way handshake-related behavior. During an incident, engineers check dashboards and packet/conn logs to confirm whether TCP three way handshake is the root cause or just where symptoms appear, then apply a safe config rollback or traffic shift.
 
-## Common mistakes
-- Counting handshake cost as zero when budgeting latency.
-- Forgetting SYN flood attacks: servers reserve state on SYN, mitigated by SYN cookies.
-- Treating a half-open connection as healthy without keepalive or timeouts.
+## Design decisions and trade-offs
+- Performance vs reliability for tcp three way handshake: aggressive tuning can reduce latency but increase fragility.
+- Security vs operability for tcp three way handshake: stricter controls improve safety but add config/debug complexity.
+- Simplicity vs flexibility for tcp three way handshake: simpler defaults are safer; custom tuning is needed at scale.
+- Operability: can on-call diagnose this in 5 minutes with existing dashboards?
+
+## Common mistakes (and how to avoid them)
+- Treating TCP three way handshake as theory only; not mapping it to real packets, configs, and failure symptoms.
+- Using defaults blindly for tcp three way handshake (timeouts, buffers, limits) without workload-based tuning.
+- No observability for tcp three way handshake: cannot prove whether the issue is network, app, or dependency.
+- Changing configs without rollback plan and blast-radius control.
+- Ignoring security implications (exposed ports, weak TLS, trust assumptions).
+
+## Production checklist
+- Define SLOs/alerts for tcp three way handshake-related signals.
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- Connection setup time (SYN to ESTABLISHED), SYN retransmits, SYN backlog overflows.
+- Latency p50/p95/p99, error rate, timeout rate, retransmit/drop rate.
+- Saturation: CPU, NIC, conntrack, file descriptors, queue depth.
+- Availability/SLO compliance and incident MTTR for this component.
+- Config drift count and failed change rollbacks.
 
-## 30-second interview answer
-"TCP opens with SYN, SYN-ACK, ACK to exchange initial sequence numbers and capabilities, costing one RTT before data flows. That is why I pool connections and care about RTT between regions; SYN floods are mitigated with SYN cookies."
+## Senior-level interview answer
+"TCP three way handshake matters because it sits on a real production path. I'd explain the mechanism, then the failure modes: how it behaves under loss/latency/misconfig, what signals expose it, and what safe fallback we use. At senior level I care about blast radius, observability, and rollbackable config changes."
+
+## Quick self-check
+- Can I draw the tcp three way handshake path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

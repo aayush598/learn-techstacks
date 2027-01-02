@@ -3,34 +3,62 @@
 > **Hedged requests** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-A hedged request sends the same request to two (or more) replicas in parallel and takes the first response, cancelling the losers — cutting tail latency caused by a single slow replica.
+Hedged requests is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-In large fleets, a small fraction of slow/GC-paused machines dominate p99 latency. Hedging masks those stragglers without waiting to detect they are slow, dramatically improving tail latency.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Hedged requests limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
 ## How it works, step by step
-1. Send the primary request to one replica.
-2. If no response arrives within a short hedge delay (e.g. p95 of normal latency), send a second copy to another replica.
-3. Return the first successful result to the caller.
-4. **Cancel** the still-running hedged request so it doesn't waste work.
-5. Only hedge **idempotent, read-only** operations (or deduplicate side effects).
+1. Identify the failure mode hedged requests addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define hedged requests trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for hedged requests (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply hedged requests at the right boundary (client, gateway, service, queue, DB).
+5. Provide hedged requests fallback/degraded behavior that preserves critical business actions.
+6. Test hedged requests with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-t=0     -> replica A (slow / GC pause)
-t=10ms  -> hedge to replica B -> responds at 15ms -> return B, cancel A
+Request -> dependency call
+  normal: success
+  failure signal (hedged requests trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-A storage system hedges reads after 10 ms; when one server stalls for 200 ms, the hedged copy on another server answers in 12 ms, keeping p99 low.
+Checkout depends on recommendations. Recommendations slow down to 5s. With hedged requests configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- Hedging non-idempotent writes (duplicate orders/payments).
-- Hedge delay too short (adds ~2× load on every request) or too long (doesn't beat the tail).
-- Not cancelling the losing request, wasting backend capacity during load spikes.
+## Design decisions and trade-offs
+- Resilience vs complexity in hedged requests: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in hedged requests: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in hedged requests: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using hedged requests without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing hedged requests with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- p99/p999 latency before vs after hedging, hedge rate (% of requests hedged), extra load factor, cancellation success.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"Hedged requests fire a duplicate to another replica after a short delay and take the first reply, cancelling the loser — masking slow stragglers to cut p99. I hedge only idempotent reads, tune the delay near p95, and always cancel to bound extra load."
+## Senior-level interview answer
+"For hedged requests, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

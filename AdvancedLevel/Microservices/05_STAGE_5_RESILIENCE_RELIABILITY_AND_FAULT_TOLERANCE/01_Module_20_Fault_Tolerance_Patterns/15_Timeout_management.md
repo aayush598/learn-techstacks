@@ -3,35 +3,62 @@
 > **Timeout management** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-A timeout caps how long a caller will wait for an operation before giving up, releasing resources and preventing one slow call from blocking everything behind it.
+Timeout management is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-Without timeouts, a hung dependency holds threads/connections indefinitely, exhausting the caller and cascading failure. Timeouts are the most fundamental resilience control.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Timeout management limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
-## How to set timeouts well
-1. **Base on the SLO/latency budget:** connect timeout (short, e.g. 100–500 ms) and read/request timeout tuned to the caller's deadline.
-2. **Propagate deadlines** downstream so total work fits the end-to-end budget.
-3. **Keep timeouts shorter than upstream timeouts** (child < parent) to avoid useless work.
-4. **Include retries in the budget:** `deadline / attempts` or an overall deadline.
-5. **Tune with real p99/p999 data**, not guesses; adjust as dependencies change.
-6. **Cancel work on timeout** (abort the HTTP request/context) so the backend isn't left doing orphaned work.
+## How it works, step by step
+1. Identify the failure mode timeout management addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define timeout management trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for timeout management (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply timeout management at the right boundary (client, gateway, service, queue, DB).
+5. Provide timeout management fallback/degraded behavior that preserves critical business actions.
+6. Test timeout management with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-Caller deadline 1000ms -> connect 200ms -> read 600ms -> leave margin for retry/fallback
-   (child timeouts < parent deadline; cancel on expiry)
+Request -> dependency call
+  normal: success
+  failure signal (timeout management trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-An API gateway has a 2 s deadline, calls service A with 1.2 s timeout and service B with 800 ms timeout in parallel, leaving margin to assemble a degraded response before 2 s.
+Checkout depends on recommendations. Recommendations slow down to 5s. With timeout management configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- No timeout at all (infinite hang → thread exhaustion).
-- Timeouts too long (users give up, resources held) or too short (false failures on normal p99 tail).
-- Retries that ignore the overall deadline, extending total latency beyond what the caller accepts.
+## Design decisions and trade-offs
+- Resilience vs complexity in timeout management: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in timeout management: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in timeout management: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using timeout management without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing timeout management with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Timeout rate per dependency, latency p99/p999 vs timeout setting, cancelled-work rate, deadline-exceeded count.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"I set connect and request timeouts from the SLO/deadline budget, keep child timeouts shorter than parent deadlines, include retries in the budget, and cancel work on expiry — tuned to real tail latency to avoid both hangs and false timeouts."
+## Senior-level interview answer
+"For timeout management, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

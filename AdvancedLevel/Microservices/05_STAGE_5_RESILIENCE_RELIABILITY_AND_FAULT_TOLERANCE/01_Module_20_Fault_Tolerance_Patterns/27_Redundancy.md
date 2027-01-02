@@ -3,35 +3,62 @@
 > **Redundancy** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-Redundancy means having more than one copy of every critical component so the failure of any single one doesn't take the system down — the foundation of availability.
+Redundancy is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-Hardware fails, instances die, AZs go dark. Without redundancy there is no way to survive a failure without user-visible downtime; redundancy enables failover and self-healing.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Redundancy limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
-## Dimensions of redundancy
-1. **Compute:** multiple instances behind a load balancer (active-active / N+1 capacity).
-2. **Data:** replicated databases/storage (sync for RPO≈0, async for lower latency).
-3. **Network:** multiple AZs, redundant links/DNS/LBs.
-4. **Geography:** multi-region for disaster recovery and regional isolation.
-5. **Capacity margin (N+1 / N+2):** enough spare headroom to absorb a failure without overload.
+## How it works, step by step
+1. Identify the failure mode redundancy addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define redundancy trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for redundancy (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply redundancy at the right boundary (client, gateway, service, queue, DB).
+5. Provide redundancy fallback/degraded behavior that preserves critical business actions.
+6. Test redundancy with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-                    +--> Instance B (AZ-b)
-Client -> LB ------+--> Instance C (AZ-c)   (one fails -> others absorb load)
-                    +--> [spare capacity N+1]
+Request -> dependency call
+  normal: success
+  failure signal (redundancy trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-A stateless API runs 6 pods across 3 AZs on nodes sized so losing an entire AZ still leaves 4 pods with enough headroom to serve full traffic at p99 < 200 ms.
+Checkout depends on recommendations. Recommendations slow down to 5s. With redundancy configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- Redundant instances all in one AZ or on one host (correlated failure).
-- No spare capacity: N instances at 95% utilization means losing one overloads the rest.
-- Redundant compute backed by a single non-redundant DB or SPOF.
+## Design decisions and trade-offs
+- Resilience vs complexity in redundancy: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in redundancy: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in redundancy: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using redundancy without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing redundancy with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Instance/AZ/region count, utilization headroom (N+1 check), correlated-failure exposure, replication health.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"Redundancy duplicates critical compute, data, network, and geography with N+1 capacity margin so any single failure is absorbed. I spread across failure domains and verify spare headroom, since redundant boxes in one AZ or at 95% load aren't truly redundant."
+## Senior-level interview answer
+"For redundancy, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

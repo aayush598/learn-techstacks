@@ -3,34 +3,65 @@
 > **Container fundamentals** · Module 23 — Docker and Containerization
 
 ## The idea in plain words
-A container is an isolated process (or group of processes) packaged with everything it needs to run — code, runtime, libraries, config — sharing the host kernel but with its own view of the system.
+Container fundamentals is a containerization concept that explains how application packages run consistently across environments. At senior level, you treat it as an isolation, supply-chain, and operations primitive—not just a developer convenience.
 
-## Why you care
-Containers solve "works on my machine" by making the app plus its dependencies a single portable, immutable unit that behaves the same in dev, CI, and production.
+## Why you care (senior lens)
+In production, container issues show up as image bloat, slow startup, secret leaks, noisy-neighbor resource fights, and insecure runtime defaults. Understanding container fundamentals helps you ship smaller, safer, faster, debuggable workloads.
 
-## What a container provides
-1. **Isolation:** namespaces give a private PID, network, mount, UTS, IPC, and user view.
-2. **Resource control:** cgroups cap CPU, memory, I/O, and PIDs.
-3. **Packaging:** an OCI image bundles root filesystem + metadata + entrypoint.
-4. **Layers:** immutable stacked filesystem layers with a writable container layer on top.
-5. **Lifecycle:** create → start → run → stop → remove; one primary process (PID 1).
+## How it works, step by step
+1. Define the workload contract for container fundamentals: image, process, env vars, ports, volumes, health checks.
+2. Build/package artifacts for container fundamentals reproducibly (pinned base image, deterministic layers, minimal runtime).
+3. Runtime uses Linux primitives for container fundamentals (namespaces/cgroups/filesystems/capabilities) to isolate and limit process.
+4. Networking/storage for container fundamentals are attached explicitly; secrets/config injected at runtime, not baked into images.
+5. Observe container fundamentals startup, health, resource usage, and logs; enforce policies (non-root, read-only FS, limits).
+6. For container fundamentals incidents, debug by layer: build -> image -> runtime -> kernel resource -> network/storage.
 
 ## Picture the flow
 ```text
-Dockerfile -> build -> OCI image (layers) -> run -> container (isolated process + cgroups)
-   (same image runs identically in dev, CI, prod)
+Dockerfile / image spec
+  -> build layers (container fundamentals concern)
+  -> push to registry (scan/sign)
+  -> runtime pulls image
+  -> create container: namespaces + cgroups + mount + network
+  -> process runs with limits/healthchecks
+  -> logs/metrics/events for debugging
 ```
 
 ## A concrete example
-`docker run -p 8080:8080 --memory=512m myapp:1.2` starts a container with its own filesystem, network port mapping, and a 512 MB memory cap.
+A service image was 2GB and started in 90s. By applying container fundamentals best practices (smaller base, layer ordering, no build tools in runtime, explicit healthcheck, resource limits), image dropped to 200MB and startup to 8s. A later incident was debugged by checking container limits and OOM events instead of guessing app code.
 
-## Common mistakes
-- Running multiple unrelated services in one container (defeats isolation/scaling; use pods/orchestration).
-- Treating the container's writable layer as durable storage (use volumes).
-- Running as root with no resource limits.
+## Design decisions and trade-offs
+- Convenience vs security for container fundamentals: fast defaults often run too privileged.
+- Image size vs debuggability: minimal images are safer but need good observability/tools strategy (container fundamentals context).
+- Immutability vs runtime flexibility: immutable images are reproducible; runtime config must be injected cleanly (container fundamentals context).
+- Density vs isolation: higher container density saves cost but increases noisy-neighbor risk (container fundamentals context).
+
+## Common mistakes (and how to avoid them)
+- Running container fundamentals as root and giving excessive capabilities.
+- Baking secrets into images or ENV for container fundamentals.
+- No healthcheck/readiness signal for container fundamentals; broken containers receive traffic.
+- No CPU/memory limits for container fundamentals; one container starves or OOMs node.
+- Using `latest` tags for container fundamentals; deployments become non-reproducible.
+- Ignoring image scanning/signing and supply-chain provenance for container fundamentals.
+
+## Production checklist
+- Non-root user, minimal capabilities, read-only filesystem where possible.
+- Pinned base image, SBOM/scan, and signed/provenance-tracked image.
+- Resource requests/limits and health/readiness probes defined.
+- Logs/metrics/traces emitted to stdout/collector.
+- Runbook for image pull failures, OOMKilled, crash loops, and registry outages.
 
 ## What to watch (metrics)
-- Startup time, image size, memory/CPU utilization vs limits, container restart rate.
+- Container restart count, OOMKilled events, crash-loop rate.
+- CPU throttling, memory RSS/working set, disk I/O.
+- Image pull time/failures, startup latency, readiness time.
+- Vulnerability/severity counts in image scans.
 
-## 30-second interview answer
-"A container is an isolated process packaged with its dependencies as an OCI image, using namespaces for isolation and cgroups for limits; it gives a portable, immutable unit that runs identically everywhere without a guest OS."
+## Senior-level interview answer
+"Container fundamentals is part of the container execution model. I explain it from build to runtime: what the artifact contains, how the kernel isolates/limits it, and what can fail in production. Senior engineers care about secure defaults, reproducible images, resource limits, and fast debugging when containers fail."
+
+## Quick self-check
+- Can I explain container fundamentals from image build to runtime process?
+- Do I know the secure default settings (user, caps, FS, secrets)?
+- What are the top 3 failure modes and how do I detect them?
+- Can I reduce image size/startup time without breaking debuggability?

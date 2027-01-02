@@ -1,35 +1,66 @@
-# Resource limits
+# CPU throttling
 
-> **Cluster scheduling** · Module 24 — Kubernetes Beginner to Advanced
+> **CPU throttling** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-Resource limits cap the maximum CPU and memory a pod may use — the Linux cgroup enforcement that prevents a single pod from starving the node or other pods.
+CPU throttling is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability.
 
-## Why you care
-Without limits, a memory leak or CPU‑intensive workload can exhaust node resources, cause OOM kills, or throttle the entire cluster; limits also determine the QoS tier and eviction ordering.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing cpu throttling lets you design safe defaults and debug fast.
 
-## How they work
-1. `resources.limits` sets hard caps; the Linux cgroup enforces them.
-2. If a pod exceeds its memory limit, the OOM killer selects a victim (often the pod itself) based on QoS tier.
-3. CPU limits are enforced via CPU quotas; the pod can burst up to its request, but is throttled beyond the limit.
-4. `terminationGracePeriodSeconds` gives the pod time to cleanly exit when a node is under pressure.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for cpu throttling.
+2. API server validates/admit cpu throttling changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired cpu throttling state.
+4. Kubelet/runtime executes pods for cpu throttling; CNI/CSI/CRI handle network/storage/runtime.
+5. Health, rollout, and scaling signals continuously adjust cpu throttling behavior.
+6. On cpu throttling failure, inspect events, pod status, logs, describe, metrics, and recent config changes.
 
 ## Picture the flow
 ```text
-Pod: requests 250m CPU, limits 500m CPU -> cgroup CPU quota = 500m; usage > 500m -> throttled
-   memory: requests 128Mi, limits 512Mi -> if usage > 512Mi -> OOM kill (QoS tier decides victim)
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> cpu throttling behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-A data‑processing pod with `limits: cpu: 1, memory: 2Gi` will be throttled at 1 CPU core and OOM‑killed if it tries to use >2 GiB, protecting the node from being drained.
+A team rolled out a change related to cpu throttling. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate.
 
-## Common mistakes
-- Setting limits too low (frequent OOM/throttling → pod restarts, SLA breaches).
-- Setting requests = limits always (Guaranteed tier) — may be intended for latency‑critical pods but reduces scheduler flexibility.
-- No `terminationGracePeriod` + OOM kill race (pod killed before finishing in‑flight requests).
+## Design decisions and trade-offs
+- Simplicity vs control in cpu throttling: managed defaults are easy; production needs explicit settings.
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (cpu throttling context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (cpu throttling context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (cpu throttling context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for cpu throttling without understanding behavior.
+- Missing requests/limits/probes/securityContext for cpu throttling.
+- No rollout strategy or rollback plan for cpu throttling.
+- Weak RBAC/secrets handling around cpu throttling.
+- No observability (events/metrics/logs) for cpu throttling.
+- Treating YAML as static; ignoring reconciliation/drift for cpu throttling.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- OOM kill count, CPU throttling time %, OOMScoreAdj per QoS tier, eviction rate, process exit codes.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to cpu throttling.
 
-## 30-second interview answer
-"Resource limits cap the maximum CPU/memory a pod may use via cgroups; exceeding memory triggers OOM kill (ordered by QoS tier), exceeding CPU throttles the workload. I set limits with headroom above requests and tune grace periods so pods can exit cleanly under pressure."
+## Senior-level interview answer
+"CPU throttling is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable."
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for cpu throttling?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

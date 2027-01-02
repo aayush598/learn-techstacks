@@ -3,33 +3,64 @@
 > **Scheduler** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-The kube-scheduler watches for newly created Pods with no node assigned and picks the best node for each, based on constraints (requests, taints, affinity) and scoring preferences.
+Scheduler is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability.
 
-## Why you care
-Scheduling decisions affect availability, latency (data locality/zone spread), resource utilization, and cost. Poor placement causes Pending pods, hot nodes, or correlated AZ failures.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing scheduler lets you design safe defaults and debug fast.
 
-## How it decides (two phases)
-1. **Filtering (predicates):** eliminate nodes that can't run the pod — insufficient CPU/memory, untolerated taints, node selector/affinity mismatch, volume/zone constraints.
-2. **Scoring (priorities):** rank feasible nodes — least allocated resources, image locality, zone spreading (`TopologySpreadConstraints`/pod anti-affinity), balanced resource usage.
-3. **Binding:** assign the pod to the highest-scoring node (via the API server).
-4. **Plugins/extensibility:** scheduling framework plugins and custom schedulers via `schedulerName`.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for scheduler.
+2. API server validates/admit scheduler changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired scheduler state.
+4. Kubelet/runtime executes pods for scheduler; CNI/CSI/CRI handle network/storage/runtime.
+5. Health, rollout, and scaling signals continuously adjust scheduler behavior.
+6. On scheduler failure, inspect events, pod status, logs, describe, metrics, and recent config changes.
 
 ## Picture the flow
 ```text
-Unscheduled Pod -> Filtering (feasible nodes) -> Scoring (rank) -> Bind to best node
-   -> kubelet on that node starts it
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> scheduler behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-A Deployment with `topologySpreadConstraints` across zones and pod anti-affinity spreads 6 replicas 2-per-AZ, so losing one AZ leaves 4 healthy replicas rather than all 6 in one zone.
+A team rolled out a change related to scheduler. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate.
 
-## Common mistakes
-- No resource `requests` → scheduler guesses poorly and overcommits nodes.
-- Over-constraining with strict affinity so pods stay Pending.
-- Ignoring topology spread → all replicas land on one node/AZ (correlated failure).
+## Design decisions and trade-offs
+- Simplicity vs control in scheduler: managed defaults are easy; production needs explicit settings.
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (scheduler context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (scheduler context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (scheduler context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for scheduler without understanding behavior.
+- Missing requests/limits/probes/securityContext for scheduler.
+- No rollout strategy or rollback plan for scheduler.
+- Weak RBAC/secrets handling around scheduler.
+- No observability (events/metrics/logs) for scheduler.
+- Treating YAML as static; ignoring reconciliation/drift for scheduler.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- Pending pod count/time, scheduling latency, preemption count, node utilization balance, failed-filter reasons.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to scheduler.
 
-## 30-second interview answer
-"The scheduler filters nodes by hard constraints (requests, taints, affinity, volumes) then scores feasible ones (resource balance, locality, topology spread) and binds the pod; I set accurate requests and use topology spread/anti-affinity to avoid correlated failures."
+## Senior-level interview answer
+"Scheduler is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable."
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for scheduler?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

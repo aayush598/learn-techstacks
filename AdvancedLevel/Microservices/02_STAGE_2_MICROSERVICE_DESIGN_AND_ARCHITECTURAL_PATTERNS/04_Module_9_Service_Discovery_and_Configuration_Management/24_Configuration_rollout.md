@@ -3,34 +3,61 @@
 > **Configuration rollout** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-Configuration rollout is the controlled, staged delivery of a config change across instances — canary first, then progressively to the whole fleet — while watching for bad effects.
+Configuration rollout is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-A bad config can break every instance instantly. Staged rollout with health gates catches problems on a small slice so you can stop or roll back before the entire fleet is affected.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Configuration rollout prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
-## Rollout strategy
-1. **Validate & version** the change first.
-2. **Canary/targeted cohort:** apply to a small percentage or specific instances/region.
-3. **Monitor SLIs:** error rate, latency, saturation, business metrics vs baseline.
-4. **Progressive steps:** 1% → 10% → 50% → 100%, gated on health checks (auto-halt on regression).
-5. **Complete & clean up:** record active version, retire superseded config.
+## How it works, step by step
+1. Define the source of truth for configuration rollout (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate configuration rollout changes (schema, policy, canary) before broad rollout.
+5. Handle configuration rollout failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe configuration rollout propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Validate -> 1% canary -> SLI check -> 10% -> 50% -> 100%
-   (any regression: auto-halt + rollback to previous version)
+Source of truth -> publish configuration rollout update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-AWS AppConfig rolls a new `rate_limit` to 5% of instances, watches 5xx and latency for 2 minutes, then proceeds to 100% — automatically halting if 5xx rises.
+A rollout changed DB endpoint config. Without controlled configuration rollout, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Big-bang config push to all instances with no canary or monitoring gate.
-- No rollback automation or version tracking during rollout.
-- Refresh storms from synchronized polling (add jitter).
+## Design decisions and trade-offs
+- Freshness vs stability in configuration rollout: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in configuration rollout: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in configuration rollout: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from configuration rollout.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Rollout progress %, SLI delta per cohort, auto-halt/rollback events, version skew during rollout.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"I roll out config progressively — canary cohort first, then gated steps to 100% — with automated SLI checks that halt and roll back on regression, plus jitter to avoid refresh storms."
+## Senior-level interview answer
+"At senior level, configuration rollout is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

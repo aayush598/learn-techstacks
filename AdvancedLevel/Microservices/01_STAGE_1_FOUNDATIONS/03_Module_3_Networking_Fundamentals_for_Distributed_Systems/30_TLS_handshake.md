@@ -3,34 +3,63 @@
 > **TLS handshake** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-The TLS handshake is the negotiation at the start of a secure connection where client and server authenticate, agree on algorithms, and derive shared encryption keys before any HTTP data is sent.
+TLS handshake is a networking concept that directly affects how distributed systems connect, route, secure, and observe traffic. At senior level, treat it as a production capability: define the behavior, failure modes, and operating signals before rollout.
 
-## Why you care
-It costs 1 RTT in TLS 1.3 (2 RTT in TLS 1.2) and is a common source of latency and compatibility failures. Understanding it helps you tune session resumption and debug handshake errors.
+## Why you care (senior lens)
+Understanding TLS handshake helps you design systems that stay reachable, fast, and diagnosable under load and failure. It also gives you a precise language for incidents: you can say what broke, what degraded, and what to change.
 
-## How it works, step by step (TLS 1.3)
-1. **ClientHello:** offers TLS versions, cipher suites, key shares, and SNI (server name).
-2. **ServerHello + Certificate + Finished:** server picks parameters, sends its certificate, proves key possession; everything after ServerHello is encrypted.
-3. **Client verifies** the certificate chain/hostname, completes key exchange, sends Finished.
-4. Encrypted application data (HTTP) now flows with AEAD symmetric ciphers.
-5. **Session resumption / PSK** lets a returning client skip full certificate exchange (1-RTT or 0-RTT).
+## How it works, step by step
+1. Define what TLS handshake controls in the path: addressing, delivery, routing, security, naming, or performance.
+2. Identify where tls handshake sits in the stack and which headers/metadata it adds or consumes.
+3. Trace a normal request path and mark where TLS handshake makes a decision.
+4. Trace a tls handshake failure path: what happens when packets drop, latency spikes, config is wrong, or dependency is unavailable?
+5. Set safe defaults for tls handshake (timeouts, limits, retries/backoff, validation) and make behavior observable.
+6. Test tls handshake under load and failure (packet loss, node restart, misroute, cert expiry) before production.
 
 ## Picture the flow
 ```text
-ClientHello (SNI, key share) -> ServerHello + Cert (encrypted) -> Finished
-   -> 1 RTT -> application data (AES-GCM / ChaCha20-Poly1305)
+Client/Service
+  -> TLS handshake decision point
+  -> network path / policy / protocol behavior
+  -> destination service
+  -> response + metrics/logs
+Failure path: detect -> isolate layer -> apply safe fallback -> verify recovery
 ```
 
 ## A concrete example
-A client with 100 ms RTT to a server pays ~100 ms for a fresh TLS 1.3 handshake; session tickets or connection reuse drop that to ~0 ms on subsequent requests.
+In a microservices platform, a request from checkout to payments passes through TLS handshake-related behavior. During an incident, engineers check dashboards and packet/conn logs to confirm whether TLS handshake is the root cause or just where symptoms appear, then apply a safe config rollback or traffic shift.
 
-## Common mistakes
-- Allowing obsolete TLS 1.0/1.1 or weak ciphers for legacy compatibility.
-- Ignoring SNI when hosting multiple certs on one IP.
-- Using 0-RTT for non-idempotent requests (replay vulnerability).
+## Design decisions and trade-offs
+- Performance vs reliability for tls handshake: aggressive tuning can reduce latency but increase fragility.
+- Security vs operability for tls handshake: stricter controls improve safety but add config/debug complexity.
+- Simplicity vs flexibility for tls handshake: simpler defaults are safer; custom tuning is needed at scale.
+- Operability: can on-call diagnose this in 5 minutes with existing dashboards?
+
+## Common mistakes (and how to avoid them)
+- Treating TLS handshake as theory only; not mapping it to real packets, configs, and failure symptoms.
+- Using defaults blindly for tls handshake (timeouts, buffers, limits) without workload-based tuning.
+- No observability for tls handshake: cannot prove whether the issue is network, app, or dependency.
+- Changing configs without rollback plan and blast-radius control.
+- Ignoring security implications (exposed ports, weak TLS, trust assumptions).
+
+## Production checklist
+- Define SLOs/alerts for tls handshake-related signals.
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- Handshake duration, full vs resumed handshake ratio, TLS alert errors, protocol/cipher versions.
+- Latency p50/p95/p99, error rate, timeout rate, retransmit/drop rate.
+- Saturation: CPU, NIC, conntrack, file descriptors, queue depth.
+- Availability/SLO compliance and incident MTTR for this component.
+- Config drift count and failed change rollbacks.
 
-## 30-second interview answer
-"TLS 1.3 negotiates versions/ciphers, authenticates the server via certificate, and derives symmetric keys in 1 RTT (0-RTT with resumption); TLS 1.2 takes 2 RTT. I keep TLS 1.2+, enable session resumption, and restrict 0-RTT to idempotent requests."
+## Senior-level interview answer
+"TLS handshake matters because it sits on a real production path. I'd explain the mechanism, then the failure modes: how it behaves under loss/latency/misconfig, what signals expose it, and what safe fallback we use. At senior level I care about blast radius, observability, and rollbackable config changes."
+
+## Quick self-check
+- Can I draw the tls handshake path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

@@ -1,37 +1,66 @@
 # DNS resolution
 
-> **Cluster networking** · Module 24 — Kubernetes Beginner to Advanced
+> **DNS resolution** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-DNS resolution in Kubernetes translates service and pod names into IP addresses via CoreDNS, using search domains, Ndots, and forwarders so pods can reach each other and the outside world without hard-coded IPs.
+DNS resolution is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability (dns resolution context).
 
-## Why you care
-Every intra-cluster call starts with a DNS query; its latency, cache behavior, and domain configuration directly affect application performance and reliability.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing dns resolution lets you design safe defaults and debug fast (dns resolution context).
 
-## How it works
-1. **Base domain:** `cluster.local` (set at cluster creation).
-2. **Search list:** `ns.svc.cluster.local`, `svc.cluster.local`, `cluster.local` (from `/etc/resolv.conf` via `ndots`).
-3. **Ndots:** controls when the search list is appended; `ndots:5` means only names with ≥5 dots are treated as FQDN (others get search domains prepended).
-4. **autopath:** if enabled, omits search list for names that already contain a dot, speeding up external lookups.
-5. **Forwarders:** send queries outside the cluster to on-prem or ISP DNS; split-horizon splits internal vs external answers.
-6. **Negative caching:** caches NXDOMAIN for a TTL, reducing redundant queries.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for dns resolution (dns resolution context).
+2. API server validates/admit dns resolution changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired dns resolution state (dns resolution context).
+4. Kubelet/runtime executes pods for dns resolution; CNI/CSI/CRI handle network/storage/runtime (dns resolution context).
+5. Health, rollout, and scaling signals continuously adjust dns resolution behavior (dns resolution context).
+6. On dns resolution failure, inspect events, pod status, logs, describe, metrics, and recent config changes (dns resolution context).
 
 ## Picture the flow
 ```text
-Pod -> "orders" -> CoreDNS -> search domains -> orders.default.svc.cluster.local -> 10.96.1.20
-   external "api.example.com" -> forward to upstream DNS (split-horizon if autopath)
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> dns resolution behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-`curl http://api.example.com/` from a pod; if `autopath` is enabled and the name contains a dot, CoreDNS directly forwards to the external DNS resolver without prepending `cluster.local`.
+A team rolled out a change related to dns resolution. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate (dns resolution context).
 
-## Common mistakes
-- `ndots:5` causing external names with ≤4 dots to be needlessly searched in cluster domains (extra latency, NXDOMAIN storms).
-- No `forwardPlugin` / upstream DNS config → all external queries go through cluster DNS, becoming a bottleneck.
-- Missing `split horizon` → internal and external names collide, causing resolution failures.
+## Design decisions and trade-offs
+- Simplicity vs control in dns resolution: managed defaults are easy; production needs explicit settings (dns resolution context).
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (dns resolution context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (dns resolution context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (dns resolution context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for dns resolution without understanding behavior.
+- Missing requests/limits/probes/securityContext for dns resolution.
+- No rollout strategy or rollback plan for dns resolution.
+- Weak RBAC/secrets handling around dns resolution.
+- No observability (events/metrics/logs) for dns resolution.
+- Treating YAML as static; ignoring reconciliation/drift for dns resolution.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- DNS query latency p99, NXDOMAIN rate, cache hit ratio, forwarder failure rate, query volume vs cluster DNS capacity.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to dns resolution.
 
-## 30-second interview answer
-"CoreDNS resolves names using cluster.local base domain, search list, and Ndots to decide when to apply search vs treat as FQDN; autopath and forwarders/upstream DNS handle external lookups. I tune ndots/autopath and split-horizon forwarders to keep external lookups fast and avoid cluster-domain pollution."
+## Senior-level interview answer
+"DNS resolution is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable." (dns resolution context)
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for dns resolution?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

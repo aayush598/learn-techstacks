@@ -1,37 +1,65 @@
-# HTTP and 1.1
+# HTTP and 11
 
-> **HTTP and 1.1** · Module 3 — Networking Fundamentals for Distributed Systems
+> **HTTP and 11** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-HTTP/1.1 is the classic text-based request/response protocol on the web. A client sends a method, path, headers, and optional body; a server replies with a status code, headers, and body over TCP.
+HTTP and 11 is a networking concept that directly affects how distributed systems connect, route, secure, and observe traffic. At senior level, treat it as a production capability: define the behavior, failure modes, and operating signals before rollout.
 
-## Why you care
-It is still everywhere (APIs, debugging with `curl`, proxies). Knowing its limits — one response at a time per connection, repeated headers, no header compression — explains why HTTP/2 and HTTP/3 exist.
+## Why you care (senior lens)
+Understanding HTTP and 11 helps you design systems that stay reachable, fast, and diagnosable under load and failure. It also gives you a precise language for incidents: you can say what broke, what degraded, and what to change.
 
 ## How it works, step by step
-1. Client opens (or reuses) a TCP connection.
-2. Client sends a textual request: method + path + `Host` + headers + body.
-3. Server parses it, runs application logic, and returns status + headers + body.
-4. With `Connection: keep-alive` (default in 1.1), the same connection handles another request in order.
-5. Chunked transfer encoding streams the response body without knowing length up front.
+1. Define what HTTP and 11 controls in the path: addressing, delivery, routing, security, naming, or performance.
+2. Identify where http and 11 sits in the stack and which headers/metadata it adds or consumes.
+3. Trace a normal request path and mark where HTTP and 11 makes a decision.
+4. Trace a http and 11 failure path: what happens when packets drop, latency spikes, config is wrong, or dependency is unavailable?
+5. Set safe defaults for http and 11 (timeouts, limits, retries/backoff, validation) and make behavior observable.
+6. Test http and 11 under load and failure (packet loss, node restart, misroute, cert expiry) before production.
 
 ## Picture the flow
 ```text
-TCP -> "GET /orders/42 HTTP/1.1\r\nHost: api.shop.com\r\n..."
-   -> "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n...{...}"
-   -> next request on same conn (sequential)
+Client/Service
+  -> HTTP and 11 decision point
+  -> network path / policy / protocol behavior
+  -> destination service
+  -> response + metrics/logs
+Failure path: detect -> isolate layer -> apply safe fallback -> verify recovery
 ```
 
 ## A concrete example
-`curl -v https://api.shop.com/orders/42` shows the literal HTTP/1.1 request and response lines, headers, and status — the simplest way to debug an API contract.
+In a microservices platform, a request from checkout to payments passes through HTTP and 11-related behavior. During an incident, engineers check dashboards and packet/conn logs to confirm whether HTTP and 11 is the root cause or just where symptoms appear, then apply a safe config rollback or traffic shift.
 
-## Common mistakes
-- Forgetting `Host` is required in HTTP/1.1 (enables virtual hosting).
-- Assuming parallel requests on one HTTP/1.1 connection — they are serialized; browsers open multiple connections (6 per host).
-- Not setting `Content-Length` or chunked encoding correctly, causing hangs.
+## Design decisions and trade-offs
+- Performance vs reliability for http and 11: aggressive tuning can reduce latency but increase fragility.
+- Security vs operability for http and 11: stricter controls improve safety but add config/debug complexity.
+- Simplicity vs flexibility for http and 11: simpler defaults are safer; custom tuning is needed at scale.
+- Operability: can on-call diagnose this in 5 minutes with existing dashboards?
+
+## Common mistakes (and how to avoid them)
+- Treating HTTP and 11 as theory only; not mapping it to real packets, configs, and failure symptoms.
+- Using defaults blindly for http and 11 (timeouts, buffers, limits) without workload-based tuning.
+- No observability for http and 11: cannot prove whether the issue is network, app, or dependency.
+- Changing configs without rollback plan and blast-radius control.
+- Ignoring security implications (exposed ports, weak TLS, trust assumptions).
+
+## Production checklist
+- Define SLOs/alerts for http and 11-related signals.
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- Requests per connection, connection churn, bytes of header overhead, 4xx/5xx by status.
+- Latency p50/p95/p99, error rate, timeout rate, retransmit/drop rate.
+- Saturation: CPU, NIC, conntrack, file descriptors, queue depth.
+- Availability/SLO compliance and incident MTTR for this component.
+- Config drift count and failed change rollbacks.
 
-## 30-second interview answer
-"HTTP/1.1 is a text-based, sequential request/response protocol over TCP with persistent connections and chunked encoding. Its limits — no multiplexing and repeated uncompressed headers — motivated HTTP/2's binary frames and HTTP/3's QUIC transport."
+## Senior-level interview answer
+"HTTP and 11 matters because it sits on a real production path. I'd explain the mechanism, then the failure modes: how it behaves under loss/latency/misconfig, what signals expose it, and what safe fallback we use. At senior level I care about blast radius, observability, and rollbackable config changes."
+
+## Quick self-check
+- Can I draw the http and 11 path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

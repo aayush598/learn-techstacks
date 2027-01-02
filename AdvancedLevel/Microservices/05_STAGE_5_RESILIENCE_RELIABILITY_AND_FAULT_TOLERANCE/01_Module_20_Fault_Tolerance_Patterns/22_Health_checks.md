@@ -3,38 +3,62 @@
 > **Health checks** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-Health checks let the platform and load balancers determine whether an instance is alive and able to serve traffic, so dead or unhealthy instances are restarted or removed from rotation.
+Health checks is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-Fast, accurate health detection is how failover, auto-healing, and safe rollouts work. Bad health checks either route traffic to broken instances or restart healthy ones, causing outages.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Health checks limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
-## Check styles
-1. **Push / heartbeat:** instance periodically reports liveness; missed heartbeats = unhealthy (TTL lease).
-2. **Pull / active probe:** orchestrator or LB calls an endpoint (`/health`, `/ready`) or opens TCP.
-3. **Shallow vs deep:** shallow checks process liveness; deep checks verify critical dependencies (use sparingly to avoid cascading removal).
-
-## Design rules
-- Separate **liveness** (restart me), **readiness** (route to me), and **startup** (still initializing) checks.
-- Make probes lightweight, fast, and not dependent on unrelated services.
-- Tune interval, timeout, failure threshold, and success threshold to avoid flapping.
-- Protect health endpoints from unauthenticated info leakage.
+## How it works, step by step
+1. Identify the failure mode health checks addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define health checks trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for health checks (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply health checks at the right boundary (client, gateway, service, queue, DB).
+5. Provide health checks fallback/degraded behavior that preserves critical business actions.
+6. Test health checks with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-Probe/heartbeat -> pass: stay in rotation | fail N times: remove from LB / restart
-   -> recover M times: rejoin rotation
+Request -> dependency call
+  normal: success
+  failure signal (health checks trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-Kubernetes probes `/ready` every 5 s (3 failures → remove from Service endpoints) and `/live` every 10 s (3 failures → restart the container), with a startup probe for slow boot.
+Checkout depends on recommendations. Recommendations slow down to 5s. With health checks configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- One combined health endpoint causing healthy pods to be killed when a dependency blips.
-- Too-aggressive thresholds → flapping and cascading restarts.
-- Deep health checks that mark every instance unhealthy when one shared DB hiccups.
+## Design decisions and trade-offs
+- Resilience vs complexity in health checks: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in health checks: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in health checks: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using health checks without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing health checks with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Health-check pass rate, restart rate, endpoint add/remove churn, false-positive/false-negative detections.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"Health checks detect dead/unready instances via heartbeats or active probes. I separate liveness (restart), readiness (routing), and startup probes, keep checks lightweight and dependency-decoupled, and tune thresholds to avoid flapping."
+## Senior-level interview answer
+"For health checks, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

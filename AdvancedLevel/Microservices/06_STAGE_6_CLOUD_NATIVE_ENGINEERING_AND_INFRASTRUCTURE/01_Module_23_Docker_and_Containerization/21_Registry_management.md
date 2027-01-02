@@ -1,37 +1,67 @@
 # Registry management
 
-> **Container security** · Module 23 — Docker and Containerization
+> **Registry management** · Module 23 — Docker and Containerization
 
 ## The idea in plain words
-An image registry stores, distributes, and governs OCI images — handling authentication, access control, tagging/immutability, replication, scanning, and retention.
+Registry management is a containerization concept that explains how application packages run consistently across environments. At senior level, you treat it as an isolation, supply-chain, and operations primitive—not just a developer convenience.
 
-## Why you care
-The registry is the supply-chain hub between build and deploy. Poor governance (public write access, mutable `latest`, no retention) leads to tampering, bloat, and unreliable deploys.
+## Why you care (senior lens)
+In production, container issues show up as image bloat, slow startup, secret leaks, noisy-neighbor resource fights, and insecure runtime defaults. Understanding registry management helps you ship smaller, safer, faster, debuggable workloads.
 
-## Registry capabilities
-1. **Storage & distribution:** OCI-compliant push/pull with layer deduplication, CDN/mirroring for fast pulls.
-2. **AuthN/Z:** IAM/RBAC per repository, scanner tokens, pull-through caches.
-3. **Immutability & tags:** digest pinning, tag-immutability policies, `latest` restrictions.
-4. **Lifecycle:** retention/expiration policies, garbage collection, vulnerability scanning.
-5. **Replication:** multi-region mirrors for resilience and local pull speed.
-6. **Options:** Docker Hub, ECR, GAR, ACR, Harbor (self-hosted with policies/scanning).
+## How it works, step by step
+1. Define the workload contract for registry management: image, process, env vars, ports, volumes, health checks.
+2. Build/package artifacts for registry management reproducibly (pinned base image, deterministic layers, minimal runtime).
+3. Runtime uses Linux primitives for registry management (namespaces/cgroups/filesystems/capabilities) to isolate and limit process.
+4. Networking/storage for registry management are attached explicitly; secrets/config injected at runtime, not baked into images.
+5. Observe registry management startup, health, resource usage, and logs; enforce policies (non-root, read-only FS, limits).
+6. For registry management incidents, debug by layer: build -> image -> runtime -> kernel resource -> network/storage.
 
 ## Picture the flow
 ```text
-CI push -> Registry (authN/Z, scan, sign, immutable tags) -> replicate to regions
-   -> nodes pull by digest (<- pull-through cache) -> deploy admission verifies
+Dockerfile / image spec
+  -> build layers (registry management concern)
+  -> push to registry (scan/sign)
+  -> runtime pulls image
+  -> create container: namespaces + cgroups + mount + network
+  -> process runs with limits/healthchecks
+  -> logs/metrics/events for debugging
 ```
 
 ## A concrete example
-ECR with immutable tags and scan-on-push, replicated to two regions; production Deployments reference `app@sha256:...` and Kyverno blocks images failing the scan or signature check.
+A service image was 2GB and started in 90s. By applying registry management best practices (smaller base, layer ordering, no build tools in runtime, explicit healthcheck, resource limits), image dropped to 200MB and startup to 8s. A later incident was debugged by checking container limits and OOM events instead of guessing app code.
 
-## Common mistakes
-- Allowing broad write access or using a public registry for internal images.
-- Relying on mutable tags for production deploys (no digest pinning/immutability).
-- No retention policy → unbounded storage cost and stale, vulnerable images.
+## Design decisions and trade-offs
+- Convenience vs security for registry management: fast defaults often run too privileged.
+- Image size vs debuggability: minimal images are safer but need good observability/tools strategy (registry management context).
+- Immutability vs runtime flexibility: immutable images are reproducible; runtime config must be injected cleanly (registry management context).
+- Density vs isolation: higher container density saves cost but increases noisy-neighbor risk (registry management context).
+
+## Common mistakes (and how to avoid them)
+- Running registry management as root and giving excessive capabilities.
+- Baking secrets into images or ENV for registry management.
+- No healthcheck/readiness signal for registry management; broken containers receive traffic.
+- No CPU/memory limits for registry management; one container starves or OOMs node.
+- Using `latest` tags for registry management; deployments become non-reproducible.
+- Ignoring image scanning/signing and supply-chain provenance for registry management.
+
+## Production checklist
+- Non-root user, minimal capabilities, read-only filesystem where possible.
+- Pinned base image, SBOM/scan, and signed/provenance-tracked image.
+- Resource requests/limits and health/readiness probes defined.
+- Logs/metrics/traces emitted to stdout/collector.
+- Runbook for image pull failures, OOMKilled, crash loops, and registry outages.
 
 ## What to watch (metrics)
-- Pull latency/success rate, storage growth, scan/signature compliance %, unauthorized-access attempts.
+- Container restart count, OOMKilled events, crash-loop rate.
+- CPU throttling, memory RSS/working set, disk I/O.
+- Image pull time/failures, startup latency, readiness time.
+- Vulnerability/severity counts in image scans.
 
-## 30-second interview answer
-"An OCI registry governs image storage and distribution with IAM/RBAC, immutable tags/digest pinning, scanning/signing, replication, and retention. I lock down write access, enforce immutability, pin by digest in prod, and replicate for fast, resilient pulls."
+## Senior-level interview answer
+"Registry management is part of the container execution model. I explain it from build to runtime: what the artifact contains, how the kernel isolates/limits it, and what can fail in production. Senior engineers care about secure defaults, reproducible images, resource limits, and fast debugging when containers fail."
+
+## Quick self-check
+- Can I explain registry management from image build to runtime process?
+- Do I know the secure default settings (user, caps, FS, secrets)?
+- What are the top 3 failure modes and how do I detect them?
+- Can I reduce image size/startup time without breaking debuggability?

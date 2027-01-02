@@ -3,34 +3,62 @@
 > **Failback** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-Failback is the controlled return of traffic to the primary/preferred system after a failure is resolved and the failover standby is no longer needed.
+Failback is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-Failover gets you through the incident; failback is the often-risky second step. Rushing it — or forgetting to sync state back — can cause a second outage or data loss right after recovery.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Failback limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
 ## How it works, step by step
-1. Confirm the primary is fully healthy, caught up on replication, and stable (not just briefly up).
-2. Reconcile/sync any writes that happened on the standby during failover (avoid data loss).
-3. Drain traffic gradually (or switch at a safe boundary) back to the primary.
-4. Fence/demote the standby cleanly and restore normal replication topology.
-5. Verify metrics and keep a rollback path until stable.
+1. Identify the failure mode failback addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define failback trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for failback (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply failback at the right boundary (client, gateway, service, queue, DB).
+5. Provide failback fallback/degraded behavior that preserves critical business actions.
+6. Test failback with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-Primary recovered + synced -> shift traffic back (controlled) -> demote standby
-   -> verify SLIs -> normal topology (keep rollback ready)
+Request -> dependency call
+  normal: success
+  failure signal (failback trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-After an AZ outage, the primary DB comes back; operators verify replication lag ≈ 0, reconcile writes, and shift the connection pool back during low traffic.
+Checkout depends on recommendations. Recommendations slow down to 5s. With failback configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- Automatic immediate failback while the primary is still flaky (ping-pong outages).
-- Failback before state written on the standby is replicated back (silent data loss).
-- No planned window or monitoring for the switch-back.
+## Design decisions and trade-offs
+- Resilience vs complexity in failback: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in failback: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in failback: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using failback without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing failback with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Replication lag before switch, failback-induced errors, data-reconciliation diffs, ping-pong count.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"Failback returns traffic to the recovered primary only after health and replication catch-up are confirmed, reconciling writes made during failover and switching back in a controlled, monitored way — because a rushed failback can cause a second outage or data loss."
+## Senior-level interview answer
+"For failback, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

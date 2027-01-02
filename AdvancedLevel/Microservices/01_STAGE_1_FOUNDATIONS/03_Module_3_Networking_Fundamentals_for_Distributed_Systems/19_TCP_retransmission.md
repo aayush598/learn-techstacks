@@ -3,34 +3,63 @@
 > **TCP retransmission** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-TCP retransmits a segment when it believes the segment was lost — triggered by a timeout (RTO) or by duplicate ACKs (fast retransmit/fast recovery). Retransmission keeps the byte stream reliable despite packet loss.
+TCP retransmission is a networking concept that directly affects how distributed systems connect, route, secure, and observe traffic. At senior level, treat it as a production capability: define the behavior, failure modes, and operating signals before rollout.
 
-## Why you care
-Retransmissions raise tail latency and signal congestion or a bad link. A high retransmission rate is one of the earliest indicators of network trouble in production.
+## Why you care (senior lens)
+Understanding TCP retransmission helps you design systems that stay reachable, fast, and diagnosable under load and failure. It also gives you a precise language for incidents: you can say what broke, what degraded, and what to change.
 
 ## How it works, step by step
-1. Sender tracks outstanding segments with sequence numbers and a retransmission timeout (RTO) computed from smoothed RTT + variance.
-2. If RTO expires without an ACK, the segment is resent and the congestion window shrinks.
-3. If three duplicate ACKs arrive, fast retransmit resends the missing segment without waiting for RTO.
-4. Selective ACK (SACK) tells the sender exactly which blocks arrived so it resends only what is missing.
-5. Modern stacks use Tail Loss Probe (TLP) to recover losses at the tail faster.
+1. Define what TCP retransmission controls in the path: addressing, delivery, routing, security, naming, or performance.
+2. Identify where tcp retransmission sits in the stack and which headers/metadata it adds or consumes.
+3. Trace a normal request path and mark where TCP retransmission makes a decision.
+4. Trace a tcp retransmission failure path: what happens when packets drop, latency spikes, config is wrong, or dependency is unavailable?
+5. Set safe defaults for tcp retransmission (timeouts, limits, retries/backoff, validation) and make behavior observable.
+6. Test tcp retransmission under load and failure (packet loss, node restart, misroute, cert expiry) before production.
 
 ## Picture the flow
 ```text
-Send seq=1000 -> packet lost -> 3 dup ACKs (ack=1000) -> fast retransmit seq=1000
-   ... or RTO fires -> retransmit + cwnd reduction
+Client/Service
+  -> TCP retransmission decision point
+  -> network path / policy / protocol behavior
+  -> destination service
+  -> response + metrics/logs
+Failure path: detect -> isolate layer -> apply safe fallback -> verify recovery
 ```
 
 ## A concrete example
-On a noisy cross-region link with 1% loss, a 10 MB response triggers repeated retransmits and fast recovery, stretching p99 latency far beyond the nominal RTT.
+In a microservices platform, a request from checkout to payments passes through TCP retransmission-related behavior. During an incident, engineers check dashboards and packet/conn logs to confirm whether TCP retransmission is the root cause or just where symptoms appear, then apply a safe config rollback or traffic shift.
 
-## Common mistakes
-- Treating any retransmission as an application bug instead of a network symptom.
-- Setting application retry timeouts shorter than TCP RTO, causing duplicate requests.
-- Ignoring that retransmissions compound during congestion (retry storms).
+## Design decisions and trade-offs
+- Performance vs reliability for tcp retransmission: aggressive tuning can reduce latency but increase fragility.
+- Security vs operability for tcp retransmission: stricter controls improve safety but add config/debug complexity.
+- Simplicity vs flexibility for tcp retransmission: simpler defaults are safer; custom tuning is needed at scale.
+- Operability: can on-call diagnose this in 5 minutes with existing dashboards?
+
+## Common mistakes (and how to avoid them)
+- Treating TCP retransmission as theory only; not mapping it to real packets, configs, and failure symptoms.
+- Using defaults blindly for tcp retransmission (timeouts, buffers, limits) without workload-based tuning.
+- No observability for tcp retransmission: cannot prove whether the issue is network, app, or dependency.
+- Changing configs without rollback plan and blast-radius control.
+- Ignoring security implications (exposed ports, weak TLS, trust assumptions).
+
+## Production checklist
+- Define SLOs/alerts for tcp retransmission-related signals.
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- Retransmission rate (segments or %), RTO events, SACK blocks, p99 latency.
+- Latency p50/p95/p99, error rate, timeout rate, retransmit/drop rate.
+- Saturation: CPU, NIC, conntrack, file descriptors, queue depth.
+- Availability/SLO compliance and incident MTTR for this component.
+- Config drift count and failed change rollbacks.
 
-## 30-second interview answer
-"TCP recovers lost segments through RTO-based retransmission and fast retransmit on three duplicate ACKs, with SACK avoiding unnecessary resends. Retransmits are reliable but add tail latency and signal congestion, so I monitor the rate closely."
+## Senior-level interview answer
+"TCP retransmission matters because it sits on a real production path. I'd explain the mechanism, then the failure modes: how it behaves under loss/latency/misconfig, what signals expose it, and what safe fallback we use. At senior level I care about blast radius, observability, and rollbackable config changes."
+
+## Quick self-check
+- Can I draw the tcp retransmission path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

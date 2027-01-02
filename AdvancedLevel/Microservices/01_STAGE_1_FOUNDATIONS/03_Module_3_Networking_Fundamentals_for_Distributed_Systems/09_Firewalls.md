@@ -3,35 +3,61 @@
 > **Firewalls** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-A firewall is a rule-based gate that allows or blocks network traffic based on source, destination, port, and protocol. Think of it as a bouncer checking IDs at the boundary between trusted and untrusted networks.
+A firewall filters network traffic based on rules (IP, port, protocol, state, sometimes L7 attributes). It allows intended traffic and blocks the rest, reducing attack surface and limiting blast radius.
 
-## Why you care
-Firewalls are the first line of defense for microservices. A default-deny rule with only explicit allow-lists limits blast radius when one workload is compromised.
+## Why you care (senior lens)
+In microservices, firewalls exist as security groups, NACLs, host firewalls, WAFs, and service-mesh policies. Misconfigured rules cause outages; overly open rules cause breaches. Senior engineers treat firewall rules as versioned, tested code with least privilege.
 
 ## How it works, step by step
-1. Define zones: public internet, DMZ, app subnet, data subnet.
-2. Write default-deny rules, then add the minimum allowed flows.
-3. **Stateless** firewalls check each packet against rules independently (e.g. NACLs).
-4. **Stateful** firewalls track connection state and automatically allow replies (e.g. security groups).
-5. Evaluate rules in order or as a set; log denies for auditing.
+1. Define trust zones (public, app, data, admin).
+2. Write rules: source, destination, port/protocol, action (allow/deny), direction.
+3. Stateful firewalls track connections: allow return traffic automatically for allowed outbound/inbound flows.
+4. Stateless filters evaluate each packet independently (need both directions).
+5. Evaluate rule order/priority; default deny is safest.
+6. Log denied/allowed events and review regularly.
 
 ## Picture the flow
 ```text
-Packet -> Zone check -> Rule match (allow/deny) -> State check if stateful
-       -> Allow: forward | Deny: drop + log
+Client -> [FW: allow 443 from internet to ALB] -> ALB
+ALB -> [SG: allow 8080 from ALB SG to app SG] -> App
+App -> [SG: allow 5432 from app SG to db SG] -> DB
+Any other path: denied and logged
 ```
 
 ## A concrete example
-A security group allows inbound `443` only from the ALB's security group, and outbound `5432` only to the DB group. Everything else is denied, so a compromised app cannot scan the VPC.
+A payments service could reach Redis but not Postgres after a deploy. Security group allowed 6379 from app SG but DB SG was missing 5432 rule for the new app subnet/SG. Connection timed out (dropped). Fix: add least-privilege rule, add CI check for required ports, and alert on denied flows.
 
-## Common mistakes
-- Leaving broad `0.0.0.0/0` inbound rules on SSH or databases.
-- Confusing stateless NACLs (need explicit reply rules) with stateful security groups.
-- Allowing all egress with no egress control or logging.
+## Design decisions and trade-offs
+- Prefer least privilege and default deny.
+- Use identity-based sources (SGs) over wide CIDRs where possible.
+- Stateful for simplicity; stateless for edge scale with explicit return rules.
+- Version-control rules (IaC) and require review.
+
+## Common mistakes (and how to avoid them)
+- Opening 0.0.0.0/0 to sensitive ports.
+- Forgetting egress rules in stateless NACLs/locked-down envs.
+- No logging, making drops look like random timeouts.
+- Rule sprawl with no ownership/expiry.
+- Using firewall as only security control (still need authn/authz).
+
+## Production checklist
+- Define SLOs/alerts for firewalls signals (latency, errors, saturation).
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- Denied connection counts and rule-hit counts.
-- Number of overly broad rules (`0.0.0.0/0`) in audits.
+- Denied packet/connection counts by rule.
+- Connection timeout rate between tiers.
+- Rule change events and drift.
+- Unexpected open-port findings from scans.
 
-## 30-second interview answer
-"A firewall filters traffic by explicit allow/deny rules at a trust boundary. Stateful firewalls remember connections and permit replies automatically; stateless ones evaluate every packet independently. I default to deny and allow only required ports between specific security groups."
+## Senior-level interview answer
+"A firewall enforces network allow/deny rules by tuple and state. I design default-deny, least-privilege paths per tier, use SG-to-SG rules, and manage rules as code. For incidents, I correlate connection timeouts with deny logs and recent rule changes. Senior engineers balance security and operability: tight rules, clear ownership, automated validation."
+
+## Quick self-check
+- Can I draw the firewalls path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

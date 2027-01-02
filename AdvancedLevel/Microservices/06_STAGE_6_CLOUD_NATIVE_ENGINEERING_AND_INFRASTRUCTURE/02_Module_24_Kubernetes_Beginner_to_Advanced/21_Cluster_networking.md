@@ -3,37 +3,64 @@
 > **Cluster networking** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-Kubernetes cluster networking gives every Pod a unique IP and lets pods, services, and external clients communicate, built on a CNI plugin plus kube-proxy and DNS.
+Cluster networking is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability.
 
-## The four communication types
-1. **Pod ↔ Pod:** same node via local bridge; across nodes via CNI overlay or routed underlay (BGP/VPC routes).
-2. **Pod ↔ Service:** Service VIP → kube-proxy/eBPF DNAT → backend Pod IP.
-3. **Pod ↔ External:** SNAT via node/cloud NAT for egress; Ingress/Gateway/LoadBalancer for ingress.
-4. **External ↔ Service:** NodePort, LoadBalancer, Ingress, Gateway API.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing cluster networking lets you design safe defaults and debug fast.
 
-## The Kubernetes networking model (requirements)
-- All pods can communicate without NAT (on the pod network).
-- All nodes can communicate with all pods without NAT.
-- A pod sees its own IP as others see it.
-- CNI implements pod IPAM + connectivity; NetworkPolicies enforce L3/L4 isolation.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for cluster networking.
+2. API server validates/admit cluster networking changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired cluster networking state.
+4. Kubelet/runtime executes pods for cluster networking; CNI/CSI/CRI handle network/storage/runtime.
+5. Health, rollout, and scaling signals continuously adjust cluster networking behavior.
+6. On cluster networking failure, inspect events, pod status, logs, describe, metrics, and recent config changes.
 
 ## Picture the flow
 ```text
-Pod A (10.244.1.5) --CNI overlay/route--> Pod B (10.244.2.8)
-   Pod A -> Service VIP 10.96.0.10 --kube-proxy--> Pod B
-   External -> Ingress/LB -> Service -> Pod
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> cluster networking behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-Cilium (eBPF + BGP or overlay) assigns each pod a routable IP, enforces NetworkPolicies in eBPF, and replaces kube-proxy for Service load balancing with lower latency.
+A team rolled out a change related to cluster networking. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate.
 
-## Common mistakes
-- Overlapping Pod/Service CIDRs with VPC ranges (routing conflicts; plan CIDRs up front).
-- Choosing a simple overlay without considering NetworkPolicy support or scale.
-- Assuming default networking isolates tenants (default-allow; add default-deny policies).
+## Design decisions and trade-offs
+- Simplicity vs control in cluster networking: managed defaults are easy; production needs explicit settings.
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (cluster networking context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (cluster networking context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (cluster networking context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for cluster networking without understanding behavior.
+- Missing requests/limits/probes/securityContext for cluster networking.
+- No rollout strategy or rollback plan for cluster networking.
+- Weak RBAC/secrets handling around cluster networking.
+- No observability (events/metrics/logs) for cluster networking.
+- Treating YAML as static; ignoring reconciliation/drift for cluster networking.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- Pod IP allocation failures, cross-node latency/drops, CNI errors, NetworkPolicy enforcement, egress NAT capacity.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to cluster networking.
 
-## 30-second interview answer
-"Kubernetes requires flat pod-to-pod connectivity without NAT implemented by a CNI plugin (Calico/Cilium), with kube-proxy/eBPF for Services and CoreDNS for discovery; I plan non-overlapping CIDRs and enforce default-deny NetworkPolicies."
+## Senior-level interview answer
+"Cluster networking is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable."
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for cluster networking?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

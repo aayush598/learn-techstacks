@@ -3,34 +3,61 @@
 > **Configuration rollback** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-Configuration rollback restores the previous known-good settings when a new config change causes errors — ideally fast, automated, and without redeploying code.
+Configuration rollback is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-Dynamic config can hit the whole fleet in seconds, so a bad change can cause an outage just as fast. A fast, reliable rollback is your primary safety net for config-driven incidents.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Configuration rollback prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
 ## How it works, step by step
-1. Keep prior config versions readily available (versioned store/Git) with the active version recorded.
-2. Detect regression via SLIs or automated rollout gates (error rate, latency, business KPIs).
-3. Trigger rollback by reactivating the previous version (or auto-halt stops the rollout).
-4. Push/refresh the reverted config to affected instances; verify health recovers.
-5. Audit the incident and fix validation/gates so it can't recur.
+1. Define the source of truth for configuration rollback (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate configuration rollback changes (schema, policy, canary) before broad rollout.
+5. Handle configuration rollback failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe configuration rollback propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-New config v42 -> SLI regression -> reactivate v41 -> fleet refreshes -> recover
-   (automated gate can halt mid-rollout before 100%)
+Source of truth -> publish configuration rollback update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-A new timeout causes a spike in 504s; AppConfig's automated rollback alarm reverts to the prior version within a minute, and error rates return to baseline.
+A rollout changed DB endpoint config. Without controlled configuration rollback, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- No saved previous version or slow manual undo while the outage worsens.
-- Rolling back config when the real cause was a code deploy or dependency failure (misdiagnosis).
-- Rollback that itself isn't validated, reintroducing an old bug.
+## Design decisions and trade-offs
+- Freshness vs stability in configuration rollback: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in configuration rollback: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in configuration rollback: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from configuration rollback.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Time-to-rollback (MTTR for config), rollback frequency, error recovery after revert.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"I keep versioned known-good configs and use automated SLI gates to halt or revert a bad change quickly, then verify recovery and audit. Fast rollback is the essential safety net because dynamic changes propagate to the whole fleet in seconds."
+## Senior-level interview answer
+"At senior level, configuration rollback is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

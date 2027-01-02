@@ -3,35 +3,63 @@
 > **HTTP and 2** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-HTTP/2 keeps the same semantics as HTTP/1.1 (methods, status codes, headers) but changes the wire format to binary frames, multiplexing many streams over one TCP connection and compressing headers with HPACK.
+HTTP and 2 is a networking concept that directly affects how distributed systems connect, route, secure, and observe traffic. At senior level, treat it as a production capability: define the behavior, failure modes, and operating signals before rollout.
 
-## Why you care
-One connection instead of six, lower latency from multiplexing, and far less header overhead — especially for APIs with many small requests and repeated headers (tokens, cookies, user agents).
+## Why you care (senior lens)
+Understanding HTTP and 2 helps you design systems that stay reachable, fast, and diagnosable under load and failure. It also gives you a precise language for incidents: you can say what broke, what degraded, and what to change.
 
 ## How it works, step by step
-1. Client negotiates HTTP/2 over TLS via ALPN (`h2`), or over cleartext with prior knowledge (`h2c`).
-2. Connection carries bidirectional **streams**, each split into HEADERS and DATA frames with a stream ID.
-3. Frames from different streams interleave on one TCP connection (multiplexing).
-4. HPACK compresses headers using a shared dynamic table, eliminating repeated header bytes.
-5. Streams have priorities and flow control; settings govern max concurrent streams.
+1. Define what HTTP and 2 controls in the path: addressing, delivery, routing, security, naming, or performance.
+2. Identify where http and 2 sits in the stack and which headers/metadata it adds or consumes.
+3. Trace a normal request path and mark where HTTP and 2 makes a decision.
+4. Trace a http and 2 failure path: what happens when packets drop, latency spikes, config is wrong, or dependency is unavailable?
+5. Set safe defaults for http and 2 (timeouts, limits, retries/backoff, validation) and make behavior observable.
+6. Test http and 2 under load and failure (packet loss, node restart, misroute, cert expiry) before production.
 
 ## Picture the flow
 ```text
-One TCP+TLS connection
-  stream 1: HEADERS+DATA | stream 3: HEADERS+DATA | stream 5: ... (interleaved)
-  HPACK index replaces repeated "authorization: Bearer ..." with a tiny integer
+Client/Service
+  -> HTTP and 2 decision point
+  -> network path / policy / protocol behavior
+  -> destination service
+  -> response + metrics/logs
+Failure path: detect -> isolate layer -> apply safe fallback -> verify recovery
 ```
 
 ## A concrete example
-A page loading 50 assets opens one HTTP/2 connection instead of six HTTP/1.1 connections, with headers like `cookie` and `user-agent` sent once and referenced by index thereafter.
+In a microservices platform, a request from checkout to payments passes through HTTP and 2-related behavior. During an incident, engineers check dashboards and packet/conn logs to confirm whether HTTP and 2 is the root cause or just where symptoms appear, then apply a safe config rollback or traffic shift.
 
-## Common mistakes
-- Assuming HTTP/2 removes TCP head-of-line blocking — packet loss still stalls all streams on the connection.
-- Overusing many tiny streams without flow-control awareness.
-- Expecting `h2c` on the public internet; browsers require TLS (`h2` via ALPN).
+## Design decisions and trade-offs
+- Performance vs reliability for http and 2: aggressive tuning can reduce latency but increase fragility.
+- Security vs operability for http and 2: stricter controls improve safety but add config/debug complexity.
+- Simplicity vs flexibility for http and 2: simpler defaults are safer; custom tuning is needed at scale.
+- Operability: can on-call diagnose this in 5 minutes with existing dashboards?
+
+## Common mistakes (and how to avoid them)
+- Treating HTTP and 2 as theory only; not mapping it to real packets, configs, and failure symptoms.
+- Using defaults blindly for http and 2 (timeouts, buffers, limits) without workload-based tuning.
+- No observability for http and 2: cannot prove whether the issue is network, app, or dependency.
+- Changing configs without rollback plan and blast-radius control.
+- Ignoring security implications (exposed ports, weak TLS, trust assumptions).
+
+## Production checklist
+- Define SLOs/alerts for http and 2-related signals.
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- Streams per connection, HPACK compression ratio, `SETTINGS_MAX_CONCURRENT_STREAMS`, HOL stalls on loss.
+- Latency p50/p95/p99, error rate, timeout rate, retransmit/drop rate.
+- Saturation: CPU, NIC, conntrack, file descriptors, queue depth.
+- Availability/SLO compliance and incident MTTR for this component.
+- Config drift count and failed change rollbacks.
 
-## 30-second interview answer
-"HTTP/2 is binary and multiplexed: many streams share one TCP connection via interleaved frames, and HPACK compresses headers. It removes HTTP-level HOL blocking and header bloat, but still inherits TCP's HOL blocking on packet loss — which HTTP/3 fixes with QUIC."
+## Senior-level interview answer
+"HTTP and 2 matters because it sits on a real production path. I'd explain the mechanism, then the failure modes: how it behaves under loss/latency/misconfig, what signals expose it, and what safe fallback we use. At senior level I care about blast radius, observability, and rollbackable config changes."
+
+## Quick self-check
+- Can I draw the http and 2 path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

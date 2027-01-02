@@ -3,37 +3,62 @@
 > **Chaos engineering** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-Chaos engineering deliberately injects controlled failures in production (or staging) to verify the system survives them and to uncover hidden weaknesses before real incidents do.
+Chaos engineering is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-Resilience is a hypothesis, not a claim — you only know failover, timeouts, and fallbacks work if you've tested them under real failure. Chaos finds unknown SPOFs and stale assumptions safely.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Chaos engineering limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
-## The disciplined process
-1. **Define steady state** via measurable SLIs (error rate, p99, throughput).
-2. **Form a hypothesis:** "killing one pod won't break checkout SLIs."
-3. **Inject a controlled fault** in a bounded blast radius (canary/one AZ, small % of traffic).
-4. **Verify** steady state holds (or rollback automatically if it doesn't).
-5. **Learn & fix**, then expand scope over time; add **automated game days** and continuous chaos.
-
-## Common experiments
-- Kill instances/pods, fail an AZ, add latency/drop packets, fill disk, exhaust CPU/memory, kill a DB replica, break a dependency.
+## How it works, step by step
+1. Identify the failure mode chaos engineering addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define chaos engineering trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for chaos engineering (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply chaos engineering at the right boundary (client, gateway, service, queue, DB).
+5. Provide chaos engineering fallback/degraded behavior that preserves critical business actions.
+6. Test chaos engineering with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-Steady-state SLI -> hypothesis -> bounded fault injection -> observe -> pass: widen / fail: fix & rollback
-   (abort guard + blast-radius cap always on)
+Request -> dependency call
+  normal: success
+  failure signal (chaos engineering trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-Netflix's Chaos Monkey randomly terminates instances in production; teams must design stateless, auto-healing services so no single instance loss affects SLIs.
+Checkout depends on recommendations. Recommendations slow down to 5s. With chaos engineering configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- Running chaos without steady-state metrics, abort conditions, or blast-radius limits.
-- Starting with catastrophic full-region failures instead of small controlled experiments.
-- Treating it as a one-off event instead of continuous practice.
+## Design decisions and trade-offs
+- Resilience vs complexity in chaos engineering: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in chaos engineering: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in chaos engineering: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using chaos engineering without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing chaos engineering with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Experiments run, hypothesis pass/fail rate, MTTD/MTTR improvement, blast-radius guard triggers, recurring findings.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"Chaos engineering injects bounded, controlled failures to test the hypothesis that SLIs stay steady, with abort guards and small blast radius, then fixes what breaks. It turns resilience from assumption into verified behavior."
+## Senior-level interview answer
+"For chaos engineering, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

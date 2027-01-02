@@ -3,34 +3,61 @@
 > **Runtime configuration updates** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-Runtime configuration updates apply new settings to a live process without a restart — through hot reload, atomic config swapping, or reactive watchers that rebuild clients/pools with new parameters.
+Runtime configuration updates is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-Restarting services to change a timeout or toggle costs availability and slows incident response. Doing it safely at runtime requires thread-safe, atomic application of new config so requests never see half-updated state.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Runtime configuration updates prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
 ## How it works, step by step
-1. Client subscribes to config changes (watch/poll/webhook).
-2. New config is parsed and validated *before* it is applied — invalid updates are rejected.
-3. An atomic swap (immutable config object reference / mutex) publishes the new version to all worker threads.
-4. Dependent resources (connection pools, rate limiters, log levels) are rebuilt or updated gracefully.
-5. The applied version is logged and exposed for introspection/rollback.
+1. Define the source of truth for runtime configuration updates (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate runtime configuration updates changes (schema, policy, canary) before broad rollout.
+5. Handle runtime configuration updates failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe runtime configuration updates propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Config change -> validate -> build new immutable config -> atomic swap
-   -> workers see consistent new settings -> old resources drained
+Source of truth -> publish runtime configuration updates update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-A running service receives a new `max_connections=200`; it builds a new pool, swaps the config atomically, and drains the old pool without dropping in-flight requests.
+A rollout changed DB endpoint config. Without controlled runtime configuration updates, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Mutating a shared config map in place (data races, inconsistent reads across threads).
-- Applying config without pre-validation (a bad value poisons the running process).
-- Leaking old resources (pools, timers) on every reload.
+## Design decisions and trade-offs
+- Freshness vs stability in runtime configuration updates: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in runtime configuration updates: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in runtime configuration updates: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from runtime configuration updates.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Reload success/failure rate, version skew, resource leaks after reload, error/latency delta on update.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"Runtime updates validate new config, build an immutable version, and publish it via an atomic swap so workers never see partial state, then gracefully rebuild dependent resources. I always pre-validate and track the active version for rollback."
+## Senior-level interview answer
+"At senior level, runtime configuration updates is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

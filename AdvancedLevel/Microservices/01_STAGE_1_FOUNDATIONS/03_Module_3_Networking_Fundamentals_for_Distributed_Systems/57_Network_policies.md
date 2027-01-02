@@ -3,34 +3,63 @@
 > **Network policies** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-Network policies are declarative rules that specify which workloads are allowed to communicate with which others and on which ports. In Kubernetes they are namespace-scoped firewalls applied to Pods; in the cloud they map to security groups/NACLs.
+Network policies is a networking concept that directly affects how distributed systems connect, route, secure, and observe traffic. At senior level, treat it as a production capability: define the behavior, failure modes, and operating signals before rollout.
 
-## Why you care
-By default, many clusters allow all pod-to-pod traffic — one compromised pod can scan everything. Network policies enforce least privilege and micro-segmentation so only approved flows exist.
+## Why you care (senior lens)
+Understanding Network policies helps you design systems that stay reachable, fast, and diagnosable under load and failure. It also gives you a precise language for incidents: you can say what broke, what degraded, and what to change.
 
 ## How it works, step by step
-1. Start with a default-deny ingress (and egress) policy for a namespace.
-2. Select pods with labels (`podSelector`, `namespaceSelector`).
-3. Define allow rules: from/to peers, ports, and protocols.
-4. The CNI plugin (Calico, Cilium, etc.) programs the rules into the kernel (iptables/eBPF).
-5. Non-matching traffic is dropped; policy evaluation is additive across policies.
+1. Define what Network policies controls in the path: addressing, delivery, routing, security, naming, or performance.
+2. Identify where network policies sits in the stack and which headers/metadata it adds or consumes.
+3. Trace a normal request path and mark where Network policies makes a decision.
+4. Trace a network policies failure path: what happens when packets drop, latency spikes, config is wrong, or dependency is unavailable?
+5. Set safe defaults for network policies (timeouts, limits, retries/backoff, validation) and make behavior observable.
+6. Test network policies under load and failure (packet loss, node restart, misroute, cert expiry) before production.
 
 ## Picture the flow
 ```text
-Pod A -> Pod B : packet -> CNI policy check (ingress on B + egress on A)
-   -> match allow rule: deliver | no match: drop
+Client/Service
+  -> Network policies decision point
+  -> network path / policy / protocol behavior
+  -> destination service
+  -> response + metrics/logs
+Failure path: detect -> isolate layer -> apply safe fallback -> verify recovery
 ```
 
 ## A concrete example
-A `default-deny` policy in the `payments` namespace plus an allow rule permitting only `checkout` pods on port `8443` and egress to the payments DB on `5432`.
+In a microservices platform, a request from checkout to payments passes through Network policies-related behavior. During an incident, engineers check dashboards and packet/conn logs to confirm whether Network policies is the root cause or just where symptoms appear, then apply a safe config rollback or traffic shift.
 
-## Common mistakes
-- Assuming policies are enforced when the CNI does not support them (some basic CNIs ignore them).
-- Forgetting DNS egress (UDP/TCP 53) in egress policies, breaking name resolution.
-- Writing only ingress rules while leaving egress wide open.
+## Design decisions and trade-offs
+- Performance vs reliability for network policies: aggressive tuning can reduce latency but increase fragility.
+- Security vs operability for network policies: stricter controls improve safety but add config/debug complexity.
+- Simplicity vs flexibility for network policies: simpler defaults are safer; custom tuning is needed at scale.
+- Operability: can on-call diagnose this in 5 minutes with existing dashboards?
+
+## Common mistakes (and how to avoid them)
+- Treating Network policies as theory only; not mapping it to real packets, configs, and failure symptoms.
+- Using defaults blindly for network policies (timeouts, buffers, limits) without workload-based tuning.
+- No observability for network policies: cannot prove whether the issue is network, app, or dependency.
+- Changing configs without rollback plan and blast-radius control.
+- Ignoring security implications (exposed ports, weak TLS, trust assumptions).
+
+## Production checklist
+- Define SLOs/alerts for network policies-related signals.
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- Denied packet counts/logs, policy coverage (% namespaces with default-deny), unexpected-connection alerts.
+- Latency p50/p95/p99, error rate, timeout rate, retransmit/drop rate.
+- Saturation: CPU, NIC, conntrack, file descriptors, queue depth.
+- Availability/SLO compliance and incident MTTR for this component.
+- Config drift count and failed change rollbacks.
 
-## 30-second interview answer
-"Network policies are label-based allow-lists enforced by the CNI that segment workload traffic. I start with default-deny per namespace, add explicit ingress/egress rules including DNS, and verify the CNI actually enforces them."
+## Senior-level interview answer
+"Network policies matters because it sits on a real production path. I'd explain the mechanism, then the failure modes: how it behaves under loss/latency/misconfig, what signals expose it, and what safe fallback we use. At senior level I care about blast radius, observability, and rollbackable config changes."
+
+## Quick self-check
+- Can I draw the network policies path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

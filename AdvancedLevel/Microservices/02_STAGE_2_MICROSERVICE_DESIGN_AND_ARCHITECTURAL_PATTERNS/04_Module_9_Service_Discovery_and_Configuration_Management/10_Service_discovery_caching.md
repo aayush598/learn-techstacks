@@ -3,34 +3,61 @@
 > **Service discovery caching** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-Service discovery caching keeps a local copy of the endpoint list so clients don't query the registry on every request — improving latency and protecting the registry from overload.
+Service discovery caching is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-The registry is on the critical path; if every request queries it, latency rises and a registry hiccup becomes a total outage. Local caching gives fast lookups and lets clients survive brief registry unavailability with last-known-good endpoints.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Service discovery caching prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
 ## How it works, step by step
-1. Client fetches the endpoint list for a service and stores it locally with an expiry/version.
-2. Subsequent requests use the cached list (zero registry RTT).
-3. Cache refreshes via TTL expiry, background polling, or push/watch updates.
-4. On a failed connection, the client may proactively invalidate/refresh that endpoint.
-5. If the registry is down, serve last-known-good entries (stale-while-revalidate) rather than failing everything.
+1. Define the source of truth for service discovery caching (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate service discovery caching changes (schema, policy, canary) before broad rollout.
+5. Handle service discovery caching failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe service discovery caching propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Client -> local cache hit -> endpoint (no registry call)
-   TTL/watch refresh -> update cache; registry down? keep last-known-good
+Source of truth -> publish service discovery caching update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-A gRPC client uses DNS/EDS caching with a 30 s refresh; if the discovery control plane briefly restarts, calls continue using cached endpoints without errors.
+A rollout changed DB endpoint config. Without controlled service discovery caching, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Caching too long (traffic keeps hitting dead/terminated instances) or never (registry overload).
-- Clearing the entire cache on a registry outage, turning a transient failure into a total one.
-- No jitter on refresh timers, causing synchronized thundering herds against the registry.
+## Design decisions and trade-offs
+- Freshness vs stability in service discovery caching: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in service discovery caching: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in service discovery caching: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from service discovery caching.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Cache hit ratio, cache age/staleness, stale-endpoint error rate, registry query rate.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"I cache endpoint lists locally with TTL/watch refresh and jitter, proactively refreshing on connection failure, and keep last-known-good entries during registry outages. The balance is freshness (short TTL/push) against registry load and resilience."
+## Senior-level interview answer
+"At senior level, service discovery caching is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

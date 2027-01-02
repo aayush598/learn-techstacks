@@ -3,34 +3,61 @@
 > **Configuration versioning** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-Configuration versioning gives every config change a tracked, immutable version (often in Git or a versioned KV store) so you know who changed what, can diff changes, and can roll back quickly.
+Configuration versioning is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-Unversioned config edits are invisible and un-rollbackable — a single mistyped value can cause a fleet-wide outage with no easy undo. Versioning brings code-review discipline, audit, and instant recovery to config.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Configuration versioning prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
 ## How it works, step by step
-1. Store config as immutable, numbered/committed versions (Git repo or versioned store with revision numbers).
-2. Require PR review + schema validation + automated checks before a version becomes active.
-3. Tag active version per environment and record which version each service instance is running.
-4. Promote versions across environments (dev → staging → prod) by promoting the exact commit/revision.
-5. Roll back by reactivating a prior version; audit who/what/when.
+1. Define the source of truth for configuration versioning (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate configuration versioning changes (schema, policy, canary) before broad rollout.
+5. Handle configuration versioning failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe configuration versioning propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Config PR -> review + validate -> commit v42 -> rollout (tagged per env)
-   -> bad? reactivate v41 (instant rollback) + full audit trail
+Source of truth -> publish configuration versioning update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-A config change bumping `pool_size` to 500 is committed as rev 42 in Git; when prod DB connections spike, the team reactivates rev 41 in seconds with a full audit of the change.
+A rollout changed DB endpoint config. Without controlled configuration versioning, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Editing config directly in a console with no review or version history.
-- No version skew visibility (not knowing which instances run which config).
-- Treating config versions and app versions as independent when they are actually coupled.
+## Design decisions and trade-offs
+- Freshness vs stability in configuration versioning: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in configuration versioning: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in configuration versioning: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from configuration versioning.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Config-version skew across fleet, rollback frequency/time, unreviewed-change count.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"I version config in Git or a revisioned store with PR review and schema validation, tag the active version per environment, and roll back by reactivating the previous revision. Versioning gives audit, safe promotion, and instant recovery."
+## Senior-level interview answer
+"At senior level, configuration versioning is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

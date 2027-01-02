@@ -3,45 +3,63 @@
 > **Circuit breaker states** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-A circuit breaker is a small state machine with three states — **Closed**, **Open**, and **Half-Open** — plus explicit rules for when it moves between them.
+Circuit breaker states is a fault-tolerance mechanism that limits blast radius and prevents a local failure from cascading into a system-wide outage. At senior level it is a control boundary with explicit triggers, fallbacks, and observability.
 
-## Why you care
-Understanding the exact transitions lets you tune thresholds, avoid flapping, and reason about in-flight requests during a state change — the details interviewers and production incidents hinge on.
+## Why you care (senior lens)
+Partial failure is normal in distributed systems. Circuit breaker states protects critical paths by isolating unhealthy dependencies, failing fast when needed, and preserving core user journeys under stress.
 
-## The three states
-1. **Closed:** requests flow normally; a sliding window tracks failures/slow calls. If failure rate ≥ threshold and calls ≥ minimum → **Open**.
-2. **Open:** requests fail fast (fallback/error), no calls reach the dependency. A wait/cool-off timer runs; in some implementations a single shared clock resets the timer (not per request). After the timer → **Half-Open**.
-3. **Half-Open:** a bounded number of test/probe requests are allowed through. Successes ≥ threshold → **Closed** (window reset); any failure or slow probe (or timeout) → **Open** with a fresh timer.
-
-## Transitions at a glance
-| From | To | Trigger |
-|------|----|---------|
-| Closed | Open | failure/slow rate ≥ threshold over min calls |
-| Open | Half-Open | wait duration elapsed |
-| Half-Open | Closed | permitted probes succeed |
-| Half-Open | Open | any probe fails or slow |
+## How it works, step by step
+1. Define the dependency boundary and failure modes relevant to circuit breaker states.
+2. Instrument signals: errors, timeouts, latency, saturation, rejected work.
+3. Set circuit breaker states thresholds/budgets (window, error %, minimum calls, cooldown, concurrency).
+4. Enforce behavior on trigger: fail fast, fallback, isolate, or shed load.
+5. Recover safely with probes/half-open or gradual traffic restore.
+6. Run fault-injection drills and tune from real metrics.
 
 ## Picture the flow
 ```text
-[CLOSED] --trip--> [OPEN] --timer--> [HALF_OPEN]
-   ^                  ^                  |
-   |--probes ok-------|--probe fails-----|
+Normal -> dependency healthy -> requests pass
+Degradation detected (circuit breaker states signal) -> protection activates
+  isolate/fail fast/fallback
+Recovery signal -> controlled probe -> normal
 ```
 
 ## A concrete example
-A breaker has failure threshold 50%, min 10 calls, sliding window 20, wait 30 s, 3 half-open probes. After 6 failures in 10 calls it opens; 30 s later 3 probes succeed and it closes, resetting the counters.
+Payments dependency becomes slow. Circuit breaker states activates on timeout/error threshold, protecting checkout thread pools and returning a controlled degraded response. When probes succeed, traffic is gradually restored.
 
-## Common mistakes
-- Allowing full traffic in Half-Open (a recovery blip gets hammered and re-trips).
-- Not bounding the number of half-open probes or not resetting counters on close.
-- Unclear behavior for in-flight requests when CLOSED → OPEN (usually they finish; new calls fail fast).
-- Too-short wait duration causing rapid open/close flapping.
+## Design decisions and trade-offs
+- Protection vs false positives in circuit breaker states: tighter triggers protect faster but may trip on noise.
+- Availability vs correctness: fallbacks keep UX alive but may be partial/stale.
+- Operational simplicity vs tuning power for circuit breaker states: defaults are easy but production needs workload-specific tuning.
+
+## Common mistakes (and how to avoid them)
+- No timeout budget around circuit breaker states, so resources still hang.
+- Thresholds not tuned to traffic volume causing flapping.
+- Missing fallback/degraded behavior.
+- No drill/fault-injection validation.
+- No alert when protection activates.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Time in each state, transition counts, half-open success ratio, flapping frequency.
+- Activation count/state/time spent protected.
+- Protected dependency latency/error/timeout rates.
+- Caller saturation (threads/queue/connections) before vs after.
+- Critical journey success rate during degradation.
 
-## 30-second interview answer
-"Closed counts failures in a sliding window and trips to Open past the threshold; Open fails fast until a wait timer expires, then Half-Open admits a few probes — all successes close it, any failure re-opens it. I bound half-open probes and watch for flapping."
+## Senior-level interview answer
+"For circuit breaker states, I define exact trigger signals, blast radius, and fallback behavior. Senior engineers validate with game days, tune thresholds using real traffic, and ensure activation is visible in dashboards and runbooks."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?
 
 ## Deep reference (preserved master notes)
 

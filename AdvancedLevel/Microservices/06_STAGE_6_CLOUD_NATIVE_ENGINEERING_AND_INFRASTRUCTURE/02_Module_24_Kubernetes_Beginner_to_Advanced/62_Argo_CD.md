@@ -1,35 +1,66 @@
 # Argo CD
 
-> **Cluster management** · Module 24 — Kubernetes Beginner to Advanced
+> **Argo CD** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-Argo CD is a declarative, Git‑continuous delivery tool for Kubernetes that monitors a Git repository, compares the live cluster state, and automatically syncs or presents a diff for any changes — enabling progressive delivery, rollback, and application lifecycle management.
+Argo CD is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability (argo cd context).
 
-## Why you care
-It removes the manual step of applying manifests with `kubectl apply`; instead, Git is the single source of truth, and Argo CD ensures the cluster always reflects the desired state, with built‑in UI, CLI, and API for app management.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing argo cd lets you design safe defaults and debug fast (argo cd context).
 
-## Key concepts
-1. **Application:** a set of Kubernetes manifests (or Kustomize/Helm) under a path in Git, tracked by Argo CD.
-2. **Sync status:** `Synced`, `Drifted`, `Missing`, `Error`; the controller continuously watches the cluster and Git.
-3. **Sync options:** `Automated` (auto‑apply on Git change), `Manual` (review diff then apply), `Prune` (remove resources no longer in Git), `Self‑heal` (re‑apply if deleted outside Git).
-4. **Health check:** customizable checks (kubectl commands, HTTP, etc.) reported per application.
-5. **Multi‑cluster:** a single Argo CD server can manage multiple clusters via cluster‑generators or separate connections.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for argo cd.
+2. API server validates/admit argo cd changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired argo cd state.
+4. Kubelet/runtime executes pods for argo cd; CNI/CSI/CRI handle network/storage/runtime (argo cd context).
+5. Health, rollout, and scaling signals continuously adjust argo cd behavior.
+6. On argo cd failure, inspect events, pod status, logs, describe, metrics, and recent config changes (argo cd context).
 
 ## Picture the flow
 ```text
-Git repo (manifests) → Argo CD server → watches live cluster → diff → sync → cluster state matches Git
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> argo cd behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-A team adds a new `replica: 5` to a Deployment in the Git repo; Argo CD shows a "New App Revision" in the UI, the diff highlights the change, and clicking "Sync" applies the update; if the change breaks health, the rollout can be paused or rolled back.
+A team rolled out a change related to argo cd. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate (argo cd context).
 
-## Common mistakes
-- Running Argo CD in `Automated` mode without `prune: true` and `selfHeal: true` can leave orphaned resources.
-- Not setting `allowRecurseIntoResources` appropriately, leading to missed nested resources.
-- Giving too broad RBAC (cluster‑wide admin) to the Argo CD service account.
+## Design decisions and trade-offs
+- Simplicity vs control in argo cd: managed defaults are easy; production needs explicit settings (argo cd context).
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (argo cd context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (argo cd context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (argo cd context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for argo cd without understanding behavior.
+- Missing requests/limits/probes/securityContext for argo cd.
+- No rollout strategy or rollback plan for argo cd.
+- Weak RBAC/secrets handling around argo cd.
+- No observability (events/metrics/logs) for argo cd.
+- Treating YAML as static; ignoring reconciliation/drift for argo cd.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- Sync success/failure rate, time to sync, drift detection latency, UI/CLI response, RBAC permission errors.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to argo cd.
 
-## 30-second interview answer
-"Argo CD keeps the cluster state in sync with a Git repo, offering automated or manual sync, health checks, pruning, and self‑healing; I configure automated sync with pruning for clean clusters and use the UI for progressive delivery and rollback."
+## Senior-level interview answer
+"Argo CD is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable." (argo cd context)
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for argo cd?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

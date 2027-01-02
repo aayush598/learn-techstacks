@@ -3,34 +3,61 @@
 > **Configuration validation** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-Configuration validation checks that config values are well-formed, complete, and safe (types, ranges, required keys, cross-field rules) before they are applied to running services.
+Configuration validation is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-A single bad value (`timeout=0`, missing DB host, negative pool size) can crash an entire fleet on startup or on a dynamic refresh. Validation turns a potential outage into a rejected change.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Configuration validation prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
-## What to validate
-1. **Schema:** required keys, types, allowed enums, unknown-key rejection.
-2. **Ranges & constraints:** positive timeouts, pool sizes within DB limits, valid URLs/CIDRs.
-3. **Cross-field rules:** e.g. `idle_timeout < connection_max_age`, TLS cert present if `https=true`.
-4. **Secrets/reference checks:** referenced secrets exist and are accessible.
-5. **Compatibility:** config matches the app version reading it (schema version).
+## How it works, step by step
+1. Define the source of truth for configuration validation (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate configuration validation changes (schema, policy, canary) before broad rollout.
+5. Handle configuration validation failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe configuration validation propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Config change -> schema + range + cross-field validation (CI + at load/refresh)
-   -> valid: apply | invalid: reject change + alert, keep last-good config
+Source of truth -> publish configuration validation update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-A proposed change sets `read_timeout_ms=0`; validation rejects it at PR time (must be >0 and < total deadline), preventing a fleet-wide hang.
+A rollout changed DB endpoint config. Without controlled configuration validation, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Validating only in CI but not at runtime load (a hand-edited override bypasses checks).
-- Silent defaults that mask typos in key names.
-- Skipping cross-field consistency checks, allowing logically impossible settings.
+## Design decisions and trade-offs
+- Freshness vs stability in configuration validation: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in configuration validation: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in configuration validation: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from configuration validation.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Validation rejection count, runtime config-load failures, unknown-key findings.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"I validate config against a versioned schema with type/range/cross-field rules both in CI and at runtime load/refresh, rejecting invalid changes and keeping last-known-good config. This stops a typo from taking down the fleet."
+## Senior-level interview answer
+"At senior level, configuration validation is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

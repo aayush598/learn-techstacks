@@ -3,38 +3,61 @@
 > **Service registration** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-Service registration is how a new instance announces itself to the registry — its name, address, port, health endpoint, and metadata — so it can start receiving traffic.
+Service registration is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-Registration is the entry point to discoverability: if registration is slow, fails, or uses the wrong address (e.g. localhost instead of pod IP), the instance is invisible or unreachable to callers.
-
-## Two models
-1. **Self-registration:** the service itself calls the registry on startup (Eureka/Consul client). Simple but couples app code to the registry.
-2. **Third-party / platform registration:** an orchestrator or registrar watches the infrastructure and registers instances (Kubernetes + etcd, AWS ECS + Route 53). Apps stay unaware.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Service registration prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
 ## How it works, step by step
-1. Instance starts and determines its routable address/port (e.g. `POD_IP:8080`, never `127.0.0.1`).
-2. It sends registration with name, tags (version, zone), and health-check config.
-3. Registry acknowledges and begins health tracking (heartbeat or active probe).
-4. Once healthy, the instance enters the discoverable pool.
-5. Registration is idempotent/retried if the registry is briefly unavailable.
+1. Define the source of truth for service registration (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate service registration changes (schema, policy, canary) before broad rollout.
+5. Handle service registration failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe service registration propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Instance boot -> resolve routable IP:port -> register(name, meta, health)
-   -> Registry health check passes -> added to endpoint pool
+Source of truth -> publish service registration update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-A Kubernetes pod starts; the control plane records its IP and labels in etcd, and the Service endpoints controller adds it once the readiness probe passes.
+A rollout changed DB endpoint config. Without controlled service registration, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Registering `127.0.0.1` or an unreachable container-internal address.
-- Registering before the app is actually ready to serve (no readiness gate).
-- Not retrying registration when the registry has a transient outage.
+## Design decisions and trade-offs
+- Freshness vs stability in service registration: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in service registration: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in service registration: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from service registration.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Registration success rate/latency, time-to-ready after start, mis-registered address count.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"Registration announces an instance's routable address and metadata to the registry, either by the app itself or by the orchestrator (Kubernetes). I gate registration on real readiness, advertise the routable IP, and retry transient failures."
+## Senior-level interview answer
+"At senior level, service registration is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

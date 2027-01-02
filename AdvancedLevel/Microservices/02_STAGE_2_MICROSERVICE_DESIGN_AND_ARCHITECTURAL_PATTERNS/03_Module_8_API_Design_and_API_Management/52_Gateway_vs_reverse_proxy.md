@@ -3,37 +3,61 @@
 > **Gateway vs reverse proxy** · Module 8 — API Design and API Management
 
 ## The idea in plain words
-A reverse proxy forwards and optimizes HTTP traffic to backend servers (TLS, caching, load balancing); an API gateway is an API-aware reverse proxy that adds consumer-focused management — auth, quotas, versioning, analytics, and monetization.
+Gateway vs reverse proxy is an API design/management concept that defines how clients and services exchange contracts safely and predictably. At senior level it is treated as a product contract with operational, security, and evolution constraints.
 
-## Why you care
-The terms overlap and are often used interchangeably, but the distinction matters when choosing tooling: Nginx/HAProxy as a reverse proxy vs Kong/Envoy/Tyk/Apigee as a full API gateway.
+## Why you care (senior lens)
+Getting gateway vs reverse proxy right reduces integration bugs, breaking changes, and incident load. It also makes APIs easier to secure, observe, scale, and evolve across teams.
 
-## Comparison
-| Aspect | Reverse proxy | API gateway |
-| --- | --- | --- |
-| Core job | Forward, balance, cache, offload TLS | Manage APIs as products |
-| Identity | Mostly IP/TLS, optional basic auth | JWT/OAuth/API keys, consumer identity |
-| Rate limits / quotas | Basic | Per-consumer, tiered, billable |
-| API lifecycle | Little | Versioning, docs portal, deprecation |
-| Analytics | Access logs | Consumer/route usage, monetization |
-| Examples | Nginx, HAProxy, Caddy | Kong, Envoy, Tyk, Apigee, AWS API GW |
+## How it works, step by step
+1. Define the consumer use case and contract for gateway vs reverse proxy (inputs, outputs, errors).
+2. Apply consistent conventions for gateway vs reverse proxy (naming, status semantics, validation, versioning).
+3. Design gateway vs reverse proxy for reliability: timeouts, retries, idempotency where needed, and clear failure modes.
+4. Secure gateway vs reverse proxy: authn/authz, least privilege, rate limits, and auditability.
+5. Observe gateway vs reverse proxy: metrics, logs, traces, and request IDs per endpoint/consumer.
+6. Plan gateway vs reverse proxy evolution: backward-compatible changes first; deprecate with migration window.
 
 ## Picture the flow
 ```text
-Reverse proxy:  Client -> [TLS + balance + cache] -> Servers
-API gateway:    Client -> [TLS + auth + quota + version + transform + analytics] -> Services
+Client -> API Gateway/Service (gateway vs reverse proxy rules)
+  -> validate/auth/rate-limit
+  -> business logic
+  -> consistent response/error
+  -> metrics/logs/traces + versioned evolution
 ```
 
 ## A concrete example
-Nginx fronts a website as a reverse proxy (TLS + static cache + upstream balancing); a Kong gateway fronts partner APIs with API keys, per-tenant rate limits, and a developer portal.
+For a payments platform, gateway vs reverse proxy is applied to keep client behavior predictable. A bad rollout or unclear contract caused retries and support incidents; standardizing gateway vs reverse proxy with validation, observability, and a deprecation plan fixed it.
 
-## Common mistakes
-- Adding full API-management features to a simple web proxy where they aren't needed.
-- Assuming a reverse proxy gives per-consumer auth/quotas without extra config/plugins.
-- Using both unnecessarily with duplicated auth/TLS logic.
+## Design decisions and trade-offs
+- Consistency vs flexibility in gateway vs reverse proxy: strict standards improve scale but may feel restrictive.
+- Backward compatibility vs cleanup in gateway vs reverse proxy: compatibility reduces breakage but carries debt.
+- Security/control vs developer speed in gateway vs reverse proxy: guardrails add friction but prevent incidents.
+
+## Common mistakes (and how to avoid them)
+- Treating gateway vs reverse proxy as an afterthought instead of a contract.
+- No versioning/deprecation plan for changes.
+- Missing observability and request IDs.
+- No rate limits/quotas for abusive or buggy clients.
+- Ignoring idempotency for retryable operations.
+
+## Production checklist
+- Contract documented (OpenAPI/proto) with examples.
+- Auth, rate limits, quotas, and timeout budgets defined.
+- Backward-compatibility and deprecation policy in place.
+- Metrics/logs/traces with request IDs and consumer labels.
+- Runbook for common failures and rollback.
 
 ## What to watch (metrics)
-- Which edge layer enforces auth/quota, duplicated policy count, added latency per hop.
+- Request rate, latency p95/p99, and error rate by endpoint/consumer.
+- 4xx/5xx breakdown (validation, auth, throttling, server errors).
+- Contract drift/breaking-change incidents and deprecation adoption.
+- Quota/rate-limit hits and top consumers.
 
-## 30-second interview answer
-"A reverse proxy is primarily HTTP forwarding, TLS termination, caching, and load balancing; an API gateway builds on that with consumer identity, per-tenant quotas, versioning, analytics, and lifecycle management. I use a proxy for web traffic and a gateway when APIs are managed products."
+## Senior-level interview answer
+"At senior level, gateway vs reverse proxy is a contract plus an operations model. I define clear semantics, backward-compatible evolution, strong observability, and safe failure behavior. The real test is whether many teams can use it for years without surprise breakage."
+
+## Quick self-check
+- Can I explain the contract and failure semantics clearly?
+- Is this change backward compatible?
+- Do we have idempotency, limits, and observability?
+- Can a new consumer integrate without tribal knowledge?

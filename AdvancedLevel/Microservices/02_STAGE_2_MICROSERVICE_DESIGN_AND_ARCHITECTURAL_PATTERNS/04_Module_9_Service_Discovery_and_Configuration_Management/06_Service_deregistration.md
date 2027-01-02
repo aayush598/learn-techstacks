@@ -3,34 +3,61 @@
 > **Service deregistration** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-Service deregistration removes an instance from the registry so it stops receiving traffic — either gracefully on shutdown or automatically when health checks/TTLs detect it is gone.
+Service deregistration is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-Bad deregistration is a top cause of errors during deploys: traffic keeps hitting terminated instances until retries drain. Graceful deregistration (drain, then exit) plus fast health-based removal prevents 502/503 spikes.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Service deregistration prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
 ## How it works, step by step
-1. **Graceful shutdown:** instance marks itself unhealthy / deregisters *before* stopping listeners.
-2. **Drain:** load balancer/discovery stops sending new requests; in-flight requests finish (with a bounded grace period).
-3. **Hard failure:** if the instance crashes, heartbeats stop or checks fail → registry evicts after a TTL/detection window.
-4. Consumers refresh/drop the endpoint and retry elsewhere.
-5. Kubernetes does this via endpoint removal on Pod termination with `preStop` + `terminationGracePeriodSeconds`.
+1. Define the source of truth for service deregistration (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate service deregistration changes (schema, policy, canary) before broad rollout.
+5. Handle service deregistration failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe service deregistration propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-SIGTERM -> deregister / fail readiness -> drain in-flight -> exit
-   crash -> no heartbeat -> TTL expiry -> registry evicts -> clients refresh
+Source of truth -> publish service deregistration update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-A pod receives SIGTERM, a `preStop` hook sleeps briefly to let endpoint propagation finish, readiness fails so kube-proxy removes it, and only then the app shuts down — zero 502s during rollout.
+A rollout changed DB endpoint config. Without controlled service deregistration, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Killing the process immediately without deregistering or draining (in-flight requests reset).
-- Too-long TTL/health-check intervals keeping dead instances in rotation for minutes.
-- Deregistering before endpoint changes propagate to all clients (race with in-flight traffic).
+## Design decisions and trade-offs
+- Freshness vs stability in service deregistration: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in service deregistration: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in service deregistration: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from service deregistration.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- 502/503 spikes during deploys, time from termination to endpoint removal, in-flight error count.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"Deregistration removes instances from discovery on shutdown (graceful drain before exit) or automatically via health/TTL on crash. I pair explicit deregistration/readiness failure with a drain period and short detection windows to avoid deploy-time 502s."
+## Senior-level interview answer
+"At senior level, service deregistration is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

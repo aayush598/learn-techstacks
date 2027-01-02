@@ -3,35 +3,61 @@
 > **Configuration consistency** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-Configuration consistency ensures all instances of a service (and related services) agree on the same config version at the same time, avoiding split-brain behavior from mixed versions.
+Configuration consistency is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-During a rollout or partial failure, if some instances use `v41` and others `v42`, requests hitting different pods behave differently — causing intermittent bugs, protocol mismatches, and confusing incidents that are hard to reproduce.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Configuration consistency prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
-## Why it breaks and how to ensure it
-1. **Partial rollouts:** only some instances received the change — use staged but bounded rollout windows.
-2. **Jitter/polling skew:** clients refresh at different times — bounded convergence time.
-3. **Atomic multi-key updates:** deliver related settings as one versioned bundle, never key-by-key.
-4. **Version skew awareness:** expose active config version per instance and alert on spread.
-5. **Compatibility:** use expand-then-contract for schema/protocol changes so old and new versions interoperate during transition.
-6. **Consensus-backed stores:** etcd/Consul/ZooKeeper use consensus (Raft/Zab) so readers see a consistent ordered history.
+## How it works, step by step
+1. Define the source of truth for configuration consistency (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate configuration consistency changes (schema, policy, canary) before broad rollout.
+5. Handle configuration consistency failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe configuration consistency propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Versioned bundle v42 -> staged rollout (bounded window) -> all instances converge
-   -> active version exposed + skew alert; expand-then-contract for compatibility
+Source of truth -> publish configuration consistency update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-Changing a message format is done in two deploys: first accept both formats (expand), roll out all producers/consumers, then remove the old format (contract) — so mixed versions never break decoding.
+A rollout changed DB endpoint config. Without controlled configuration consistency, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Updating related keys one at a time, so instances briefly see inconsistent combinations.
-- Assuming a rollout completed without verifying version convergence.
-- Making incompatible changes that break old/new instances coexisting mid-rollout.
+## Design decisions and trade-offs
+- Freshness vs stability in configuration consistency: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in configuration consistency: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in configuration consistency: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from configuration consistency.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Config-version skew across fleet, convergence time, mixed-version error rate.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"I keep consistency by shipping config as atomic versioned bundles, bounding rollout/convergence windows, exposing each instance's active version to alert on skew, and using expand-then-contract for incompatible changes so mixed versions interoperate."
+## Senior-level interview answer
+"At senior level, configuration consistency is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

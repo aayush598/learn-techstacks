@@ -3,34 +3,61 @@
 > **Secrets management** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-Secrets management securely stores, distributes, and rotates sensitive credentials ( passwords, API keys, certs, tokens) so they never live in code, git, images, or plain config files.
+Secrets management is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-Leaked credentials are a top breach vector. A dedicated secrets manager gives encryption at rest, least-privilege access, audit logs, short-lived dynamic credentials, and rotation without redeploying apps.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Secrets management prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
 ## How it works, step by step
-1. Store secrets encrypted in a manager (Vault, AWS/GCP/Azure Secrets Manager, KMS-backed store).
-2. Grant access via workload identity (IAM role, Kubernetes ServiceAccount, SPIFFE) — not static secrets.
-3. Deliver at runtime via API, sidecar, projected volume, or init container; keep in memory, never log.
-4. Rotate regularly or issue **dynamic short-lived credentials** (e.g. DB leases).
-5. Audit every read and revoke instantly on compromise.
+1. Define the source of truth for secrets management (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate secrets management changes (schema, policy, canary) before broad rollout.
+5. Handle secrets management failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe secrets management propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Workload identity -> Secrets Manager (authZ + audit + decrypt/KMS)
-   -> inject at runtime (memory / projected file) -> short-lived rotation
+Source of truth -> publish secrets management update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-A pod with a Kubernetes ServiceAccount fetches a 1-hour dynamic PostgreSQL credential from Vault; the lease auto-renews and no DB password exists in the image or git.
+A rollout changed DB endpoint config. Without controlled secrets management, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Committing secrets to git or baking them into container images/env files.
-- Long-lived static credentials with no rotation or revocation path.
-- Logging secret values or leaking them into error messages/traces.
+## Design decisions and trade-offs
+- Freshness vs stability in secrets management: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in secrets management: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in secrets management: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from secrets management.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Secret age/rotation coverage, dynamic vs static credential ratio, unauthorized-access alerts, secret-in-code scan findings.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"Secrets management keeps credentials encrypted in a dedicated store, accessed via workload identity with audit and short-lived dynamic leases, injected at runtime and rotated without redeploys. Never store secrets in git, images, or plain config."
+## Senior-level interview answer
+"At senior level, secrets management is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

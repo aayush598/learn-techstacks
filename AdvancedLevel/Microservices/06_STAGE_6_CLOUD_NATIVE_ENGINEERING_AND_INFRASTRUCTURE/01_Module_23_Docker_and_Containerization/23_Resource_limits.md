@@ -3,33 +3,65 @@
 > **Resource limits** · Module 23 — Docker and Containerization
 
 ## The idea in plain words
-Resource limits cap how much CPU, memory, I/O, and process count a container may use, preventing one container from starving the host or neighbors.
+Resource limits is a containerization concept that explains how application packages run consistently across environments. At senior level, you treat it as an isolation, supply-chain, and operations primitive—not just a developer convenience.
 
-## Why you care
-Without limits, a memory leak or CPU spike in one container can OOM-kill or slow down the entire node and all co-located services. Limits also let schedulers (Kubernetes) pack workloads predictably.
+## Why you care (senior lens)
+In production, container issues show up as image bloat, slow startup, secret leaks, noisy-neighbor resource fights, and insecure runtime defaults. Understanding resource limits helps you ship smaller, safer, faster, debuggable workloads.
 
-## Common limits
-1. **Memory (`--memory`):** hard cap; exceeding it triggers OOM kill. Set `requests` ≈ typical usage, `limits` with headroom (JVM native/metaspace, buffers).
-2. **CPU (`--cpus`, `--cpu-shares`, `--cpuset`):** quota (hard cap in cores) vs shares (relative weight under contention) vs pinning.
-3. **PIDs (`--pids-limit`):** caps forks (fork-bomb protection).
-4. **I/O (`--blkio-weight`, `--device-read-bps`):** block I/O throttling.
+## How it works, step by step
+1. Define the workload contract for resource limits: image, process, env vars, ports, volumes, health checks.
+2. Build/package artifacts for resource limits reproducibly (pinned base image, deterministic layers, minimal runtime).
+3. Runtime uses Linux primitives for resource limits (namespaces/cgroups/filesystems/capabilities) to isolate and limit process.
+4. Networking/storage for resource limits are attached explicitly; secrets/config injected at runtime, not baked into images.
+5. Observe resource limits startup, health, resource usage, and logs; enforce policies (non-root, read-only FS, limits).
+6. For resource limits incidents, debug by layer: build -> image -> runtime -> kernel resource -> network/storage.
 
 ## Picture the flow
 ```text
-Host -> cgroups -> container (memory.max=512M, cpu.max=1.5 cores, pids.max=100)
-   memory breach -> OOM kill | CPU over quota -> throttled | pids over -> fork fails
+Dockerfile / image spec
+  -> build layers (resource limits concern)
+  -> push to registry (scan/sign)
+  -> runtime pulls image
+  -> create container: namespaces + cgroups + mount + network
+  -> process runs with limits/healthchecks
+  -> logs/metrics/events for debugging
 ```
 
 ## A concrete example
-`docker run --memory=512m --memory-swap=512m --cpus=1 --pids-limit=200 app` bounds memory (no swap), CPU to 1 core, and 200 processes.
+A service image was 2GB and started in 90s. By applying resource limits best practices (smaller base, layer ordering, no build tools in runtime, explicit healthcheck, resource limits), image dropped to 200MB and startup to 8s. A later incident was debugged by checking container limits and OOM events instead of guessing app code.
 
-## Common mistakes
-- Setting memory limit equal to JVM `-Xmx` (no room for heap overhead/native → OOM kill).
-- Setting CPU limits too low → constant throttling and p99 latency spikes (many teams omit CPU limits, using requests only).
-- No PID limit → fork bomb exhausts host PIDs.
+## Design decisions and trade-offs
+- Convenience vs security for resource limits: fast defaults often run too privileged.
+- Image size vs debuggability: minimal images are safer but need good observability/tools strategy (resource limits context).
+- Immutability vs runtime flexibility: immutable images are reproducible; runtime config must be injected cleanly (resource limits context).
+- Density vs isolation: higher container density saves cost but increases noisy-neighbor risk (resource limits context).
+
+## Common mistakes (and how to avoid them)
+- Running resource limits as root and giving excessive capabilities.
+- Baking secrets into images or ENV for resource limits.
+- No healthcheck/readiness signal for resource limits; broken containers receive traffic.
+- No CPU/memory limits for resource limits; one container starves or OOMs node.
+- Using `latest` tags for resource limits; deployments become non-reproducible.
+- Ignoring image scanning/signing and supply-chain provenance for resource limits.
+
+## Production checklist
+- Non-root user, minimal capabilities, read-only filesystem where possible.
+- Pinned base image, SBOM/scan, and signed/provenance-tracked image.
+- Resource requests/limits and health/readiness probes defined.
+- Logs/metrics/traces emitted to stdout/collector.
+- Runbook for image pull failures, OOMKilled, crash loops, and registry outages.
 
 ## What to watch (metrics)
-- Memory usage vs limit, OOM kill count, CPU throttled time %, pids current vs limit, throttling-induced latency.
+- Container restart count, OOMKilled events, crash-loop rate.
+- CPU throttling, memory RSS/working set, disk I/O.
+- Image pull time/failures, startup latency, readiness time.
+- Vulnerability/severity counts in image scans.
 
-## 30-second interview answer
-"I set memory limits with headroom for runtime overhead, CPU requests/limits tuned to avoid throttling (often requests-only for latency-sensitive workloads), and a pids-limit, then watch OOM kills and CPU throttling to adjust."
+## Senior-level interview answer
+"Resource limits is part of the container execution model. I explain it from build to runtime: what the artifact contains, how the kernel isolates/limits it, and what can fail in production. Senior engineers care about secure defaults, reproducible images, resource limits, and fast debugging when containers fail."
+
+## Quick self-check
+- Can I explain resource limits from image build to runtime process?
+- Do I know the secure default settings (user, caps, FS, secrets)?
+- What are the top 3 failure modes and how do I detect them?
+- Can I reduce image size/startup time without breaking debuggability?

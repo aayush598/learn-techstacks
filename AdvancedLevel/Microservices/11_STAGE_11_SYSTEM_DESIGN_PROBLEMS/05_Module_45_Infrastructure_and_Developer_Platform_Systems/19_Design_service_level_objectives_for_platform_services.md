@@ -3,34 +3,80 @@
 > **Design service level objectives for platform services** · Module 45 — Infrastructure and Developer Platform Systems
 
 ## The idea in plain words
-Service Level Objectives (SLOs) define measurable, testable goals for platform service reliability and performance; they provide a quantitative basis for decision‑making, alerting, and post‑incident retrospectives.
+Design service level objectives for platform services is a platform-system design problem: you are building internal infrastructure that other engineers depend on. The goal is not just "make it work" but make it safe, self-serve, observable, cost-aware, and scalable across teams and regions.
 
-## Why you care
-Without explicit SLOs, reliability is subjective; teams either over‑engineer (wasting resources) or under‑engineer (user‑visible outages). SLOs give a shared language between product, engineering, and ops to balance feature speed with stability.
+## Why you care (senior/principal lens)
+Platform failures multiply: one bad control-plane decision can break hundreds of services. Senior engineers design for multi-tenancy, blast-radius isolation, safe rollouts, strong defaults, and clear ownership. Principal engineers also think about org adoption, migration path, and long-term operability (design service level objectives for platform services context).
 
-## SLO construction
-1. **Identify user‑visible services:** which services directly affect the user experience?
-2. **Select SLO metrics:** latency (p99, p95), error rate (5xx rate), availability (percentage of successful requests), freshness (data freshness SLO).
-3. **Set target values:** e.g., "99.9% of requests have p99 latency < 500 ms over a 30‑day rolling window".
-4. **Error budget:** `100% – SLO percentage` gives the allowable error budget; teams can spend this budget on feature velocity or conserve it for reliability.
-5. **Alerting:** alert when the error budget is depleted below a threshold (e.g., 20% remaining) to give proactive warning before SLO breach.
-6. **Post‑incident:** retrospectives tie incident root causes to SLO breaches and action items.
+## Requirements to clarify first
+- Functional: what users/teams need to do via this platform, APIs/CLI/UI, workflows, and integration points (design service level objectives for platform services context).
+- Scale: number of teams/services/regions/requests, peak load, config change rate, data size (design service level objectives for platform services context).
+- Reliability: SLOs, availability target, failure domains, RTO/RPO, degraded mode (design service level objectives for platform services context).
+- Security: authn/authz, tenancy isolation, secrets, audit logs, compliance.
+- Change management: rollout, rollback, versioning, backward compatibility, migration (design service level objectives for platform services context).
 
-## Picture the flow
+## Core design (step by step)
+1. **Control plane vs data plane:** separate decision/config management (control plane) from request execution (data plane). Control plane must be highly available but should not be on every data-path request when cached (design service level objectives for platform services context).
+2. **Source of truth:** store desired state in a strongly consistent, audited store; generate derived config/materialized views for fast reads (design service level objectives for platform services context).
+3. **API/model:** define clear resources, idempotent APIs, schema versioning, and validation/admission rules (design service level objectives for platform services context).
+4. **Propagation:** use pull/watch/push with versioned config, canary rollout, and automatic rollback on health degradation (design service level objectives for platform services context).
+5. **Multi-tenancy & isolation:** per-tenant quotas, rate limits, namespaces, RBAC, and noisy-neighbor controls (design service level objectives for platform services context).
+6. **Observability:** metrics/logs/traces for both control plane and data plane; audit trail for every change (design service level objectives for platform services context).
+7. **Failure handling:** cache last-known-good config, safe defaults, circuit breakers, and regional failover (design service level objectives for platform services context).
+
+## Architecture sketch
 ```text
-Service → Metrics (Prometheus) → SLO calculation (rolling window) → Error budget gauge → Alert when budget < 20% → Incident → Retrospective → SLO adjustment
+Developers/CI -> Platform API/UI/CLI
+                    |
+              Control Plane (authz, validation, policy, workflow)
+                    |
+              Source of Truth (versioned config/state + audit)
+                    |
+        +-----------+-----------+
+        |                       |
+  Config distributor        Data Plane fleet (regional)
+  (watch/push/pull)         gateways/agents/runtimes
+        |                       |
+    canary/rollback         serve traffic using last-known-good
+        |                       |
+      metrics/alerts <-------- health/signals/SLOs
 ```
 
-## A concrete example
-A checkout service SLO: "99.9% of checkout requests complete within 500 ms over a 30‑day window"; the error budget is 0.1%; when the budget drops to 80% (i.e., 20% of the allowance spent), an alert fires; the team decides to pause feature flags and focus on reliability until the budget replenishes.
+## Key design decisions and trade-offs
+- Consistency vs availability in design service level objectives for platform services: control-plane writes need correctness; data plane may use cached last-known-good.
+- Global vs regional control in design service level objectives for platform services: global gives unified policy; regional gives blast-radius isolation and low latency.
+- Flexibility vs guardrails in design service level objectives for platform services: platforms must be self-serve but prevent unsafe configs.
+- Push vs pull in design service level objectives for platform services: push is fast; pull is simpler/resilient; hybrid often best.
+- Build vs buy for design service level objectives for platform services: managed services speed delivery; custom gives control/cost optimization at scale.
 
-## Common mistakes
-- Setting SLOs that are too aggressive (impossible to maintain) or too lax (no reliability guardrails).
-- Ignoring the error budget when making feature‑release decisions.
-- Using vanity metrics (e.g., "99.9% of pings successful") that don't reflect user‑visible reliability.
+## Failure modes and mitigations
+- Bad config rollout: schema validation, dry-run, canary, health-gated promotion, auto-rollback (design service level objectives for platform services context).
+- Control-plane outage: data plane continues with cached config; control plane HA/multi-AZ (design service level objectives for platform services context).
+- Region outage: regional isolation, failover runbooks, global DNS/traffic manager (design service level objectives for platform services context).
+- Noisy tenant: quotas, rate limits, fair scheduling, per-tenant dashboards.
+- Secret/cert expiry: automated rotation, expiry alerts, overlap window.
+- Stale propagation: versioned config, convergence metrics, forced refresh.
 
-## What to watch (metrics)
-- Error budget remaining %, SLO compliance rate, alert firing rate, incident count correlated to SLO breaches, feature deployment frequency vs error budget spend.
+## Security and governance
+- RBAC/ABAC for humans and services; least privilege.
+- mTLS/service identity for internal components.
+- Signed artifacts/config, audit logs, immutable change history.
+- Policy-as-code admission (OPA/Kyverno/custom validators).
+- Secrets in vault/KMS; never in plain config or images.
+
+## What to watch (metrics / SLOs)
+- Control-plane API success/latency, config apply latency, convergence time.
+- Data-plane request success/latency p95/p99, error budget burn.
+- Rollout success/rollback rate, bad-config rejection count.
+- Per-tenant quota usage, throttles, noisy-neighbor signals.
+- Cert/secret expiry, drift detections, audit event completeness.
 
 ## 30-second interview answer
-"SLOs define measurable reliability goals (latency, error rate, availability) with an associated error budget; I set target values based on user impact, monitor error budget consumption, and use alerts to balance feature velocity with reliability."
+"I'd design design service level objectives for platform services with a clear control-plane/data-plane split: versioned desired state in an audited source of truth, validated and canary-rolled to regional data-plane agents that keep last-known-good config. I'd enforce tenancy, quotas, and RBAC, and make rollout safety first-class with health-gated promotion and auto-rollback. The senior/principal lens is blast-radius isolation, safe self-service, and operability under failure."
+
+## Senior-level follow-ups to expect
+- How do you do safe global rollout? (canary by region/tenant, automatic rollback) (design service level objectives for platform services context)
+- What if control plane is down? (data plane uses cached config)
+- How do you prevent noisy neighbors? (quotas, rate limits, isolation)
+- How do you handle schema evolution? (versioned APIs, compatibility windows)
+- How do you prove compliance? (audit logs, policy-as-code, signed changes)

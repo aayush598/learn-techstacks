@@ -3,35 +3,63 @@
 > **QUIC** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-QUIC is a transport protocol built on UDP that integrates TLS 1.3 encryption, multiplexed streams, and per-stream loss recovery into one handshake. It is the foundation of HTTP/3.
+QUIC is a networking concept that directly affects how distributed systems connect, route, secure, and observe traffic. At senior level, treat it as a production capability: define the behavior, failure modes, and operating signals before rollout.
 
-## Why you care
-QUIC reduces connection latency (1-RTT, 0-RTT on resumption), removes TCP head-of-line blocking, and survives IP changes via Connection IDs — big wins for mobile clients and lossy links.
+## Why you care (senior lens)
+Understanding QUIC helps you design systems that stay reachable, fast, and diagnosable under load and failure. It also gives you a precise language for incidents: you can say what broke, what degraded, and what to change.
 
 ## How it works, step by step
-1. QUIC packet includes a Connection ID so the connection is not bound to IP/port.
-2. The initial handshake piggybacks TLS 1.3 → encryption + transport setup in 1 RTT.
-3. Multiple bidirectional/unidirectional streams multiplex with independent sequence spaces.
-4. Each stream retransmits only its own lost packets; a loss in one does not block others.
-5. Congestion control (CUBIC/BBR) operates at the connection level; 0-RTT resumption reuses cached secrets.
+1. Define what QUIC controls in the path: addressing, delivery, routing, security, naming, or performance.
+2. Identify where quic sits in the stack and which headers/metadata it adds or consumes.
+3. Trace a normal request path and mark where QUIC makes a decision.
+4. Trace a quic failure path: what happens when packets drop, latency spikes, config is wrong, or dependency is unavailable?
+5. Set safe defaults for quic (timeouts, limits, retries/backoff, validation) and make behavior observable.
+6. Test quic under load and failure (packet loss, node restart, misroute, cert expiry) before production.
 
 ## Picture the flow
 ```text
-UDP -> QUIC (Connection ID, TLS 1.3 built-in, per-stream frames)
-   -> Stream A loss: only A retransmits; Stream B keeps flowing
-   -> IP change: same Connection ID keeps connection alive
+Client/Service
+  -> QUIC decision point
+  -> network path / policy / protocol behavior
+  -> destination service
+  -> response + metrics/logs
+Failure path: detect -> isolate layer -> apply safe fallback -> verify recovery
 ```
 
 ## A concrete example
-A video call over QUIC keeps streaming when the user switches networks because the Connection ID persists, and a lost audio packet does not stall the video stream.
+In a microservices platform, a request from checkout to payments passes through QUIC-related behavior. During an incident, engineers check dashboards and packet/conn logs to confirm whether QUIC is the root cause or just where symptoms appear, then apply a safe config rollback or traffic shift.
 
-## Common mistakes
-- Treating QUIC as "unreliable UDP" — it provides reliable, ordered streams per stream.
-- Allowing 0-RTT on non-idempotent operations without replay protection.
-- Blocking UDP/443 in corporate firewalls, forcing fallback to TCP.
+## Design decisions and trade-offs
+- Performance vs reliability for quic: aggressive tuning can reduce latency but increase fragility.
+- Security vs operability for quic: stricter controls improve safety but add config/debug complexity.
+- Simplicity vs flexibility for quic: simpler defaults are safer; custom tuning is needed at scale.
+- Operability: can on-call diagnose this in 5 minutes with existing dashboards?
+
+## Common mistakes (and how to avoid them)
+- Treating QUIC as theory only; not mapping it to real packets, configs, and failure symptoms.
+- Using defaults blindly for quic (timeouts, buffers, limits) without workload-based tuning.
+- No observability for quic: cannot prove whether the issue is network, app, or dependency.
+- Changing configs without rollback plan and blast-radius control.
+- Ignoring security implications (exposed ports, weak TLS, trust assumptions).
+
+## Production checklist
+- Define SLOs/alerts for quic-related signals.
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- Handshake RTT, 0-RTT success rate, packet/stream loss recovery time, connection migration count, UDP reachability.
+- Latency p50/p95/p99, error rate, timeout rate, retransmit/drop rate.
+- Saturation: CPU, NIC, conntrack, file descriptors, queue depth.
+- Availability/SLO compliance and incident MTTR for this component.
+- Config drift count and failed change rollbacks.
 
-## 30-second interview answer
-"QUIC is a UDP-based transport that embeds TLS 1.3, supports 1-RTT/0-RTT handshakes, multiplexes independently reliable streams (no TCP HOL blocking), and identifies connections by ID so they survive IP changes. HTTP/3 is HTTP over QUIC."
+## Senior-level interview answer
+"QUIC matters because it sits on a real production path. I'd explain the mechanism, then the failure modes: how it behaves under loss/latency/misconfig, what signals expose it, and what safe fallback we use. At senior level I care about blast radius, observability, and rollbackable config changes."
+
+## Quick self-check
+- Can I draw the quic path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

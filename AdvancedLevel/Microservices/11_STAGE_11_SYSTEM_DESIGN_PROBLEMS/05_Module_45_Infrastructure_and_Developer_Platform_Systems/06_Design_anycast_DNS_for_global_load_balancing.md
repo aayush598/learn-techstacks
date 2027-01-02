@@ -3,32 +3,80 @@
 > **Design anycast DNS for global load balancing** · Module 45 — Infrastructure and Developer Platform Systems
 
 ## The idea in plain words
-Anycast DNS advertises the same IP address from multiple geographic locations; incoming DNS queries are automatically routed by the underlying network (BGP) to the physically nearest advertising node, providing clients with the closest backend without requiring changes to client applications.
+Design anycast DNS for global load balancing is a platform-system design problem: you are building internal infrastructure that other engineers depend on. The goal is not just "make it work" but make it safe, self-serve, observable, cost-aware, and scalable across teams and regions.
 
-## Why you care
-Anycast offers zero‑code‑change global load balancing, fast failover (BGP convergence in seconds), and natural traffic distribution based on network topology; it’s ideal for stateless services where per‑request session affinity isn’t required.
+## Why you care (senior/principal lens)
+Platform failures multiply: one bad control-plane decision can break hundreds of services. Senior engineers design for multi-tenancy, blast-radius isolation, safe rollouts, strong defaults, and clear ownership. Principal engineers also think about org adoption, migration path, and long-term operability (design anycast dns for global load balancing context).
 
-## How it works
-1. **Deploy the same anycast IP** on routers/servers in each target region (e.g., using BGP with a public AS‑set or cloud provider’s Anycast IP service).
-2. **Configure regional backends** behind the anycast IP; each region’s router advertises the IP only when its local backend pool is healthy.
-3. **DNS records** (A/AAAA) map the hostname to the anycast IP; clients’ resolvers use BGP to select the nearest advertising node.
-4. **Health monitoring:** each region continuously checks backend health; if a region’s backends are unhealthy, it withdraws the BGP announcement, traffic automatically shifts to the next nearest region.
+## Requirements to clarify first
+- Functional: what users/teams need to do via this platform, APIs/CLI/UI, workflows, and integration points (design anycast dns for global load balancing context).
+- Scale: number of teams/services/regions/requests, peak load, config change rate, data size (design anycast dns for global load balancing context).
+- Reliability: SLOs, availability target, failure domains, RTO/RPO, degraded mode (design anycast dns for global load balancing context).
+- Security: authn/authz, tenancy isolation, secrets, audit logs, compliance.
+- Change management: rollout, rollback, versioning, backward compatibility, migration (design anycast dns for global load balancing context).
 
-## Picture the flow
+## Core design (step by step)
+1. **Control plane vs data plane:** separate decision/config management (control plane) from request execution (data plane). Control plane must be highly available but should not be on every data-path request when cached (design anycast dns for global load balancing context).
+2. **Source of truth:** store desired state in a strongly consistent, audited store; generate derived config/materialized views for fast reads (design anycast dns for global load balancing context).
+3. **API/model:** define clear resources, idempotent APIs, schema versioning, and validation/admission rules (design anycast dns for global load balancing context).
+4. **Propagation:** use pull/watch/push with versioned config, canary rollout, and automatic rollback on health degradation (design anycast dns for global load balancing context).
+5. **Multi-tenancy & isolation:** per-tenant quotas, rate limits, namespaces, RBAC, and noisy-neighbor controls (design anycast dns for global load balancing context).
+6. **Observability:** metrics/logs/traces for both control plane and data plane; audit trail for every change (design anycast dns for global load balancing context).
+7. **Failure handling:** cache last-known-good config, safe defaults, circuit breakers, and regional failover (design anycast dns for global load balancing context).
+
+## Architecture sketch
 ```text
-Client DNS resolver → BGP route lookup → nearest region’s anycast IP → regional backend pool → service response
+Developers/CI -> Platform API/UI/CLI
+                    |
+              Control Plane (authz, validation, policy, workflow)
+                    |
+              Source of Truth (versioned config/state + audit)
+                    |
+        +-----------+-----------+
+        |                       |
+  Config distributor        Data Plane fleet (regional)
+  (watch/push/pull)         gateways/agents/runtimes
+        |                       |
+    canary/rollback         serve traffic using last-known-good
+        |                       |
+      metrics/alerts <-------- health/signals/SLOs
 ```
 
-## A concrete example
-Cloudflare Load Balancing with anycast IPs; an API endpoint `api.example.com` is anycast‑published across US‑East, EU‑Central, and AP‑South; a user in Brazil’s resolver selects the São Paulo node, which forwards to the local backend; if São Paulo’s backends fail, BGP withdraws and the resolver picks the Frankfurt node.
+## Key design decisions and trade-offs
+- Consistency vs availability in design anycast dns for global load balancing: control-plane writes need correctness; data plane may use cached last-known-good.
+- Global vs regional control in design anycast dns for global load balancing: global gives unified policy; regional gives blast-radius isolation and low latency.
+- Flexibility vs guardrails in design anycast dns for global load balancing: platforms must be self-serve but prevent unsafe configs.
+- Push vs pull in design anycast dns for global load balancing: push is fast; pull is simpler/resilient; hybrid often best.
+- Build vs buy for design anycast dns for global load balancing: managed services speed delivery; custom gives control/cost optimization at scale.
 
-## Common mistakes
-- Mis‑configuring BGP AS‑set or community tags, causing routing loops or sub‑optimal paths.
-- Not withdrawing the anycast IP quickly enough when a region goes down (traffic black‑hole).
-- Relying on anycast for stateful services (session data local to a region can be lost).
+## Failure modes and mitigations
+- Bad config rollout: schema validation, dry-run, canary, health-gated promotion, auto-rollback (design anycast dns for global load balancing context).
+- Control-plane outage: data plane continues with cached config; control plane HA/multi-AZ (design anycast dns for global load balancing context).
+- Region outage: regional isolation, failover runbooks, global DNS/traffic manager (design anycast dns for global load balancing context).
+- Noisy tenant: quotas, rate limits, fair scheduling, per-tenant dashboards.
+- Secret/cert expiry: automated rotation, expiry alerts, overlap window.
+- Stale propagation: versioned config, convergence metrics, forced refresh.
 
-## What to watch (metrics)
-- BGP convergence time, regional announcement status, backend health‑check success, traffic distribution per region, failover time.
+## Security and governance
+- RBAC/ABAC for humans and services; least privilege.
+- mTLS/service identity for internal components.
+- Signed artifacts/config, audit logs, immutable change history.
+- Policy-as-code admission (OPA/Kyverno/custom validators).
+- Secrets in vault/KMS; never in plain config or images.
+
+## What to watch (metrics / SLOs)
+- Control-plane API success/latency, config apply latency, convergence time.
+- Data-plane request success/latency p95/p99, error budget burn.
+- Rollout success/rollback rate, bad-config rejection count.
+- Per-tenant quota usage, throttles, noisy-neighbor signals.
+- Cert/secret expiry, drift detections, audit event completeness.
 
 ## 30-second interview answer
-"Anycast DNS advertises a single IP from multiple regions; BGP routes clients to the physically nearest node, providing automatic global load balancing and fast failover; I keep health checks tight, monitor announcement status, and avoid using anycast for stateful workloads."
+"I'd design design anycast dns for global load balancing with a clear control-plane/data-plane split: versioned desired state in an audited source of truth, validated and canary-rolled to regional data-plane agents that keep last-known-good config. I'd enforce tenancy, quotas, and RBAC, and make rollout safety first-class with health-gated promotion and auto-rollback. The senior/principal lens is blast-radius isolation, safe self-service, and operability under failure."
+
+## Senior-level follow-ups to expect
+- How do you do safe global rollout? (canary by region/tenant, automatic rollback) (design anycast dns for global load balancing context)
+- What if control plane is down? (data plane uses cached config)
+- How do you prevent noisy neighbors? (quotas, rate limits, isolation)
+- How do you handle schema evolution? (versioned APIs, compatibility windows)
+- How do you prove compliance? (audit logs, policy-as-code, signed changes)

@@ -3,36 +3,65 @@
 > **Image layers** · Module 23 — Docker and Containerization
 
 ## The idea in plain words
-An image is built from stacked read-only filesystem layers, each produced by a Dockerfile instruction; layers are cached, shared between images, and overlaid with copy-on-write at container runtime.
+Image layers is a containerization concept that explains how application packages run consistently across environments. At senior level, you treat it as an isolation, supply-chain, and operations primitive—not just a developer convenience.
 
-## Why you care
-Layer ordering determines build cache effectiveness, image size, and pull speed. Understanding copy-on-write explains why deleting a file in a later layer doesn't shrink the image and why writes have overhead.
+## Why you care (senior lens)
+In production, container issues show up as image bloat, slow startup, secret leaks, noisy-neighbor resource fights, and insecure runtime defaults. Understanding image layers helps you ship smaller, safer, faster, debuggable workloads.
 
-## How layers work
-1. Each instruction (`FROM`, `RUN`, `COPY`, `ADD`) produces a new layer = diff from the previous one.
-2. Layers have unique content hashes and are **shared/deduplicated** across images.
-3. At runtime, a union filesystem stacks layers; a container gets a writable top layer.
-4. **Copy-on-write:** modifying a file from a lower layer copies it up into the writable layer first.
-5. Deleting a file adds a whiteout marker in a new layer — the original data still exists in the lower layer.
+## How it works, step by step
+1. Define the workload contract for image layers: image, process, env vars, ports, volumes, health checks.
+2. Build/package artifacts for image layers reproducibly (pinned base image, deterministic layers, minimal runtime).
+3. Runtime uses Linux primitives for image layers (namespaces/cgroups/filesystems/capabilities) to isolate and limit process.
+4. Networking/storage for image layers are attached explicitly; secrets/config injected at runtime, not baked into images.
+5. Observe image layers startup, health, resource usage, and logs; enforce policies (non-root, read-only FS, limits).
+6. For image layers incidents, debug by layer: build -> image -> runtime -> kernel resource -> network/storage.
 
 ## Picture the flow
 ```text
-Layer 0: base OS       (shared)
-Layer 1: apt packages  (shared)
-Layer 2: COPY app.jar  (cacheable if deps unchanged)
-Layer 3: writable container layer (copy-on-write)
+Dockerfile / image spec
+  -> build layers (image layers concern)
+  -> push to registry (scan/sign)
+  -> runtime pulls image
+  -> create container: namespaces + cgroups + mount + network
+  -> process runs with limits/healthchecks
+  -> logs/metrics/events for debugging
 ```
 
 ## A concrete example
-Putting `COPY package.json && npm ci` before `COPY .` keeps dependency layers cached across code edits, turning a 3-minute build into 10 seconds when only source changed.
+A service image was 2GB and started in 90s. By applying image layers best practices (smaller base, layer ordering, no build tools in runtime, explicit healthcheck, resource limits), image dropped to 200MB and startup to 8s. A later incident was debugged by checking container limits and OOM events instead of guessing app code.
 
-## Common mistakes
-- `RUN apt-get update` in one layer and `apt-get install` in another (cache invalidation + stale index).
-- Installing then deleting secrets/temp files in separate layers (still present in lower layer).
-- Putting frequently-changing files early (invalidates all downstream cache layers).
+## Design decisions and trade-offs
+- Convenience vs security for image layers: fast defaults often run too privileged.
+- Image size vs debuggability: minimal images are safer but need good observability/tools strategy (image layers context).
+- Immutability vs runtime flexibility: immutable images are reproducible; runtime config must be injected cleanly (image layers context).
+- Density vs isolation: higher container density saves cost but increases noisy-neighbor risk (image layers context).
+
+## Common mistakes (and how to avoid them)
+- Running image layers as root and giving excessive capabilities.
+- Baking secrets into images or ENV for image layers.
+- No healthcheck/readiness signal for image layers; broken containers receive traffic.
+- No CPU/memory limits for image layers; one container starves or OOMs node.
+- Using `latest` tags for image layers; deployments become non-reproducible.
+- Ignoring image scanning/signing and supply-chain provenance for image layers.
+
+## Production checklist
+- Non-root user, minimal capabilities, read-only filesystem where possible.
+- Pinned base image, SBOM/scan, and signed/provenance-tracked image.
+- Resource requests/limits and health/readiness probes defined.
+- Logs/metrics/traces emitted to stdout/collector.
+- Runbook for image pull failures, OOMKilled, crash loops, and registry outages.
 
 ## What to watch (metrics)
-- Layer count, cache hit rate, image size, pull time, whiteout/deleted-file bloat.
+- Container restart count, OOMKilled events, crash-loop rate.
+- CPU throttling, memory RSS/working set, disk I/O.
+- Image pull time/failures, startup latency, readiness time.
+- Vulnerability/severity counts in image scans.
 
-## 30-second interview answer
-"Image layers are immutable, content-addressed diffs stacked via a union filesystem with copy-on-write; I order Dockerfiles from least- to most-frequently-changing to maximize cache hits, combine install+cleanup in one layer, and know that deleting in a later layer doesn't remove lower-layer data."
+## Senior-level interview answer
+"Image layers is part of the container execution model. I explain it from build to runtime: what the artifact contains, how the kernel isolates/limits it, and what can fail in production. Senior engineers care about secure defaults, reproducible images, resource limits, and fast debugging when containers fail."
+
+## Quick self-check
+- Can I explain image layers from image build to runtime process?
+- Do I know the secure default settings (user, caps, FS, secrets)?
+- What are the top 3 failure modes and how do I detect them?
+- Can I reduce image size/startup time without breaking debuggability?

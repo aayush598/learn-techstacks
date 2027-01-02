@@ -3,34 +3,63 @@
 > **MTU and fragmentation** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-MTU (Maximum Transmission Unit) is the largest packet a network link can carry — usually 1500 bytes on Ethernet. When a packet is bigger than a hop's MTU, IPv4 can split it into fragments (or drop it if DF is set), while IPv6 never fragments in transit.
+MTU and fragmentation is a networking concept that directly affects how distributed systems connect, route, secure, and observe traffic. At senior level, treat it as a production capability: define the behavior, failure modes, and operating signals before rollout.
 
-## Why you care
-Tunnels, VPNs, and overlay networks (VXLAN, WireGuard) add headers and shrink the effective MTU. Mismatched MTU causes black-holed packets, stalled large responses, and the classic "small pings work, big requests hang" symptom.
+## Why you care (senior lens)
+Understanding MTU and fragmentation helps you design systems that stay reachable, fast, and diagnosable under load and failure. It also gives you a precise language for incidents: you can say what broke, what degraded, and what to change.
 
 ## How it works, step by step
-1. Each link has an MTU; the path MTU is the smallest MTU along the route.
-2. IP sets the Don't Fragment (DF) flag for most TCP traffic; TCP uses Path MTU Discovery (PMTUD) to find the largest safe packet size.
-3. If a router's MTU is smaller and DF is set, it drops the packet and sends ICMP "Fragmentation Needed" (Packet Too Big for IPv6).
-4. Sender lowers its MSS/PMTU accordingly; if ICMP is blocked, black-hole detection eventually shrinks it.
-5. IPv6 relies on ICMPv6 Packet Too Big — blocking ICMPv6 breaks PMTUD.
+1. Define what MTU and fragmentation controls in the path: addressing, delivery, routing, security, naming, or performance.
+2. Identify where mtu and fragmentation sits in the stack and which headers/metadata it adds or consumes.
+3. Trace a normal request path and mark where MTU and fragmentation makes a decision.
+4. Trace a mtu and fragmentation failure path: what happens when packets drop, latency spikes, config is wrong, or dependency is unavailable?
+5. Set safe defaults for mtu and fragmentation (timeouts, limits, retries/backoff, validation) and make behavior observable.
+6. Test mtu and fragmentation under load and failure (packet loss, node restart, misroute, cert expiry) before production.
 
 ## Picture the flow
 ```text
-1500B packet -> tunnel adds 50B -> hop MTU 1400 -> DF set -> DROP + ICMP Too Big
-   -> sender lowers PMTU/MSS -> retransmits smaller packets
+Client/Service
+  -> MTU and fragmentation decision point
+  -> network path / policy / protocol behavior
+  -> destination service
+  -> response + metrics/logs
+Failure path: detect -> isolate layer -> apply safe fallback -> verify recovery
 ```
 
 ## A concrete example
-VXLAN adds ~50 bytes of overhead; without lowering pod MTU from 1500 to 1450, large service-to-service responses stall while small health checks succeed.
+In a microservices platform, a request from checkout to payments passes through MTU and fragmentation-related behavior. During an incident, engineers check dashboards and packet/conn logs to confirm whether MTU and fragmentation is the root cause or just where symptoms appear, then apply a safe config rollback or traffic shift.
 
-## Common mistakes
-- Blocking ICMP (especially ICMPv6), breaking PMTUD and causing silent black holes.
-- Forgetting overlay/tunnel overhead when designing cluster MTU.
-- Confusing fragmentation (IP layer) with TCP segmentation (transport layer).
+## Design decisions and trade-offs
+- Performance vs reliability for mtu and fragmentation: aggressive tuning can reduce latency but increase fragility.
+- Security vs operability for mtu and fragmentation: stricter controls improve safety but add config/debug complexity.
+- Simplicity vs flexibility for mtu and fragmentation: simpler defaults are safer; custom tuning is needed at scale.
+- Operability: can on-call diagnose this in 5 minutes with existing dashboards?
+
+## Common mistakes (and how to avoid them)
+- Treating MTU and fragmentation as theory only; not mapping it to real packets, configs, and failure symptoms.
+- Using defaults blindly for mtu and fragmentation (timeouts, buffers, limits) without workload-based tuning.
+- No observability for mtu and fragmentation: cannot prove whether the issue is network, app, or dependency.
+- Changing configs without rollback plan and blast-radius control.
+- Ignoring security implications (exposed ports, weak TLS, trust assumptions).
+
+## Production checklist
+- Define SLOs/alerts for mtu and fragmentation-related signals.
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- ICMP fragmentation-needed / packet-too-big counts, PMTU black-hole events, retransmits on large payloads.
+- Latency p50/p95/p99, error rate, timeout rate, retransmit/drop rate.
+- Saturation: CPU, NIC, conntrack, file descriptors, queue depth.
+- Availability/SLO compliance and incident MTTR for this component.
+- Config drift count and failed change rollbacks.
 
-## 30-second interview answer
-"MTU is the max packet size per link; path MTU is the smallest along the route. TCP uses PMTUD with ICMP feedback to avoid fragmentation, and IPv6 never fragments in transit. Overlay overhead and blocked ICMP are the classic causes of MTU black holes."
+## Senior-level interview answer
+"MTU and fragmentation matters because it sits on a real production path. I'd explain the mechanism, then the failure modes: how it behaves under loss/latency/misconfig, what signals expose it, and what safe fallback we use. At senior level I care about blast radius, observability, and rollbackable config changes."
+
+## Quick self-check
+- Can I draw the mtu and fragmentation path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

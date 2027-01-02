@@ -3,34 +3,62 @@
 > **Liveness probes** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-A liveness probe answers "is this process alive and not deadlocked?" — if it fails repeatedly, the orchestrator restarts the container to self-heal.
+Liveness probes is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-A process can be running but stuck (deadlock, infinite loop, exhausted threads). Liveness lets the platform detect unrecoverable local states and restart the instance automatically.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Liveness probes limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
 ## How it works, step by step
-1. Orchestrator periodically performs an HTTP/TCP/exec check (e.g. GET `/live`).
-2. If it fails `failureThreshold` times, the container is killed and restarted (respecting restart policy).
-3. The handler should check only **local liveness** — not external dependencies.
-4. Startup probe (if configured) gates liveness until boot completes so slow starts aren't killed.
-5. Tune `periodSeconds`, `timeoutSeconds`, and `failureThreshold` to tolerate brief GC pauses.
+1. Identify the failure mode liveness probes addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define liveness probes trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for liveness probes (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply liveness probes at the right boundary (client, gateway, service, queue, DB).
+5. Provide liveness probes fallback/degraded behavior that preserves critical business actions.
+6. Test liveness probes with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-/live fails N times -> kubelet kills container -> restart (self-heal)
-   (startup probe protects slow boot; no dependency checks)
+Request -> dependency call
+  normal: success
+  failure signal (liveness probes trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-`livenessProbe: httpGet /live, period 10s, failureThreshold 3` with a 5 s startup probe; a deadlocked worker fails /live and gets restarted within 30 s.
+Checkout depends on recommendations. Recommendations slow down to 5s. With liveness probes configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- Checking DB/dependency health in liveness (a DB blip restarts the entire fleet → cascade).
-- Timeout too short relative to GC pauses (false restarts).
-- Liveness on a path that returns 200 while the main event loop is stuck.
+## Design decisions and trade-offs
+- Resilience vs complexity in liveness probes: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in liveness probes: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in liveness probes: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using liveness probes without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing liveness probes with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Liveness-triggered restarts, crash-loop count, false-positive restarts during dependency incidents.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"A liveness probe detects a deadlocked or unrecoverable process and triggers a restart after N failures; it must check only local liveness — never dependencies — with a startup probe and tolerant thresholds to avoid cascading restarts."
+## Senior-level interview answer
+"For liveness probes, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

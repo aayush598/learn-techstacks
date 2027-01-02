@@ -1,35 +1,67 @@
-# Multi-stage builds
+# Multi stage builds
 
-> **Multi-stage builds** · Module 23 — Docker and Containerization
+> **Multi stage builds** · Module 23 — Docker and Containerization
 
 ## The idea in plain words
-A multi-stage Dockerfile uses multiple `FROM` stages: a heavy build stage compiles the app, and a minimal final stage copies only the built artifact — no compilers, SDKs, or build secrets in the runtime image.
+Multi stage builds is a containerization concept that explains how application packages run consistently across environments. At senior level, you treat it as an isolation, supply-chain, and operations primitive—not just a developer convenience.
 
-## Why you care
-It dramatically shrinks image size and attack surface (often 10× smaller), speeds pulls/deploys, and keeps build-time tools/secrets out of production images.
+## Why you care (senior lens)
+In production, container issues show up as image bloat, slow startup, secret leaks, noisy-neighbor resource fights, and insecure runtime defaults. Understanding multi stage builds helps you ship smaller, safer, faster, debuggable workloads.
 
 ## How it works, step by step
-1. **Builder stage:** `FROM golang:1.22 AS build` — install deps, compile static binary.
-2. **Final stage:** `FROM scratch` or `distroless/static` — `COPY --from=build /out/app /app`.
-3. Only the final stage is tagged/shipped; builder layers are discarded.
-4. Optionally add a `USER nonroot` and `ENTRYPOINT` in the final stage.
+1. Define the workload contract for multi stage builds: image, process, env vars, ports, volumes, health checks.
+2. Build/package artifacts for multi stage builds reproducibly (pinned base image, deterministic layers, minimal runtime).
+3. Runtime uses Linux primitives for multi stage builds (namespaces/cgroups/filesystems/capabilities) to isolate and limit process.
+4. Networking/storage for multi stage builds are attached explicitly; secrets/config injected at runtime, not baked into images.
+5. Observe multi stage builds startup, health, resource usage, and logs; enforce policies (non-root, read-only FS, limits).
+6. For multi stage builds incidents, debug by layer: build -> image -> runtime -> kernel resource -> network/storage.
 
 ## Picture the flow
 ```text
-[Stage build: golang:1.22 + source + toolchain] --COPY --from=build--> [Stage final: scratch + /app]
-   (compiler, source, build secrets left behind; final image ~10 MB)
+Dockerfile / image spec
+  -> build layers (multi stage builds concern)
+  -> push to registry (scan/sign)
+  -> runtime pulls image
+  -> create container: namespaces + cgroups + mount + network
+  -> process runs with limits/healthchecks
+  -> logs/metrics/events for debugging
 ```
 
 ## A concrete example
-A Go service builds in `golang:1.22` (≈800 MB) and ships a static binary in `gcr.io/distroless/static` (≈2 MB base), giving a ~15 MB final image with no shell.
+A service image was 2GB and started in 90s. By applying multi stage builds best practices (smaller base, layer ordering, no build tools in runtime, explicit healthcheck, resource limits), image dropped to 200MB and startup to 8s. A later incident was debugged by checking container limits and OOM events instead of guessing app code.
 
-## Common mistakes
-- Copying the entire builder filesystem instead of just the artifact (defeats the point).
-- Forgetting static linking/correct libc when copying to `scratch`/distroless (runtime "no such file" errors).
-- Needing a runtime shell for debugging in distroless (use `docker debug`/ephemeral debug container instead).
+## Design decisions and trade-offs
+- Convenience vs security for multi stage builds: fast defaults often run too privileged.
+- Image size vs debuggability: minimal images are safer but need good observability/tools strategy (multi stage builds context).
+- Immutability vs runtime flexibility: immutable images are reproducible; runtime config must be injected cleanly (multi stage builds context).
+- Density vs isolation: higher container density saves cost but increases noisy-neighbor risk (multi stage builds context).
+
+## Common mistakes (and how to avoid them)
+- Running multi stage builds as root and giving excessive capabilities.
+- Baking secrets into images or ENV for multi stage builds.
+- No healthcheck/readiness signal for multi stage builds; broken containers receive traffic.
+- No CPU/memory limits for multi stage builds; one container starves or OOMs node.
+- Using `latest` tags for multi stage builds; deployments become non-reproducible.
+- Ignoring image scanning/signing and supply-chain provenance for multi stage builds.
+
+## Production checklist
+- Non-root user, minimal capabilities, read-only filesystem where possible.
+- Pinned base image, SBOM/scan, and signed/provenance-tracked image.
+- Resource requests/limits and health/readiness probes defined.
+- Logs/metrics/traces emitted to stdout/collector.
+- Runbook for image pull failures, OOMKilled, crash loops, and registry outages.
 
 ## What to watch (metrics)
-- Final vs builder image size, vulnerability count, pull time, runtime errors from missing libs.
+- Container restart count, OOMKilled events, crash-loop rate.
+- CPU throttling, memory RSS/working set, disk I/O.
+- Image pull time/failures, startup latency, readiness time.
+- Vulnerability/severity counts in image scans.
 
-## 30-second interview answer
-"Multi-stage builds compile in a heavy builder stage and copy only the artifact into a minimal final stage, cutting size and attack surface while leaving build tools/secrets out; I match the final base (scratch/distroless/alpine) to the binary's libc needs."
+## Senior-level interview answer
+"Multi stage builds is part of the container execution model. I explain it from build to runtime: what the artifact contains, how the kernel isolates/limits it, and what can fail in production. Senior engineers care about secure defaults, reproducible images, resource limits, and fast debugging when containers fail."
+
+## Quick self-check
+- Can I explain multi stage builds from image build to runtime process?
+- Do I know the secure default settings (user, caps, FS, secrets)?
+- What are the top 3 failure modes and how do I detect them?
+- Can I reduce image size/startup time without breaking debuggability?

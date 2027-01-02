@@ -1,41 +1,67 @@
 # Image scanning
 
-> **Container security** · Module 23 — Docker and Containerization
+> **Image scanning** · Module 23 — Docker and Containerization
 
 ## The idea in plain words
-Image scanning inspects image layers and packages for known vulnerabilities (CVEs), misconfigurations, and secrets before the image is deployed.
+Image scanning is a containerization concept that explains how application packages run consistently across environments. At senior level, you treat it as an isolation, supply-chain, and operations primitive—not just a developer convenience.
 
-## Why you care
-Base images and OS packages accumulate CVEs; catching them in CI and blocking high/critical findings prevents shipping known-exploitable images into production.
+## Why you care (senior lens)
+In production, container issues show up as image bloat, slow startup, secret leaks, noisy-neighbor resource fights, and insecure runtime defaults. Understanding image scanning helps you ship smaller, safer, faster, debuggable workloads.
 
-## What scanners check
-1. **OS packages:** CVEs in distro packages (Alpine apk, Debian dpkg, RHEL rpm).
-2. **Language deps:** npm/pip/Maven/Go vulnerabilities (SBOM-based).
-3. **Misconfigurations:** root user, exposed ports, privileged settings, `latest` tags.
-4. **Secrets:** accidentally baked credentials/keys.
-5. **SBOM:** Software Bill of Materials (SPDX/CycloneDX) for supply-chain traceability.
-
-## Where in the pipeline
-- Scan after `docker build` in CI → fail/flag on policy (e.g. no Critical/High with fix available).
-- Scan registries continuously (new CVEs appear after deploy).
-- Admission control (Kyverno/OPA/Gatekeeper) blocks unscanned/non-compliant images at deploy time.
+## How it works, step by step
+1. Define the workload contract for image scanning: image, process, env vars, ports, volumes, health checks.
+2. Build/package artifacts for image scanning reproducibly (pinned base image, deterministic layers, minimal runtime).
+3. Runtime uses Linux primitives for image scanning (namespaces/cgroups/filesystems/capabilities) to isolate and limit process.
+4. Networking/storage for image scanning are attached explicitly; secrets/config injected at runtime, not baked into images.
+5. Observe image scanning startup, health, resource usage, and logs; enforce policies (non-root, read-only FS, limits).
+6. For image scanning incidents, debug by layer: build -> image -> runtime -> kernel resource -> network/storage.
 
 ## Picture the flow
 ```text
-Build -> SBOM + CVE scan -> policy gate (block Critical/High) -> push -> registry continuous scan
-   -> deploy admission checks scan status
+Dockerfile / image spec
+  -> build layers (image scanning concern)
+  -> push to registry (scan/sign)
+  -> runtime pulls image
+  -> create container: namespaces + cgroups + mount + network
+  -> process runs with limits/healthchecks
+  -> logs/metrics/events for debugging
 ```
 
 ## A concrete example
-Trivy finds a critical OpenSSL CVE in `node:20` base; CI fails the build, the team upgrades to the patched base tag, and the rebuilt image passes.
+A service image was 2GB and started in 90s. By applying image scanning best practices (smaller base, layer ordering, no build tools in runtime, explicit healthcheck, resource limits), image dropped to 200MB and startup to 8s. A later incident was debugged by checking container limits and OOM events instead of guessing app code.
 
-## Common mistakes
-- Scanning only once at build and ignoring newly disclosed CVEs in running images.
-- Alert fatigue from every CVE with no severity/fix-availability policy or suppression process.
-- Scanning without generating an SBOM for supply-chain response.
+## Design decisions and trade-offs
+- Convenience vs security for image scanning: fast defaults often run too privileged.
+- Image size vs debuggability: minimal images are safer but need good observability/tools strategy (image scanning context).
+- Immutability vs runtime flexibility: immutable images are reproducible; runtime config must be injected cleanly (image scanning context).
+- Density vs isolation: higher container density saves cost but increases noisy-neighbor risk (image scanning context).
+
+## Common mistakes (and how to avoid them)
+- Running image scanning as root and giving excessive capabilities.
+- Baking secrets into images or ENV for image scanning.
+- No healthcheck/readiness signal for image scanning; broken containers receive traffic.
+- No CPU/memory limits for image scanning; one container starves or OOMs node.
+- Using `latest` tags for image scanning; deployments become non-reproducible.
+- Ignoring image scanning/signing and supply-chain provenance for image scanning.
+
+## Production checklist
+- Non-root user, minimal capabilities, read-only filesystem where possible.
+- Pinned base image, SBOM/scan, and signed/provenance-tracked image.
+- Resource requests/limits and health/readiness probes defined.
+- Logs/metrics/traces emitted to stdout/collector.
+- Runbook for image pull failures, OOMKilled, crash loops, and registry outages.
 
 ## What to watch (metrics)
-- Critical/High CVE count per image, mean time to patch, % images with SBOM, policy-gate pass rate.
+- Container restart count, OOMKilled events, crash-loop rate.
+- CPU throttling, memory RSS/working set, disk I/O.
+- Image pull time/failures, startup latency, readiness time.
+- Vulnerability/severity counts in image scans.
 
-## 30-second interview answer
-"Image scanning checks OS packages, language deps, secrets, and config against CVE databases (producing an SBOM), gated in CI and at deploy admission plus continuous registry rescanning; I enforce a severity/exploitability policy so it blocks real risk without alert fatigue."
+## Senior-level interview answer
+"Image scanning is part of the container execution model. I explain it from build to runtime: what the artifact contains, how the kernel isolates/limits it, and what can fail in production. Senior engineers care about secure defaults, reproducible images, resource limits, and fast debugging when containers fail."
+
+## Quick self-check
+- Can I explain image scanning from image build to runtime process?
+- Do I know the secure default settings (user, caps, FS, secrets)?
+- What are the top 3 failure modes and how do I detect them?
+- Can I reduce image size/startup time without breaking debuggability?

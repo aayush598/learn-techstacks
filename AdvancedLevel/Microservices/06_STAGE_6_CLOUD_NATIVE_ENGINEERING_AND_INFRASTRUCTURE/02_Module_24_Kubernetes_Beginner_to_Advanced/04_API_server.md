@@ -3,35 +3,64 @@
 > **API server** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-The kube-apiserver is the single front door to the cluster: every client (kubectl, controllers, nodes) reads and writes cluster state through its REST API, which authenticates, authorizes, validates, and persists objects to etcd.
+API server is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability.
 
-## Why you care
-It's the central hub of Kubernetes — its availability, scalability, and security govern the whole cluster. All watch/reconciliation flows pass through it.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing api server lets you design safe defaults and debug fast.
 
-## What it does
-1. **AuthN:** certificates, bearer tokens, OIDC, service account tokens.
-2. **AuthZ:** RBAC (roles/bindings), ABAC, Node authorizer.
-3. **Admission:** mutating then validating admission webhooks (inject sidecars, enforce policy, reject invalid objects).
-4. **Validation & defaulting:** schema validation against OpenAPI, default field values.
-5. **Persistence:** reads/writes objects to etcd; serves **watch** streams so controllers see changes.
-6. **Rate limiting / priority & fairness:** protects itself under load.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for api server.
+2. API server validates/admit api server changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired api server state.
+4. Kubelet/runtime executes pods for api server; CNI/CSI/CRI handle network/storage/runtime.
+5. Health, rollout, and scaling signals continuously adjust api server behavior.
+6. On api server failure, inspect events, pod status, logs, describe, metrics, and recent config changes.
 
 ## Picture the flow
 ```text
-kubectl / controller / kubelet -> AuthN -> AuthZ -> Admission (mutate -> validate)
-   -> validate/default -> etcd -> watch events back to controllers
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> api server behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-`kubectl apply -f deploy.yaml` sends a POST/PATCH; the API server authenticates your cert, checks RBAC, runs admission (e.g. injects Envoy sidecar, rejects privileged pods), validates the schema, and writes to etcd.
+A team rolled out a change related to api server. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate.
 
-## Common mistakes
-- Exposing the API server publicly with weak auth/RBAC (cluster takeover).
-- Overloading it with high-cardinality watches or chatty controllers (watch cache misses, 5xx).
-- Single replica (run 3+ behind an LB for HA).
+## Design decisions and trade-offs
+- Simplicity vs control in api server: managed defaults are easy; production needs explicit settings.
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (api server context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (api server context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (api server context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for api server without understanding behavior.
+- Missing requests/limits/probes/securityContext for api server.
+- No rollout strategy or rollback plan for api server.
+- Weak RBAC/secrets handling around api server.
+- No observability (events/metrics/logs) for api server.
+- Treating YAML as static; ignoring reconciliation/drift for api server.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- Request latency (p99), 4xx/5xx rate, watch count & cache misses, etcd request latency, admission webhook latency.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to api server.
 
-## 30-second interview answer
-"kube-apiserver is the authenticated, RBAC-protected REST front door that validates, defaults, runs admission webhooks, persists objects to etcd, and streams watch events to controllers; I run it HA (3+), secure RBAC, and watch latency/watch-cache health."
+## Senior-level interview answer
+"API server is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable."
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for api server?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

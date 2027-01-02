@@ -3,34 +3,65 @@
 > **Docker architecture** · Module 23 — Docker and Containerization
 
 ## The idea in plain words
-Docker uses a client-server design: the Docker CLI talks to the Docker daemon (`dockerd`), which builds images, manages containers/networks/volumes, and delegates low-level execution to containerd and runc.
+Docker architecture is a containerization concept that explains how application packages run consistently across environments. At senior level, you treat it as an isolation, supply-chain, and operations primitive—not just a developer convenience.
 
-## Why you care
-Knowing the components clarifies where things live (client vs daemon vs registry), why the daemon needs root/privileges, and how builds, pulls, and runs actually flow.
+## Why you care (senior lens)
+In production, container issues show up as image bloat, slow startup, secret leaks, noisy-neighbor resource fights, and insecure runtime defaults. Understanding docker architecture helps you ship smaller, safer, faster, debuggable workloads.
 
-## Components
-1. **Docker client (`docker`):** CLI/API sending requests to the daemon.
-2. **Docker daemon (`dockerd`):** builds images, manages containers, networks, volumes, images; exposes the Docker API.
-3. **containerd + runc:** image/lifecycle management and OCI container creation.
-4. **Docker registry:** stores/distributes images (Docker Hub, ECR, private registries).
-5. **Objects:** images, containers, networks, volumes.
+## How it works, step by step
+1. Define the workload contract for docker architecture: image, process, env vars, ports, volumes, health checks.
+2. Build/package artifacts for docker architecture reproducibly (pinned base image, deterministic layers, minimal runtime).
+3. Runtime uses Linux primitives for docker architecture (namespaces/cgroups/filesystems/capabilities) to isolate and limit process.
+4. Networking/storage for docker architecture are attached explicitly; secrets/config injected at runtime, not baked into images.
+5. Observe docker architecture startup, health, resource usage, and logs; enforce policies (non-root, read-only FS, limits).
+6. For docker architecture incidents, debug by layer: build -> image -> runtime -> kernel resource -> network/storage.
 
 ## Picture the flow
 ```text
-docker CLI -> Docker API -> dockerd -> containerd -> runc -> container
-   docker build -> image (from layers) -> docker push -> Registry -> docker pull on other hosts
+Dockerfile / image spec
+  -> build layers (docker architecture concern)
+  -> push to registry (scan/sign)
+  -> runtime pulls image
+  -> create container: namespaces + cgroups + mount + network
+  -> process runs with limits/healthchecks
+  -> logs/metrics/events for debugging
 ```
 
 ## A concrete example
-`docker build -t myapp:1.0 .` sends the build context to `dockerd`, which executes the Dockerfile into a layered image; `docker push` uploads it to ECR; another host `docker pull`s and `docker run`s it.
+A service image was 2GB and started in 90s. By applying docker architecture best practices (smaller base, layer ordering, no build tools in runtime, explicit healthcheck, resource limits), image dropped to 200MB and startup to 8s. A later incident was debugged by checking container limits and OOM events instead of guessing app code.
 
-## Common mistakes
-- Assuming the CLI runs containers itself (it's just a client; daemon does the work).
-- Exposing the Docker daemon socket (`/var/run/docker.sock`) to untrusted code = host root.
-- Confusing image (immutable template) with container (running instance with writable layer).
+## Design decisions and trade-offs
+- Convenience vs security for docker architecture: fast defaults often run too privileged.
+- Image size vs debuggability: minimal images are safer but need good observability/tools strategy (docker architecture context).
+- Immutability vs runtime flexibility: immutable images are reproducible; runtime config must be injected cleanly (docker architecture context).
+- Density vs isolation: higher container density saves cost but increases noisy-neighbor risk (docker architecture context).
+
+## Common mistakes (and how to avoid them)
+- Running docker architecture as root and giving excessive capabilities.
+- Baking secrets into images or ENV for docker architecture.
+- No healthcheck/readiness signal for docker architecture; broken containers receive traffic.
+- No CPU/memory limits for docker architecture; one container starves or OOMs node.
+- Using `latest` tags for docker architecture; deployments become non-reproducible.
+- Ignoring image scanning/signing and supply-chain provenance for docker architecture.
+
+## Production checklist
+- Non-root user, minimal capabilities, read-only filesystem where possible.
+- Pinned base image, SBOM/scan, and signed/provenance-tracked image.
+- Resource requests/limits and health/readiness probes defined.
+- Logs/metrics/traces emitted to stdout/collector.
+- Runbook for image pull failures, OOMKilled, crash loops, and registry outages.
 
 ## What to watch (metrics)
-- Daemon health, image-pull/build time, socket access controls, disk usage of images/layers.
+- Container restart count, OOMKilled events, crash-loop rate.
+- CPU throttling, memory RSS/working set, disk I/O.
+- Image pull time/failures, startup latency, readiness time.
+- Vulnerability/severity counts in image scans.
 
-## 30-second interview answer
-"Docker is client-server: the CLI calls the daemon (`dockerd`) over an API, which builds/manages images, containers, networks, and volumes via containerd and runc, pulling/pushing images to a registry. The daemon socket is root-equivalent, so access must be tightly controlled."
+## Senior-level interview answer
+"Docker architecture is part of the container execution model. I explain it from build to runtime: what the artifact contains, how the kernel isolates/limits it, and what can fail in production. Senior engineers care about secure defaults, reproducible images, resource limits, and fast debugging when containers fail."
+
+## Quick self-check
+- Can I explain docker architecture from image build to runtime process?
+- Do I know the secure default settings (user, caps, FS, secrets)?
+- What are the top 3 failure modes and how do I detect them?
+- Can I reduce image size/startup time without breaking debuggability?

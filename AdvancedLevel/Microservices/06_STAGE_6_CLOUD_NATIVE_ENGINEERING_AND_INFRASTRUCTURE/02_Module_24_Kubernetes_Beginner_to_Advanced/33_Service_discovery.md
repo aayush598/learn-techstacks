@@ -1,34 +1,66 @@
 # Service discovery
 
-> **Cluster networking** · Module 24 — Kubernetes Beginner to Advanced
+> **Service discovery** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-Kubernetes provides built-in service discovery so pods can find and connect to each other by name without hard-coding IPs, using CoreDNS, Services, and environment variables.
+Service discovery is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability (service discovery context).
 
-## Why you care
-In a dynamic cluster where pods scale up/down and IPs change, service discovery decouples callers from pod addresses — callers use a stable DNS name or Service, and the system resolves it to current healthy endpoints.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing service discovery lets you design safe defaults and debug fast (service discovery context).
 
-## How it works
-1. **DNS:** Every Service gets a DNS record `<service>.<namespace>.svc.cluster.local` → ClusterIP (or headless → all pod IPs).
-2. **Environment variables:** When a Service is created, Kubelet injects env vars for `SERVICE_HOST`/`SERVICE_PORT` (legacy, static snapshot at pod start).
-3. **Sidecar resolvers:** Apps can use their own DNS client libraries (e.g. c-ares, getaddrinfo) querying the cluster DNS.
-4. **Service types:** ClusterIP (internal), NodePort, LoadBalancer, ExternalName (CNAME to external DNS).
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for service discovery (service discovery context).
+2. API server validates/admit service discovery changes; etcd stores desired state (service discovery context).
+3. Controllers/scheduler reconcile actual state toward desired service discovery state (service discovery context).
+4. Kubelet/runtime executes pods for service discovery; CNI/CSI/CRI handle network/storage/runtime (service discovery context).
+5. Health, rollout, and scaling signals continuously adjust service discovery behavior (service discovery context).
+6. On service discovery failure, inspect events, pod status, logs, describe, metrics, and recent config changes (service discovery context).
 
 ## Picture the flow
 ```text
-Pod -> DNS query "orders" -> CoreDNS -> orders.default.svc.cluster.local -> Service ClusterIP -> EndpointSlice -> ready Pod IPs
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> service discovery behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-A Go microservice calls `http://payment-service:443`; CoreDNS resolves to the `payment-service` ClusterIP, kube-proxy load-balances to ready pods, TLS terminates at the ingress or service mesh.
+A team rolled out a change related to service discovery. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate (service discovery context).
 
-## Common mistakes
-- Relying on env vars for dynamic discovery (they're a snapshot at pod creation; new pods/service changes won't be seen without restart).
-- Mixing Service DNS with external DNS without `externalName` handling.
-- Assuming all pods can reach all Service VIPs across namespaces without NetworkPolicies.
+## Design decisions and trade-offs
+- Simplicity vs control in service discovery: managed defaults are easy; production needs explicit settings (service discovery context).
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (service discovery context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (service discovery context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (service discovery context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for service discovery without understanding behavior.
+- Missing requests/limits/probes/securityContext for service discovery.
+- No rollout strategy or rollback plan for service discovery.
+- Weak RBAC/secrets handling around service discovery.
+- No observability (events/metrics/logs) for service discovery.
+- Treating YAML as static; ignoring reconciliation/drift for service discovery.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- DNS resolution latency, NXDOMAIN errors, CoreDNS query rate, env var staleness, cross-namespace Service access.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to service discovery.
 
-## 30-second interview answer
-"Kubernetes gives every Service a DNS record `<name>.<ns>.svc.cluster.local` resolved by CoreDNS; callers use the Service name and kube-proxy/eBPF routes to ready pods; env vars are a static snapshot at pod start, so I use DNS for runtime discovery and only env vars for simple, fixed configs."
+## Senior-level interview answer
+"Service discovery is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable." (service discovery context)
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for service discovery?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

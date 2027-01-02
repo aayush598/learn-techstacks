@@ -3,40 +3,61 @@
 > **Load balancing** · Module 8 — API Design and API Management
 
 ## The idea in plain words
-Load balancing distributes incoming API requests across multiple healthy backend instances so no single instance is overwhelmed and failures are hidden from clients.
+Load balancing is an API design/management concept that defines how clients and services exchange contracts safely and predictably. At senior level it is treated as a product contract with operational, security, and evolution constraints.
 
-## Why you care
-At the API layer, load balancing pairs with health checks, retries, and timeouts to deliver availability and scale. Choosing the right algorithm and health signal affects both throughput and tail latency.
+## Why you care (senior lens)
+Getting load balancing right reduces integration bugs, breaking changes, and incident load. It also makes APIs easier to secure, observe, scale, and evolve across teams.
 
-## Algorithms
-- **Round-robin / weighted:** even or capacity-proportional distribution.
-- **Least connections / least request:** sends to the least-busy backend (good for variable request cost).
-- **Hash (client IP, user ID, header):** stickiness/session affinity and cache locality.
-- **Consistent hashing:** minimizes remapping when backends are added/removed.
-- **Locality/zone-aware:** prefer same-zone backends to avoid cross-AZ hops.
-
-## Health and resilience
-1. Active health checks (probe endpoints) + passive ejection on 5xx/timeouts.
-2. Connection pooling per backend; outlier detection (Envoy).
-3. Retries only to a *different* healthy instance, with a total deadline and idempotency.
-4. Panic threshold when too few healthy hosts remain.
+## How it works, step by step
+1. Define the consumer use case and contract for load balancing (inputs, outputs, errors).
+2. Apply consistent conventions for load balancing (naming, status semantics, validation, versioning).
+3. Design load balancing for reliability: timeouts, retries, idempotency where needed, and clear failure modes.
+4. Secure load balancing: authn/authz, least privilege, rate limits, and auditability.
+5. Observe load balancing: metrics, logs, traces, and request IDs per endpoint/consumer.
+6. Plan load balancing evolution: backward-compatible changes first; deprecate with migration window.
 
 ## Picture the flow
 ```text
-API requests -> LB (alg: least-request + zone-aware) -> healthy backend pool
-   -> eject failing instance -> retry on another (if safe) -> return
+Client -> API Gateway/Service (load balancing rules)
+  -> validate/auth/rate-limit
+  -> business logic
+  -> consistent response/error
+  -> metrics/logs/traces + versioned evolution
 ```
 
 ## A concrete example
-An Envoy sidecar uses least-request load balancing with outlier detection; when one instance starts returning 503s, it is ejected for 30s and traffic shifts to healthy pods in the same zone.
+For a payments platform, load balancing is applied to keep client behavior predictable. A bad rollout or unclear contract caused retries and support incidents; standardizing load balancing with validation, observability, and a deprecation plan fixed it.
 
-## Common mistakes
-- Retrying against the same failing backend instead of a different one.
-- Ignoring zone locality and paying cross-AZ latency/data charges.
-- Sticky sessions that create hot instances and uneven load after scaling.
+## Design decisions and trade-offs
+- Consistency vs flexibility in load balancing: strict standards improve scale but may feel restrictive.
+- Backward compatibility vs cleanup in load balancing: compatibility reduces breakage but carries debt.
+- Security/control vs developer speed in load balancing: guardrails add friction but prevent incidents.
+
+## Common mistakes (and how to avoid them)
+- Treating load balancing as an afterthought instead of a contract.
+- No versioning/deprecation plan for changes.
+- Missing observability and request IDs.
+- No rate limits/quotas for abusive or buggy clients.
+- Ignoring idempotency for retryable operations.
+
+## Production checklist
+- Contract documented (OpenAPI/proto) with examples.
+- Auth, rate limits, quotas, and timeout budgets defined.
+- Backward-compatibility and deprecation policy in place.
+- Metrics/logs/traces with request IDs and consumer labels.
+- Runbook for common failures and rollback.
 
 ## What to watch (metrics)
-- Per-backend request distribution/skew, health-check pass rate, outlier ejections, p99 latency.
+- Request rate, latency p95/p99, and error rate by endpoint/consumer.
+- 4xx/5xx breakdown (validation, auth, throttling, server errors).
+- Contract drift/breaking-change incidents and deprecation adoption.
+- Quota/rate-limit hits and top consumers.
 
-## 30-second interview answer
-"I combine zone-aware least-request balancing with active health checks and passive outlier ejection, plus bounded retries to a different healthy instance. I avoid naive sticky sessions that create hotspots and watch distribution skew."
+## Senior-level interview answer
+"At senior level, load balancing is a contract plus an operations model. I define clear semantics, backward-compatible evolution, strong observability, and safe failure behavior. The real test is whether many teams can use it for years without surprise breakage."
+
+## Quick self-check
+- Can I explain the contract and failure semantics clearly?
+- Is this change backward compatible?
+- Do we have idempotency, limits, and observability?
+- Can a new consumer integrate without tribal knowledge?

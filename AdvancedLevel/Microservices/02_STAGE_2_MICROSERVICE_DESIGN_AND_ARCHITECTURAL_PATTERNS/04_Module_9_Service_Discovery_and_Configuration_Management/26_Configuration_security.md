@@ -3,35 +3,61 @@
 > **Configuration security** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-Configuration security protects config (and the config system) from unauthorized reads, tampering, and secret leakage through encryption, access control, audit, and separation of secrets.
+Configuration security is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-Config often contains endpoints, credentials, and sensitive switches. If attackers can read or rewrite config, they can steal secrets or redirect traffic — and a misconfigured config store is itself a high-value target.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Configuration security prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
-## Controls
-1. **Encryption:** TLS in transit, KMS-encryption at rest; encrypt secret values separately.
-2. **Least privilege:** per-app/service identity (IAM, ServiceAccount, mTLS) scoped to its own keys.
-3. **Authentication & authorization:** verify who reads/writes; require approval for prod changes.
-4. **Audit & integrity:** immutable logs of every read/change, signed/versioned config.
-5. **Secret separation:** secrets in a dedicated manager with short-lived leases, never in plain config.
-6. **Network controls:** private endpoints, firewall/VPC restrictions on the config server.
+## How it works, step by step
+1. Define the source of truth for configuration security (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate configuration security changes (schema, policy, canary) before broad rollout.
+5. Handle configuration security failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe configuration security propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Workload identity + mTLS -> authZ (least privilege) -> encrypted config store (KMS)
-   -> audit log of every access; secrets fetched from vault with short TTL
+Source of truth -> publish configuration security update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-Each service uses its SPIFFE identity to read only its own namespaced keys over mTLS; writes require PR approval, every access is audited, and DB passwords come from Vault as 1-hour leases.
+A rollout changed DB endpoint config. Without controlled configuration security, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- One shared admin credential for all services to fetch config.
-- Storing plaintext secrets in the general config store or Git.
-- Publicly reachable config endpoints with no auth or audit.
+## Design decisions and trade-offs
+- Freshness vs stability in configuration security: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in configuration security: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in configuration security: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from configuration security.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Unauthorized-access attempts, secret-exposure scan findings, audit-log coverage, TLS/KMS enforcement %.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"I secure config with encryption in transit and at rest, least-privilege workload identity, mTLS, audited changes, and strict separation of secrets into a vault with short-lived leases — treating the config store as a sensitive tier-0 system."
+## Senior-level interview answer
+"At senior level, configuration security is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

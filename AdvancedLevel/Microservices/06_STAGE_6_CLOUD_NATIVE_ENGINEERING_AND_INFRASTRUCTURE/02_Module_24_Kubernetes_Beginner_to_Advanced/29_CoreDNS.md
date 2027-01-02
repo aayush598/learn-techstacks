@@ -1,35 +1,66 @@
 # CoreDNS
 
-> **Ingress** · Module 24 — Kubernetes Beginner to Advanced
+> **CoreDNS** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-CoreDNS is the cluster's DNS server, resolving Service and Pod names to IPs and serving as the discovery backbone for workloads inside Kubernetes.
+CoreDNS is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability.
 
-## Why you care
-Every service-to-service call starts with a DNS lookup. CoreDNS availability, caching, and Ndots behavior directly affect latency and reliability.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing coredns lets you design safe defaults and debug fast.
 
-## How it works
-1. Runs as a Deployment in `kube-system`, exposed by a kube-dns Service (ClusterIP, e.g. `10.96.0.10`), configured via the `Corefile` ConfigMap.
-2. Pods get `nameserver`, `search` domains (`<ns>.svc.cluster.local`, `svc.cluster.local`, `cluster.local`), and `ndots:5` in `/etc/resolv.conf`.
-3. **ClusterIP Service** → single VIP; **headless Service** → all ready pod IPs; **StatefulSet pod** → stable per-pod record.
-4. Caches answers (TTL-based), forwards external names to upstream DNS, supports negative caching and `autopath`.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for coredns.
+2. API server validates/admit coredns changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired coredns state.
+4. Kubelet/runtime executes pods for coredns; CNI/CSI/CRI handle network/storage/runtime.
+5. Health, rollout, and scaling signals continuously adjust coredns behavior.
+6. On coredns failure, inspect events, pod status, logs, describe, metrics, and recent config changes.
 
 ## Picture the flow
 ```text
-Pod -> "orders" -> CoreDNS -> search domains -> orders.default.svc.cluster.local -> 10.96.1.20
-   headless: "db" -> [10.244.1.5, 10.244.2.6, ...]   |   external: forward to upstream DNS
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> coredns behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-`curl http://orders:8080` from namespace `default` triggers `orders.default.svc.cluster.local` lookup via CoreDNS, returning the `orders` Service ClusterIP.
+A team rolled out a change related to coredns. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate.
 
-## Common mistakes
-- `ndots:5` causing external names with ≤4 dots (e.g. `api.example.com`) to search cluster domains first → extra DNS queries/latency (use FQDN with trailing dot or `autopath`).
-- Running too few CoreDNS replicas / no autoscaling → DNS bottleneck at scale.
-- Search-domain NXDOMAIN amplification overwhelming CoreDNS (use `ndots:2` or NodeLocal DNSCache).
+## Design decisions and trade-offs
+- Simplicity vs control in coredns: managed defaults are easy; production needs explicit settings.
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (coredns context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (coredns context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (coredns context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for coredns without understanding behavior.
+- Missing requests/limits/probes/securityContext for coredns.
+- No rollout strategy or rollback plan for coredns.
+- Weak RBAC/secrets handling around coredns.
+- No observability (events/metrics/logs) for coredns.
+- Treating YAML as static; ignoring reconciliation/drift for coredns.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- DNS query latency p99, NXDOMAIN rate, cache hit ratio, CoreDNS CPU/memory and query rate, resolution failures.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to coredns.
 
-## 30-second interview answer
-"CoreDNS resolves Service (VIP or headless pod IPs) and pod names via search domains, caching responses and forwarding external queries; I watch `ndots:5` search amplification and scale CoreDNS (with NodeLocal DNSCache in large clusters)."
+## Senior-level interview answer
+"CoreDNS is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable."
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for coredns?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

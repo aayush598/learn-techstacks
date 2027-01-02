@@ -3,39 +3,65 @@
 > **Union filesystems** · Module 23 — Docker and Containerization
 
 ## The idea in plain words
-A union (unionfs/overlay) filesystem stacks multiple read-only image layers plus a writable container layer into one coherent directory view, using copy-on-write so layers are shared and containers stay isolated.
+Union filesystems is a containerization concept that explains how application packages run consistently across environments. At senior level, you treat it as an isolation, supply-chain, and operations primitive—not just a developer convenience.
 
-## Why you care
-OverlayFS is why containers start instantly and share base layers across hundreds of containers without duplicating gigabytes — and why writes behave the way they do.
+## Why you care (senior lens)
+In production, container issues show up as image bloat, slow startup, secret leaks, noisy-neighbor resource fights, and insecure runtime defaults. Understanding union filesystems helps you ship smaller, safer, faster, debuggable workloads.
 
-## How OverlayFS works
-1. **lowerdir:** one or more read-only image layers.
-2. **upperdir:** the container's writable layer.
-3. **merged:** the unified view the container sees.
-4. **Copy-up (copy-on-write):** writing to a lower-layer file copies it into upperdir first, then modifies it.
-5. **Whiteout:** deleting a lower-layer file creates a special marker in upperdir hiding it.
-
-## Storage drivers
-- **overlay2:** default on modern Docker/Kubernetes (fast, efficient).
-- Older: `aufs`, `devicemapper`, `btrfs`, `zfs` (zfs/btrfs offer snapshots/compression).
+## How it works, step by step
+1. Define the workload contract for union filesystems: image, process, env vars, ports, volumes, health checks.
+2. Build/package artifacts for union filesystems reproducibly (pinned base image, deterministic layers, minimal runtime).
+3. Runtime uses Linux primitives for union filesystems (namespaces/cgroups/filesystems/capabilities) to isolate and limit process.
+4. Networking/storage for union filesystems are attached explicitly; secrets/config injected at runtime, not baked into images.
+5. Observe union filesystems startup, health, resource usage, and logs; enforce policies (non-root, read-only FS, limits).
+6. For union filesystems incidents, debug by layer: build -> image -> runtime -> kernel resource -> network/storage.
 
 ## Picture the flow
 ```text
-merged view = upperdir (writable) + lowerdir2 + lowerdir1 (read-only)
-   write to file in lowerdir1 -> copy-up to upperdir -> modify there
-   delete -> whiteout in upperdir (lower data still exists)
+Dockerfile / image spec
+  -> build layers (union filesystems concern)
+  -> push to registry (scan/sign)
+  -> runtime pulls image
+  -> create container: namespaces + cgroups + mount + network
+  -> process runs with limits/healthchecks
+  -> logs/metrics/events for debugging
 ```
 
 ## A concrete example
-500 containers from the same `node:20` image share one base layer on disk; each writes logs only to its own upperdir, so total disk ≈ one base image + small deltas.
+A service image was 2GB and started in 90s. By applying union filesystems best practices (smaller base, layer ordering, no build tools in runtime, explicit healthcheck, resource limits), image dropped to 200MB and startup to 8s. A later incident was debugged by checking container limits and OOM events instead of guessing app code.
 
-## Common mistakes
-- Writing lots of data inside a container's upperdir (grows the writable layer; use volumes for persistent/large data).
-- Assuming deleting a secret file in a later layer purges it from the image.
-- Using an unsupported storage driver on a host filesystem.
+## Design decisions and trade-offs
+- Convenience vs security for union filesystems: fast defaults often run too privileged.
+- Image size vs debuggability: minimal images are safer but need good observability/tools strategy (union filesystems context).
+- Immutability vs runtime flexibility: immutable images are reproducible; runtime config must be injected cleanly (union filesystems context).
+- Density vs isolation: higher container density saves cost but increases noisy-neighbor risk (union filesystems context).
+
+## Common mistakes (and how to avoid them)
+- Running union filesystems as root and giving excessive capabilities.
+- Baking secrets into images or ENV for union filesystems.
+- No healthcheck/readiness signal for union filesystems; broken containers receive traffic.
+- No CPU/memory limits for union filesystems; one container starves or OOMs node.
+- Using `latest` tags for union filesystems; deployments become non-reproducible.
+- Ignoring image scanning/signing and supply-chain provenance for union filesystems.
+
+## Production checklist
+- Non-root user, minimal capabilities, read-only filesystem where possible.
+- Pinned base image, SBOM/scan, and signed/provenance-tracked image.
+- Resource requests/limits and health/readiness probes defined.
+- Logs/metrics/traces emitted to stdout/collector.
+- Runbook for image pull failures, OOMKilled, crash loops, and registry outages.
 
 ## What to watch (metrics)
-- Writable-layer disk growth, container disk usage, copy-up overhead on write-heavy workloads, storage-driver health.
+- Container restart count, OOMKilled events, crash-loop rate.
+- CPU throttling, memory RSS/working set, disk I/O.
+- Image pull time/failures, startup latency, readiness time.
+- Vulnerability/severity counts in image scans.
 
-## 30-second interview answer
-"OverlayFS unions read-only image lowerdirs with a writable upperdir via copy-on-write and whiteouts, letting containers share base layers and start fast; I keep heavy/persistent writes on volumes to avoid bloating the container layer."
+## Senior-level interview answer
+"Union filesystems is part of the container execution model. I explain it from build to runtime: what the artifact contains, how the kernel isolates/limits it, and what can fail in production. Senior engineers care about secure defaults, reproducible images, resource limits, and fast debugging when containers fail."
+
+## Quick self-check
+- Can I explain union filesystems from image build to runtime process?
+- Do I know the secure default settings (user, caps, FS, secrets)?
+- What are the top 3 failure modes and how do I detect them?
+- Can I reduce image size/startup time without breaking debuggability?

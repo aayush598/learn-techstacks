@@ -3,34 +3,61 @@
 > **Server side discovery** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-In server-side discovery, the client sends a request to a load balancer or router, which queries the service registry and forwards the request to a healthy instance. Clients stay simple and registry-agnostic.
+Server side discovery is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-Itcentralizes discovery and load-balancing logic in infrastructure (Kubernetes Service, AWS ALB + ECS, Envoy), so any language or client can call a service by name without special libraries.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Server side discovery prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
 ## How it works, step by step
-1. Service instances register with (or are tracked by) the platform/registry.
-2. Client sends one request to a stable virtual IP/DNS name (the LB).
-3. The LB resolves healthy backends from the registry/endpoint list.
-4. It picks an instance by its balancing algorithm and forwards the request.
-5. Health checks keep dead instances out of rotation.
+1. Define the source of truth for server side discovery (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate server side discovery changes (schema, policy, canary) before broad rollout.
+5. Handle server side discovery failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe server side discovery propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Client -> stable LB / Service VIP -> (queries healthy endpoints) -> Instance B
-   (client knows nothing about registry or instance IPs)
+Source of truth -> publish server side discovery update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-A Kubernetes `Service` gives `orders` a stable ClusterIP; kube-proxy/Envoy routes to healthy pods based on labels and readiness probes, and the calling pod just uses DNS `orders`.
+A rollout changed DB endpoint config. Without controlled server side discovery, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Assuming the LB removes the need for client timeouts/retries (it adds a hop and can still fail).
-- Poor health checks that route to not-ready instances during startup.
-- Letting the LB become a bottleneck or SPOF without horizontal scaling.
+## Design decisions and trade-offs
+- Freshness vs stability in server side discovery: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in server side discovery: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in server side discovery: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from server side discovery.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- LB p99 added latency, healthy-backend count, 502/503 rate, endpoint churn.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"In server-side discovery the client calls a stable load balancer/VIP, which consults the registry and forwards to a healthy instance. It keeps clients simple and language-agnostic (e.g. Kubernetes Services, ALB), at the cost of an extra hop and LB availability to manage."
+## Senior-level interview answer
+"At senior level, server side discovery is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

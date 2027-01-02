@@ -3,34 +3,62 @@
 > **Load shedding** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-Load shedding deliberately rejects some incoming requests (with 429/503) when a service is overloaded, so it can keep serving the rest within its capacity instead of collapsing under unbounded queues.
+Load shedding is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-A service that accepts more work than it can handle develops huge queues, latency blows up, and eventually everything times out — a total outage. Shedding excess load preserves throughput and low latency for admitted requests.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Load shedding limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
-## Shedding signals and policies
-1. **Triggers:** CPU, queue depth, concurrency, latency p95/p99, memory, or incoming rate vs capacity.
-2. **Admission control:** reject immediately at the edge/before expensive work.
-3. **Priority:** shed low-value traffic first (background jobs, non-paying tenants, expensive queries); protect core/critical flows.
-4. **Fairness:** per-tenant/client quotas to stop one noisy consumer from taking all capacity.
-5. **Response:** fast 503 with `Retry-After` and a `Retry-After`/overload signal so clients back off.
+## How it works, step by step
+1. Identify the failure mode load shedding addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define load shedding trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for load shedding (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply load shedding at the right boundary (client, gateway, service, queue, DB).
+5. Provide load shedding fallback/degraded behavior that preserves critical business actions.
+6. Test load shedding with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-Request -> admission check (queue/CPU/concurrency) -> under capacity: serve
-   over capacity: shed low-priority -> fast 503 + Retry-After (protect admitted work)
+Request -> dependency call
+  normal: success
+  failure signal (load shedding trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-A checkout service sees p99 > 2 s and its queue exceed 200; it rejects background recommendation prefetches with 503 while continuing to accept and complete checkouts at full capacity.
+Checkout depends on recommendations. Recommendations slow down to 5s. With load shedding configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- Bounded queues set too large (latency explodes before shedding kicks in).
-- Shedding randomly without priority (dropping high-value requests while serving junk).
-- Returning a slow error after doing expensive work instead of rejecting fast at admission.
+## Design decisions and trade-offs
+- Resilience vs complexity in load shedding: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in load shedding: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in load shedding: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using load shedding without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing load shedding with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Shedding rate by priority/tenant, admitted-request latency, throughput, saturation signals, 503 + Retry-After compliance.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"Load shedding rejects surplus or low-priority work fast (429/503 + Retry-After) based on queue/concurrency/latency signals, protecting capacity and latency for admitted high-value requests instead of collapsing into unbounded queues."
+## Senior-level interview answer
+"For load shedding, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

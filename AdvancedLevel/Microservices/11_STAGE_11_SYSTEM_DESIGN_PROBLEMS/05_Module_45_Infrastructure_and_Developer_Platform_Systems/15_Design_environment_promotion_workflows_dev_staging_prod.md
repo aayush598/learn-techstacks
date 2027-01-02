@@ -1,34 +1,82 @@
-# Design environment promotion workflows (dev→staging→prod)
+# Design environment promotion workflows dev staging prod
 
-> **Design environment promotion workflows (dev→staging→prod)** · Module 45 — Infrastructure and Developer Platform Systems
+> **Design environment promotion workflows dev staging prod** · Module 45 — Infrastructure and Developer Platform Systems
 
 ## The idea in plain words
-Environment promotion workflows formalize the process of moving validated changes from a development namespace to a staging namespace, and then to production, with automated health checks, approval gates, and rollback mechanisms at each step.
+Design environment promotion workflows dev staging prod is a platform-system design problem: you are building internal infrastructure that other engineers depend on. The goal is not just "make it work" but make it safe, self-serve, observable, cost-aware, and scalable across teams and regions.
 
-## Why you care
-Without a defined promotion workflow, changes can get stuck, drift between environments, or reach production unvalidated; a formal workflow ensures consistency, accountability, and rapid, safe delivery.
+## Why you care (senior/principal lens)
+Platform failures multiply: one bad control-plane decision can break hundreds of services. Senior engineers design for multi-tenancy, blast-radius isolation, safe rollouts, strong defaults, and clear ownership. Principal engineers also think about org adoption, migration path, and long-term operability (design environment promotion workflows dev staging prod context).
 
-## Workflow stages
-1. **Development (dev):** developers push feature branches; CI runs tests; changes are deployed to a dev namespace for manual QA and feedback.
-2. **Staging (staging):** approved changes are promoted to a staging namespace that mirrors production configuration; end‑to‑end integration tests, load‑tests, and canary releases run; stakeholders sign off.
-3. **Production (prod):** after staging sign‑off, the change is promoted to the prod namespace; a final health‑check window (e.g., 15 min) monitors metrics; if issues arise, a one‑click rollback to the previous version is available.
-4. **Archive:** after successful promotion, the change is archived in Git with a release tag and documentation updated.
+## Requirements to clarify first
+- Functional: what users/teams need to do via this platform, APIs/CLI/UI, workflows, and integration points (design environment promotion workflows dev staging prod context).
+- Scale: number of teams/services/regions/requests, peak load, config change rate, data size (design environment promotion workflows dev staging prod context).
+- Reliability: SLOs, availability target, failure domains, RTO/RPO, degraded mode (design environment promotion workflows dev staging prod context).
+- Security: authn/authz, tenancy isolation, secrets, audit logs, compliance.
+- Change management: rollout, rollback, versioning, backward compatibility, migration (design environment promotion workflows dev staging prod context).
 
-## Picture the flow
+## Core design (step by step)
+1. **Control plane vs data plane:** separate decision/config management (control plane) from request execution (data plane). Control plane must be highly available but should not be on every data-path request when cached (design environment promotion workflows dev staging prod context).
+2. **Source of truth:** store desired state in a strongly consistent, audited store; generate derived config/materialized views for fast reads (design environment promotion workflows dev staging prod context).
+3. **API/model:** define clear resources, idempotent APIs, schema versioning, and validation/admission rules (design environment promotion workflows dev staging prod context).
+4. **Propagation:** use pull/watch/push with versioned config, canary rollout, and automatic rollback on health degradation (design environment promotion workflows dev staging prod context).
+5. **Multi-tenancy & isolation:** per-tenant quotas, rate limits, namespaces, RBAC, and noisy-neighbor controls (design environment promotion workflows dev staging prod context).
+6. **Observability:** metrics/logs/traces for both control plane and data plane; audit trail for every change (design environment promotion workflows dev staging prod context).
+7. **Failure handling:** cache last-known-good config, safe defaults, circuit breakers, and regional failover (design environment promotion workflows dev staging prod context).
+
+## Architecture sketch
 ```text
-Dev branch → CI passes → Deploy to dev → Manual QA → Promote to staging → Integration & canary tests → Stakeholder sign‑off → Promote to prod → 15‑min health window → Archive + tag
+Developers/CI -> Platform API/UI/CLI
+                    |
+              Control Plane (authz, validation, policy, workflow)
+                    |
+              Source of Truth (versioned config/state + audit)
+                    |
+        +-----------+-----------+
+        |                       |
+  Config distributor        Data Plane fleet (regional)
+  (watch/push/pull)         gateways/agents/runtimes
+        |                       |
+    canary/rollback         serve traffic using last-known-good
+        |                       |
+      metrics/alerts <-------- health/signals/SLOs
 ```
 
-## A concrete example
-A platform team uses Argo CD with `promote` actions; after a PR merges, Argo CD automatically promotes the Application from the `dev` namespace to `staging`; the team runs a 5‑minute canary; if no 5xx errors, they approve promotion to `prod`; a final 15‑minute health window verifies SLIs; on success, the change is tagged `v2.3.0` in Git and Argo CD archives the previous version.
+## Key design decisions and trade-offs
+- Consistency vs availability in design environment promotion workflows dev staging prod: control-plane writes need correctness; data plane may use cached last-known-good.
+- Global vs regional control in design environment promotion workflows dev staging prod: global gives unified policy; regional gives blast-radius isolation and low latency.
+- Flexibility vs guardrails in design environment promotion workflows dev staging prod: platforms must be self-serve but prevent unsafe configs.
+- Push vs pull in design environment promotion workflows dev staging prod: push is fast; pull is simpler/resilient; hybrid often best.
+- Build vs buy for design environment promotion workflows dev staging prod: managed services speed delivery; custom gives control/cost optimization at scale.
 
-## Common mistakes
-- Promoting to prod without a health‑check window (bugs reach users).
-- No stakeholder sign‑off gate, leading to unverified changes in production.
-- Promoting configuration drift (staging and prod diverge over time).
+## Failure modes and mitigations
+- Bad config rollout: schema validation, dry-run, canary, health-gated promotion, auto-rollback (design environment promotion workflows dev staging prod context).
+- Control-plane outage: data plane continues with cached config; control plane HA/multi-AZ (design environment promotion workflows dev staging prod context).
+- Region outage: regional isolation, failover runbooks, global DNS/traffic manager (design environment promotion workflows dev staging prod context).
+- Noisy tenant: quotas, rate limits, fair scheduling, per-tenant dashboards.
+- Secret/cert expiry: automated rotation, expiry alerts, overlap window.
+- Stale propagation: versioned config, convergence metrics, forced refresh.
 
-## What to watch (metrics)
-- Promotion success rate, time‑to‑promote, health‑window incident count, rollback frequency, stakeholder approval latency.
+## Security and governance
+- RBAC/ABAC for humans and services; least privilege.
+- mTLS/service identity for internal components.
+- Signed artifacts/config, audit logs, immutable change history.
+- Policy-as-code admission (OPA/Kyverno/custom validators).
+- Secrets in vault/KMS; never in plain config or images.
+
+## What to watch (metrics / SLOs)
+- Control-plane API success/latency, config apply latency, convergence time.
+- Data-plane request success/latency p95/p99, error budget burn.
+- Rollout success/rollback rate, bad-config rejection count.
+- Per-tenant quota usage, throttles, noisy-neighbor signals.
+- Cert/secret expiry, drift detections, audit event completeness.
 
 ## 30-second interview answer
-"Environment promotion workflows move changes through dev → staging → prod with automated health checks, approval gates, and a rollback window; I enforce a 15‑minute health window before prod, require stakeholder sign‑off, and archive every promotion in Git."
+"I'd design design environment promotion workflows dev staging prod with a clear control-plane/data-plane split: versioned desired state in an audited source of truth, validated and canary-rolled to regional data-plane agents that keep last-known-good config. I'd enforce tenancy, quotas, and RBAC, and make rollout safety first-class with health-gated promotion and auto-rollback. The senior/principal lens is blast-radius isolation, safe self-service, and operability under failure."
+
+## Senior-level follow-ups to expect
+- How do you do safe global rollout? (canary by region/tenant, automatic rollback) (design environment promotion workflows dev staging prod context)
+- What if control plane is down? (data plane uses cached config)
+- How do you prevent noisy neighbors? (quotas, rate limits, isolation)
+- How do you handle schema evolution? (versioned APIs, compatibility windows)
+- How do you prove compliance? (audit logs, policy-as-code, signed changes)

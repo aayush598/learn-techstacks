@@ -3,38 +3,63 @@
 > **Failure containment** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-Failure containment limits the blast radius of a fault so one broken component or dependency cannot take down the whole system. It draws walls around failures — timeouts, bulkheads, circuit breakers, load shedding, and quarantine — so damage stops at the boundary.
+Failure containment is a fault-tolerance mechanism that limits blast radius and prevents a local failure from cascading into a system-wide outage. At senior level it is a control boundary with explicit triggers, fallbacks, and observability.
 
-## Why you care
-Without containment, a slow dependency exhausts threads/connections across every service and cascades into a total outage. Containment turns "everything is down" into "one feature is degraded while the rest keeps working".
+## Why you care (senior lens)
+Partial failure is normal in distributed systems. Failure containment protects critical paths by isolating unhealthy dependencies, failing fast when needed, and preserving core user journeys under stress.
 
-## Containment layers
-1. **Timeouts & deadlines:** bound how long a call can wait so resources are released.
-2. **Bulkheads / concurrency caps:** isolate pools per dependency so one slow call can't consume all threads.
-3. **Circuit breakers:** stop calling a failing dependency and fail fast with fallback.
-4. **Load shedding / backpressure:** reject excess work before the system collapses.
-5. **Quarantine / kill switches:** isolate bad tenants, poison messages, or faulty releases.
-6. **Transaction & data containment:** outbox, idempotent consumers, compensating actions to stop bad writes spreading.
+## How it works, step by step
+1. Define the dependency boundary and failure modes relevant to failure containment.
+2. Instrument signals: errors, timeouts, latency, saturation, rejected work.
+3. Set failure containment thresholds/budgets (window, error %, minimum calls, cooldown, concurrency).
+4. Enforce behavior on trigger: fail fast, fallback, isolate, or shed load.
+5. Recover safely with probes/half-open or gradual traffic restore.
+6. Run fault-injection drills and tune from real metrics.
 
 ## Picture the flow
 ```text
-Request -> admission limit -> circuit breaker -> bulkhead pool -> dependency
-   (on failure: timeout / fallback / shed load; blast radius stays local)
+Normal -> dependency healthy -> requests pass
+Degradation detected (failure containment signal) -> protection activates
+  isolate/fail fast/fallback
+Recovery signal -> controlled probe -> normal
 ```
 
 ## A concrete example
-Payments slows to 10 s; the checkout service has a 500 ms timeout, a dedicated 20-thread bulkhead for payments, and a circuit breaker that opens after 50% failures — so browsing, search, and cart stay fully healthy.
+Payments dependency becomes slow. Failure containment activates on timeout/error threshold, protecting checkout thread pools and returning a controlled degraded response. When probes succeed, traffic is gradually restored.
 
-## Common mistakes
-- One shared thread/connection pool for all dependencies (no bulkhead → full exhaustion).
-- No timeout on calls, so retries pile up and amplify the outage.
-- Fallback that hides real failures instead of degrading gracefully and alerting.
+## Design decisions and trade-offs
+- Protection vs false positives in failure containment: tighter triggers protect faster but may trip on noise.
+- Availability vs correctness: fallbacks keep UX alive but may be partial/stale.
+- Operational simplicity vs tuning power for failure containment: defaults are easy but production needs workload-specific tuning.
+
+## Common mistakes (and how to avoid them)
+- No timeout budget around failure containment, so resources still hang.
+- Thresholds not tuned to traffic volume causing flapping.
+- Missing fallback/degraded behavior.
+- No drill/fault-injection validation.
+- No alert when protection activates.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Blast radius (affected services during incident), fallback rate, circuit open time, pool saturation, shedding rate.
+- Activation count/state/time spent protected.
+- Protected dependency latency/error/timeout rates.
+- Caller saturation (threads/queue/connections) before vs after.
+- Critical journey success rate during degradation.
 
-## 30-second interview answer
-"Failure containment draws boundaries — timeouts, bulkheads, circuit breakers, load shedding, quarantine — so a slow or failed dependency degrades one feature instead of cascading system-wide. I isolate pools per dependency and alert on fallbacks rather than hiding them."
+## Senior-level interview answer
+"For failure containment, I define exact trigger signals, blast radius, and fallback behavior. Senior engineers validate with game days, tune thresholds using real traffic, and ensure activation is visible in dashboards and runbooks."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?
 
 ## Deep reference (preserved master notes)
 

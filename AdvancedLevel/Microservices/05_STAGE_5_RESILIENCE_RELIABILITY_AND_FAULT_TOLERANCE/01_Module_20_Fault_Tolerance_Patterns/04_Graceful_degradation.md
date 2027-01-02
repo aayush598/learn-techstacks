@@ -3,35 +3,62 @@
 > **Graceful degradation** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-Graceful degradation keeps core functionality working when a non-essential dependency fails, trading richness for availability instead of returning a full outage.
+Graceful degradation is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-Users would rather see a slightly reduced experience than an error page. Degradation protects revenue and trust during partial failures (e.g. recommendations down, checkout still works).
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Graceful degradation limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
 ## How it works, step by step
-1. Rank features by business criticality (core vs nice-to-have).
-2. Define a fallback for each optional dependency (cached data, static list, default value, skip section).
-3. Pair with timeouts and circuit breakers so degradation triggers fast.
-4. Emit a clear degraded signal (metric/log/flag) — never silently hide the failure.
-5. Restore full functionality automatically when the dependency recovers.
+1. Identify the failure mode graceful degradation addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define graceful degradation trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for graceful degradation (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply graceful degradation at the right boundary (client, gateway, service, queue, DB).
+5. Provide graceful degradation fallback/degraded behavior that preserves critical business actions.
+6. Test graceful degradation with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-Request -> core path always required
-   optional dependency fails/times out -> fallback (cache/default/skip) -> degraded response
-   (degraded metric + alert; auto-recover on dependency health)
+Request -> dependency call
+  normal: success
+  failure signal (graceful degradation trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-An e-commerce product page skips live personalized recommendations and shows cached popular items when the recommendation service is down, while product details, price, and Add-to-Cart work normally.
+Checkout depends on recommendations. Recommendations slow down to 5s. With graceful degradation configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- Degrading core paths (e.g. accepting orders without validating payment).
-- Serving stale cached data with no staleness bound or indicator.
-- No alert on degraded mode, so the outage goes unnoticed for days.
+## Design decisions and trade-offs
+- Resilience vs complexity in graceful degradation: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in graceful degradation: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in graceful degradation: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using graceful degradation without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing graceful degradation with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Degraded-request rate, fallback rate, cache staleness, core-path error rate, recovery time.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"Graceful degradation ranks features by criticality and substitutes bounded fallbacks (cache, defaults, skip) for failed optional dependencies, protecting core flows while emitting degraded metrics — never silently hiding the failure."
+## Senior-level interview answer
+"For graceful degradation, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

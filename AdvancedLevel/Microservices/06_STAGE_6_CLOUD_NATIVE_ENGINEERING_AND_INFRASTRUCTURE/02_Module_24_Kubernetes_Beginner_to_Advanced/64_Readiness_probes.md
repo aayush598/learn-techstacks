@@ -3,35 +3,64 @@
 > **Readiness probes** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-A readiness probe determines whether a pod is ready to serve traffic; if the probe fails, the pod is removed from the Service endpoints (but not restarted), allowing traffic to be routed to healthy pods.
+Readiness probes is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability (readiness probes context).
 
-## Why you care
-Readiness gates traffic routing without restarting the pod: it keeps traffic off pods that are still initializing, draining, or temporarily unable to serve, and re‑adds them once they pass the probe.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing readiness probes lets you design safe defaults and debug fast (readiness probes context).
 
-## How it works
-1. The orchestrator periodically executes a check (HTTP GET, TCP socket, or `exec` command) defined in the pod spec's `readinessProbe`.
-2. On `failureThreshold` consecutive failures, the pod's IP is removed from the Service `EndpointSlice`.
-3. On `successThreshold` consecutive successes (after having been removed), the pod IP is added back to rotation.
-4. **preStop** hook can include a short delay so in‑flight requests drain before the pod terminates.
-5. The probe should reflect the pod's actual ability to serve traffic; heavy dependency checks should be avoided to prevent false failures.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for readiness probes (readiness probes context).
+2. API server validates/admit readiness probes changes; etcd stores desired state (readiness probes context).
+3. Controllers/scheduler reconcile actual state toward desired readiness probes state (readiness probes context).
+4. Kubelet/runtime executes pods for readiness probes; CNI/CSI/CRI handle network/storage/runtime (readiness probes context).
+5. Health, rollout, and scaling signals continuously adjust readiness probes behavior (readiness probes context).
+6. On readiness probes failure, inspect events, pod status, logs, describe, metrics, and recent config changes (readiness probes context).
 
 ## Picture the flow
 ```text
-Pod starting → /ready checks → first success → added to Service endpoints
-   → /ready fails N times → removed from endpoints
-   → /ready succeeds M times → added back → traffic can route to it
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> readiness probes behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-A web service pod has a readiness probe `httpGet /api/health, period 5s, failureThreshold 3`; during a deployment, the new pod runs its init scripts; until the health endpoint returns 200, it stays out of the Service load‑balancer, so no user traffic is sent to it.
+A team rolled out a change related to readiness probes. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate (readiness probes context).
 
-## Common mistakes
-- Using readiness to check every downstream dependency (one DB blip removes all pods → total outage).
-- No `preStop` drain delay, so traffic arrives during termination (causing 502s during rollouts).
-- Readiness passing before the app is actually ready to serve (e.g., caching layers not warm).
+## Design decisions and trade-offs
+- Simplicity vs control in readiness probes: managed defaults are easy; production needs explicit settings (readiness probes context).
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (readiness probes context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (readiness probes context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (readiness probes context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for readiness probes without understanding behavior.
+- Missing requests/limits/probes/securityContext for readiness probes.
+- No rollout strategy or rollback plan for readiness probes.
+- Weak RBAC/secrets handling around readiness probes.
+- No observability (events/metrics/logs) for readiness probes.
+- Treating YAML as static; ignoring reconciliation/drift for readiness probes.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- Ready/not‑ready pod count, 502/503 during deploys, time to join/leave endpoints, preStop drain effectiveness.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to readiness probes.
 
-## 30-second interview answer
-"Readiness gates traffic routing without restarting: failing pods are removed from endpoints until they can serve again. I gate on real local readiness, add a preStop drain delay to avoid deploy 502s, and avoid coupling readiness to all dependencies."
+## Senior-level interview answer
+"Readiness probes is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable." (readiness probes context)
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for readiness probes?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

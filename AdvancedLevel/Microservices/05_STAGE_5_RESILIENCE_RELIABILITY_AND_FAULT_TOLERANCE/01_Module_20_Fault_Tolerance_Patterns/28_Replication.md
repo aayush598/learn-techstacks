@@ -3,33 +3,62 @@
 > **Replication** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-Replication maintains multiple copies of data (or state) on different nodes so a node failure doesn't lose data and reads can be served from healthy replicas.
+Replication is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-Redundant compute without replicated data can't failover statefully — and a single data copy is a SPOF. Replication is how durability, availability, and read scaling are achieved, with consistency trade-offs.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Replication limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
-## Core models
-1. **Sync vs async:** sync waits for replicas (stronger durability, RPO≈0, higher latency); async acknowledges early (faster, small data-loss window).
-2. **Leader/follower (primary-replica):** writes go to leader, replicate to followers; reads can scale on followers (replication lag → stale reads).
-3. **Multi-leader / leaderless (Dynamo-style):** writes to multiple nodes with quorum (`R + W > N`) and conflict resolution (vector clocks, LWW, CRDTs).
-4. **Consensus replication (Raft/Paxos):** majority quorum orders writes, gives strong consistency and safe leader election.
+## How it works, step by step
+1. Identify the failure mode replication addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define replication trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for replication (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply replication at the right boundary (client, gateway, service, queue, DB).
+5. Provide replication fallback/degraded behavior that preserves critical business actions.
+6. Test replication with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-Write -> Leader -> (sync/async) -> Follower A, Follower B
-   Leader dies -> quorum elects new leader (no committed data lost with sync quorum)
+Request -> dependency call
+  normal: success
+  failure signal (replication trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-A 3-node Raft cluster commits a write once 2 nodes have it; losing one node leaves a majority, so writes continue with zero committed-data loss.
+Checkout depends on recommendations. Recommendations slow down to 5s. With replication configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- Async replication assumed lossless (acknowledged writes can vanish on failover).
-- Reading from lagging replicas for read-your-writes flows.
-- Confusing replication (copies for availability) with backup (point-in-time recovery).
+## Design decisions and trade-offs
+- Resilience vs complexity in replication: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in replication: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in replication: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using replication without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing replication with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Replication lag, quorum health, leader elections, divergence/conflict rate, RPO on failover.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"Replication keeps multiple data copies for durability and availability via sync/async, leader-follower, or quorum/consensus models; the key trade-off is latency vs consistency vs data loss (RPO), and I watch replication lag and quorum health."
+## Senior-level interview answer
+"For replication, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

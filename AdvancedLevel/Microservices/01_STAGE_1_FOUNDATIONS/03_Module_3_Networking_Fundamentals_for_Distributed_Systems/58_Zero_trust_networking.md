@@ -3,35 +3,61 @@
 > **Zero trust networking** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-Zero trust means never automatically trusting a request just because it comes from inside your network. Every connection is authenticated, authorized, encrypted, and continuously verified — regardless of location.
+Zero trust networking means no implicit trust based on network location. Every request is authenticated, authorized, encrypted, and logged, whether it comes from inside or outside the network.
 
-## Why you care
-Perimeter-only security fails once an attacker is inside (phishing, compromised workload, insider). Microservices with east-west traffic need identity-based access control and mTLS so a breached service cannot move laterally.
+## Why you care (senior lens)
+For modern microservices, flat internal networks are risky. Zero trust reduces lateral movement and enforces least privilege with workload identity and policy.
 
 ## How it works, step by step
-1. Give every workload a cryptographic identity (SPIFFE/SPIRE, mTLS certs, cloud IAM role).
-2. Encrypt all traffic in transit with TLS/mTLS; verify identity on both sides.
-3. Enforce least-privilege authorization per service and method (who can call what).
-4. Apply continuous verification: short-lived credentials, policy checks, and anomaly detection.
-5. Log and audit every allow/deny decision with strong identity attribution.
+1. Establish strong identities for users/workloads/devices.
+2. Require authentication for every connection (mTLS/JWT/OIDC).
+3. Authorize by policy (least privilege, contextual).
+4. Encrypt all traffic and protect secrets/keys.
+5. Continuously monitor and evaluate trust signals.
 
 ## Picture the flow
 ```text
-Workload A (identity cert) --mTLS--> Workload B
-   -> B verifies A's identity + authorization policy -> allow/deny + audit log
-   (no implicit trust from "same VPC / same subnet")
+Request from service A to B:
+  identity = spiffe://prod/orders
+  mTLS verified
+  policy allows POST /v1/charge
+  request allowed + logged
+Unknown identity or disallowed action -> denied
 ```
 
 ## A concrete example
-A service mesh issues short-lived SPIFFE certificates to pods; a policy allows only the `checkout` service identity to call `payments.charge`, denying a compromised `analytics` pod even on the same subnet.
+After a foothold in a non-critical pod, attacker tried calling internal admin API. Zero trust policies denied call because pod identity lacked permission; mTLS prevented spoofing. Security team got alert with source identity and target action.
 
-## Common mistakes
-- Equating "private VPC" with "trusted" and skipping mTLS internally.
-- Using long-lived static credentials instead of short-lived, rotatable identities.
-- Applying zero trust only at the edge while east-west traffic stays open.
+## Design decisions and trade-offs
+- Use workload identity (SPIFFE) and mTLS.
+- Policy-as-code for authz rules.
+- Encrypt east-west traffic.
+- Comprehensive audit logs and anomaly detection.
+
+## Common mistakes (and how to avoid them)
+- VPN == trusted fallacy.
+- Static shared secrets everywhere.
+- No east-west authz.
+- Overly broad allow policies.
+
+## Production checklist
+- Define SLOs/alerts for zero trust networking signals (latency, errors, saturation).
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- mTLS coverage (% internal connections), policy deny rate, credential age/rotation, lateral-movement attempt alerts.
+- Authn/authz deny rates.
+- Certificate issuance/rotation failures.
+- Unauthorized access attempts by identity.
+- Policy coverage across services.
 
-## 30-second interview answer
-"Zero trust removes implicit network-based trust: every workload gets a cryptographic identity, traffic is mTLS-encrypted, and least-privilege policies authorize each call with short-lived credentials and audit logs. Networks are boundaries, not trust zones."
+## Senior-level interview answer
+"Zero trust removes network-location trust. I require identity, mTLS, least-privilege authz, and audit for every service call. Senior engineers measure blast-radius reduction: a compromised workload should have minimal reachable actions."
+
+## Quick self-check
+- Can I draw the zero trust networking path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

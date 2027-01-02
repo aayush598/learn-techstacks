@@ -3,35 +3,63 @@
 > **Server Sent Events** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-Server-Sent Events (SSE) is a simple way for a server to push a stream of text updates to a browser over one long-lived HTTP connection. It is one-way: server → client only.
+Server Sent Events is a networking concept that directly affects how distributed systems connect, route, secure, and observe traffic. At senior level, treat it as a production capability: define the behavior, failure modes, and operating signals before rollout.
 
-## Why you care
-For live feeds, notifications, progress bars, and dashboards where the client only needs to receive updates, SSE is far simpler than WebSockets: it uses plain HTTP, works through proxies, and has built-in automatic reconnect with `Last-Event-ID`.
+## Why you care (senior lens)
+Understanding Server Sent Events helps you design systems that stay reachable, fast, and diagnosable under load and failure. It also gives you a precise language for incidents: you can say what broke, what degraded, and what to change.
 
 ## How it works, step by step
-1. Client opens `GET /events` with `Accept: text/event-stream`.
-2. Server responds `200 OK`, `Content-Type: text/event-stream`, and keeps the connection open.
-3. Server writes events as `data: ...\n\n`, optionally with `id:` and `event:`.
-4. Browser's `EventSource` dispatches each event to JS handlers.
-5. On disconnect, `EventSource` reconnects automatically and sends `Last-Event-ID` for catch-up.
+1. Define what Server Sent Events controls in the path: addressing, delivery, routing, security, naming, or performance.
+2. Identify where server sent events sits in the stack and which headers/metadata it adds or consumes.
+3. Trace a normal request path and mark where Server Sent Events makes a decision.
+4. Trace a server sent events failure path: what happens when packets drop, latency spikes, config is wrong, or dependency is unavailable?
+5. Set safe defaults for server sent events (timeouts, limits, retries/backoff, validation) and make behavior observable.
+6. Test server sent events under load and failure (packet loss, node restart, misroute, cert expiry) before production.
 
 ## Picture the flow
 ```text
-Browser EventSource -> GET /events (text/event-stream)
-   <- data: {"price": 102}\n\n
-   <- id: 42\nevent: update\ndata: {...}\n\n   (one-way stream)
+Client/Service
+  -> Server Sent Events decision point
+  -> network path / policy / protocol behavior
+  -> destination service
+  -> response + metrics/logs
+Failure path: detect -> isolate layer -> apply safe fallback -> verify recovery
 ```
 
 ## A concrete example
-A live score board streams `event: score\ndata: {"home":2,"away":1}` to all viewers over SSE; a reconnecting client resumes from its last event ID.
+In a microservices platform, a request from checkout to payments passes through Server Sent Events-related behavior. During an incident, engineers check dashboards and packet/conn logs to confirm whether Server Sent Events is the root cause or just where symptoms appear, then apply a safe config rollback or traffic shift.
 
-## Common mistakes
-- Using SSE when the client needs to send frequent upstream messages (use WebSockets instead).
-- Letting idle proxy timeouts kill the stream (send periodic comment heartbeats `: keepalive\n\n`).
-- Opening too many SSE connections per browser origin (HTTP/1.1 limits 6 per host; HTTP/2 lifts this).
+## Design decisions and trade-offs
+- Performance vs reliability for server sent events: aggressive tuning can reduce latency but increase fragility.
+- Security vs operability for server sent events: stricter controls improve safety but add config/debug complexity.
+- Simplicity vs flexibility for server sent events: simpler defaults are safer; custom tuning is needed at scale.
+- Operability: can on-call diagnose this in 5 minutes with existing dashboards?
+
+## Common mistakes (and how to avoid them)
+- Treating Server Sent Events as theory only; not mapping it to real packets, configs, and failure symptoms.
+- Using defaults blindly for server sent events (timeouts, buffers, limits) without workload-based tuning.
+- No observability for server sent events: cannot prove whether the issue is network, app, or dependency.
+- Changing configs without rollback plan and blast-radius control.
+- Ignoring security implications (exposed ports, weak TLS, trust assumptions).
+
+## Production checklist
+- Define SLOs/alerts for server sent events-related signals.
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- Active streams, reconnect rate, event delivery latency, proxy idle disconnects, buffer memory.
+- Latency p50/p95/p99, error rate, timeout rate, retransmit/drop rate.
+- Saturation: CPU, NIC, conntrack, file descriptors, queue depth.
+- Availability/SLO compliance and incident MTTR for this component.
+- Config drift count and failed change rollbacks.
 
-## 30-second interview answer
-"SSE is a one-way server-to-client event stream over plain HTTP `text/event-stream`, with native `EventSource` auto-reconnect and `Last-Event-ID` catch-up. I pick it over WebSockets when communication is purely downstream and simplicity matters."
+## Senior-level interview answer
+"Server Sent Events matters because it sits on a real production path. I'd explain the mechanism, then the failure modes: how it behaves under loss/latency/misconfig, what signals expose it, and what safe fallback we use. At senior level I care about blast radius, observability, and rollbackable config changes."
+
+## Quick self-check
+- Can I draw the server sent events path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

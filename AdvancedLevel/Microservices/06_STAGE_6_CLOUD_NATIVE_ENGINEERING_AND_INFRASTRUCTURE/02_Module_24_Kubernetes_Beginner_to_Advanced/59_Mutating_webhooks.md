@@ -1,35 +1,66 @@
 # Mutating webhooks
 
-> **Cluster management** · Module 24 — Kubernetes Beginner to Advanced
+> **Mutating webhooks** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-A Mutating Webhook is an HTTP callback that the API server calls after authentication/authorization but before persistence, allowing modification of the admission object (e.g., injecting default values, adding sidecars, setting resource requests) before the object is stored in etcd.
+Mutating webhooks is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability (mutating webhooks context).
 
-## Why you care
-They enable cluster‑wide configuration without touching individual manifests: you can default images, add service account tokens, inject config, or enforce policies automatically on every create/update.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing mutating webhooks lets you design safe defaults and debug fast (mutating webhooks context).
 
-## How it works
-1. **Webhook configuration:** stored in the API server; defines the URL, CA bundle, rule (operation/selector), and whether it's `admissionReviewVersions`.
-2. **Admission review:** when a user creates/patches a resource, the API server sends an `AdmissionReview` request to the webhook.
-3. **Admission review response:** the webhook returns `patchType: "JSONPatch"` or `JSONPatchWithAuxChange`, a `patch` payload, and `allowed: true/false`.
-4. **Patch application:** if `allowed: true`, the API server applies the JSON Patch to the object before etcd persistence.
-5. **Multiple webhooks:** ordered by `order` field; each can modify the object further.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for mutating webhooks (mutating webhooks context).
+2. API server validates/admit mutating webhooks changes; etcd stores desired state (mutating webhooks context).
+3. Controllers/scheduler reconcile actual state toward desired mutating webhooks state (mutating webhooks context).
+4. Kubelet/runtime executes pods for mutating webhooks; CNI/CSI/CRI handle network/storage/runtime (mutating webhooks context).
+5. Health, rollout, and scaling signals continuously adjust mutating webhooks behavior (mutating webhooks context).
+6. On mutating webhooks failure, inspect events, pod status, logs, describe, metrics, and recent config changes (mutating webhooks context).
 
 ## Picture the flow
 ```text
-User: kubectl create -f pod.yaml -> API Server -> AdmissionReview -> Mutating Webhook (inject sidecar) -> patch applied -> etcd
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> mutating webhooks behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-A mutating webhook adds `image: myrepo/app:latest` and `resources: {cpu: "100m", memory: "128Mi"}` to every Pod/Deployment, so developers don't have to repeat them.
+A team rolled out a change related to mutating webhooks. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate (mutating webhooks context).
 
-## Common mistakes
-- Webhook takes too long (>10 s) → API server timeout and request failure.
-- Returning `patchType`/`patch` that is malformed → API server rejects and logs error.
-- Forgetting `allowed: false` when the webhook can't fulfill the request; the object is not created/modified.
+## Design decisions and trade-offs
+- Simplicity vs control in mutating webhooks: managed defaults are easy; production needs explicit settings (mutating webhooks context).
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (mutating webhooks context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (mutating webhooks context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (mutating webhooks context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for mutating webhooks without understanding behavior.
+- Missing requests/limits/probes/securityContext for mutating webhooks.
+- No rollout strategy or rollback plan for mutating webhooks.
+- Weak RBAC/secrets handling around mutating webhooks.
+- No observability (events/metrics/logs) for mutating webhooks.
+- Treating YAML as static; ignoring reconciliation/drift for mutating webhooks.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- Webhook latency/p99, admission review error rate, patch application failures, webhook crash loops, ordered webhook conflict.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to mutating webhooks.
 
-## 30-second interview answer
-"A Mutating Webhook intercepts create/patch requests, modifies the object (inject defaults, sidecars, policies) via JSON Patch, and returns `allowed: true/false`; I keep webhooks fast (<10 s), idempotent, and test patches before deploying."
+## Senior-level interview answer
+"Mutating webhooks is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable." (mutating webhooks context)
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for mutating webhooks?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

@@ -3,35 +3,61 @@
 > **API design principles** · Module 8 — API Design and API Management
 
 ## The idea in plain words
-API design principles are the rules that make an interface predictable and durable: model the domain clearly, keep contracts stable, make errors explicit, and design for evolution rather than the current client only.
+API design principles are the rules for building APIs that are predictable, stable, secure, and easy to evolve. Good APIs optimize for consumer clarity, backward compatibility, and operability—not just internal convenience.
 
-## Why you care
-An API is a long-lived contract between independent teams. Small design mistakes (ambiguous names, breaking changes, inconsistent errors) create Years of coordination cost; good principles let consumers build confidently.
+## Why you care (senior lens)
+At scale, APIs become contracts across teams and external customers. Bad design creates breaking changes, support load, security holes, and slow delivery. Senior engineers treat API design as product + distributed systems design.
 
-## Core principles
-1. **Resource- and use-case-driven:** name things after domain concepts, not internal implementation.
-2. **Consistent and predictable:** same naming, status codes, pagination, and error shape everywhere.
-3. **Safe by default:** auth, validation, rate limits, and least privilege on every endpoint.
-4. **Evolve without breaking:** additive changes, versioning strategy, deprecation windows.
-5. **Observable and documented:** machine-readable spec, correlation IDs, meaningful metrics.
-6. **Performance-conscious:** pagination, compression, caching, bounded payloads.
+## How it works, step by step
+1. Model the domain and consumer use cases before endpoints.
+2. Use consistent resource/operation naming, errors, and versioning.
+3. Design for idempotency, pagination, filtering, and partial failure.
+4. Define authn/authz, rate limits, quotas, and SLAs.
+5. Make APIs observable (request IDs, metrics, logs, traces).
+6. Plan evolution: deprecation, compatibility, migration.
 
 ## Picture the flow
 ```text
-Domain model -> Resource + operation contract -> consistent errors & status
-   -> auth + validation + quotas -> OpenAPI docs -> versioned rollout + telemetry
+Consumer -> API contract (clear, versioned)
+  request: validated, authenticated, rate-limited
+  response: consistent schema + errors
+  change: additive by default, breaking via new version/deprecation plan
 ```
 
 ## A concrete example
-`GET /v1/orders?status=paid&limit=50` returns a consistent paginated envelope; an invalid status returns the same structured error body with a `code`, `message`, and `request_id` as every other endpoint.
+An orders API used inconsistent field names and status codes across endpoints. Clients wrote brittle hacks. The team standardized REST conventions, error schema, idempotency keys for POST, cursor pagination, and a deprecation policy—reducing integration bugs and support tickets.
 
-## Common mistakes
-- Leaking database tables or internal service names into the public API.
-- Inconsistent conventions between endpoints (camelCase here, snake_case there).
-- Optimizing for one client and breaking others on the next release.
+## Design decisions and trade-offs
+- Consistency beats cleverness.
+- Backward compatibility by default; breaking changes are managed events.
+- Design for failure and retries (idempotency).
+- Security and observability are part of API design, not add-ons.
+
+## Common mistakes (and how to avoid them)
+- Designing around current DB schema instead of consumer contract.
+- Breaking changes without versioning/deprecation window.
+- Inconsistent errors/status codes.
+- No idempotency for retriable create operations.
+- Ignoring pagination/rate limits until outage.
+
+## Production checklist
+- Contract documented (OpenAPI/proto) with examples.
+- Auth, rate limits, quotas, and timeout budgets defined.
+- Backward-compatibility and deprecation policy in place.
+- Metrics/logs/traces with request IDs and consumer labels.
+- Runbook for common failures and rollback.
 
 ## What to watch (metrics)
-- Contract test pass rate, breaking-change count, 4xx error distribution, time to onboard a new consumer.
+- Request rate, latency p95/p99, and error rate by endpoint/consumer.
+- 4xx/5xx breakdown (validation, auth, throttling, server errors).
+- Contract drift/breaking-change incidents and deprecation adoption.
+- Quota/rate-limit hits and top consumers.
 
-## 30-second interview answer
-"Good API design treats the interface as a stable product contract: consistent resource modeling, predictable errors and status codes, security by default, documentation via OpenAPI, and additive evolution with versioning and deprecation."
+## Senior-level interview answer
+"At senior level, api design principles is a contract plus an operations model. I define clear semantics, backward-compatible evolution, strong observability, and safe failure behavior. The real test is whether many teams can use it for years without surprise breakage."
+
+## Quick self-check
+- Can I explain the contract and failure semantics clearly?
+- Is this change backward compatible?
+- Do we have idempotency, limits, and observability?
+- Can a new consumer integrate without tribal knowledge?

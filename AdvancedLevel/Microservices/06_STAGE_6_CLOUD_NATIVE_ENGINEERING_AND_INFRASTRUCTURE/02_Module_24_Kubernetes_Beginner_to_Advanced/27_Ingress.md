@@ -3,34 +3,64 @@
 > **Ingress** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-Ingress is a Kubernetes API object defining L7 (HTTP/HTTPS) routing rules — host/path → Service — implemented by an Ingress Controller that terminates TLS and forwards traffic.
+Ingress is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability.
 
-## Why you care
-It lets many services share one external IP/LB with host- and path-based routing, TLS termination, and often auth/rewrites — far more efficient than one LoadBalancer per service.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing ingress lets you design safe defaults and debug fast.
 
-## Components
-1. **Ingress resource:** declarative rules (`host`, `paths` → `service`/`port`), TLS secret, annotations for controller-specific features.
-2. **Ingress Controller:** the actual proxy (NGINX, Traefik, HAProxy, ALB controller, GKE Ingress) watching Ingress objects and configuring itself.
-3. **Underlying LB/NodePort:** exposes the controller to the internet.
-4. **IngressClass:** selects which controller handles an Ingress (supports multiple controllers).
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for ingress.
+2. API server validates/admit ingress changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired ingress state.
+4. Kubelet/runtime executes pods for ingress; CNI/CSI/CRI handle network/storage/runtime.
+5. Health, rollout, and scaling signals continuously adjust ingress behavior.
+6. On ingress failure, inspect events, pod status, logs, describe, metrics, and recent config changes.
 
 ## Picture the flow
 ```text
-Internet -> LB -> Ingress Controller (TLS termination, host/path match)
-   shop.example.com/api -> service orders
-   shop.example.com/blog -> service blog
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> ingress behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-An NGINX Ingress terminates TLS for `shop.example.com` with a cert Secret and routes `/api` → `orders:80` and `/` → `frontend:80`, sharing one external IP.
+A team rolled out a change related to ingress. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate.
 
-## Common mistakes
-- Creating an Ingress resource with no Ingress Controller installed (rules do nothing).
-- Relying on controller-specific annotations that aren't portable across controllers/classes.
-- Putting L7 routing/TLS on the Ingress but forgetting `externalTrafficPolicy: Local` if client IPs matter.
+## Design decisions and trade-offs
+- Simplicity vs control in ingress: managed defaults are easy; production needs explicit settings.
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (ingress context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (ingress context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (ingress context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for ingress without understanding behavior.
+- Missing requests/limits/probes/securityContext for ingress.
+- No rollout strategy or rollback plan for ingress.
+- Weak RBAC/secrets handling around ingress.
+- No observability (events/metrics/logs) for ingress.
+- Treating YAML as static; ignoring reconciliation/drift for ingress.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- Ingress controller 4xx/5xx, TLS cert expiry, rule-reload latency, upstream connection errors, per-host traffic.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to ingress.
 
-## 30-second interview answer
-"Ingress is an L7 routing API (host/path → Service, TLS termination) enforced by an Ingress Controller (NGINX/Traefik/ALB) behind a LB, letting many services share one external IP; for new greenfield setups I often prefer the Gateway API."
+## Senior-level interview answer
+"Ingress is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable."
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for ingress?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

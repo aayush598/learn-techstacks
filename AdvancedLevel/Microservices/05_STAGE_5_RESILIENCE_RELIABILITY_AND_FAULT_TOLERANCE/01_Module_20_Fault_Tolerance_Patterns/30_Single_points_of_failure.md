@@ -1,37 +1,64 @@
 # Single points of failure
 
-> **Redundancy** · Module 20 — Fault Tolerance Patterns
+> **Single points of failure** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-A single point of failure (SPOF) is any component whose failure brings down the entire system because there is no redundant alternative or failover path.
+Single points of failure is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-Availability is only as high as its weakest link. One un-replicated database, one shared NAT gateway, one hard-coded dependency, or one deploy script can cap a heavily redundant system at low availability.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Single points of failure limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
-## How to find and eliminate SPOFs
-1. **Map the full dependency graph:** edge → gateway → services → data → network → control plane.
-2. **Ask "what if this dies?"** for every node; if the answer is "everything stops", it's a SPOF.
-3. **Add redundancy + automated failover** (multiple instances, replicas, AZs, regions).
-4. **Avoid shared fate:** don't co-locate primaries, share credentials that block all, or rely on one external vendor.
-5. **Test it:** chaos experiments killing each component to confirm no total outage.
-6. **Cache/fallback** for external dependencies so their outage degrades rather than halts you.
+## How it works, step by step
+1. Identify the failure mode single points of failure addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define single points of failure trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for single points of failure (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply single points of failure at the right boundary (client, gateway, service, queue, DB).
+5. Provide single points of failure fallback/degraded behavior that preserves critical business actions.
+6. Test single points of failure with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-SPOF:  [LB] -> [single DB] -> total outage if DB dies
-Fixed: [LB x3/AZ] -> [replicated DB quorum, multi-AZ] -> failover, no total outage
+Request -> dependency call
+  normal: success
+  failure signal (single points of failure trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-A microservice platform has 5 redundant services but one shared Redis used for all sessions; Redis on a single node = SPOF → move to a replicated cluster with failover and a stateless-JWT fallback.
+Checkout depends on recommendations. Recommendations slow down to 5s. With single points of failure configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- Redundant app tier with a single un-replicated database or cache.
-- Single NAT gateway / single AZ networking.
-- Control plane (config/discovery/secrets) treated as "not on the data path" but required to boot/restart.
+## Design decisions and trade-offs
+- Resilience vs complexity in single points of failure: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in single points of failure: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in single points of failure: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using single points of failure without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing single points of failure with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- SPOF audit count, redundancy per layer, failover drill results, correlation of failures across components.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"A SPOF is any component whose loss takes down the whole system. I eliminate them by mapping every dependency layer, adding redundancy with automated failover, avoiding shared fate across AZs/vendors, and proving it with chaos drills."
+## Senior-level interview answer
+"For single points of failure, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

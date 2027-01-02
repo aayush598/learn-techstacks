@@ -3,34 +3,65 @@
 > **Docker images** · Module 23 — Docker and Containerization
 
 ## The idea in plain words
-A Docker image is an immutable, layered template containing the filesystem, runtime, libraries, and metadata (entrypoint, env, user, ports) used to create containers.
+Docker images is a containerization concept that explains how application packages run consistently across environments. At senior level, you treat it as an isolation, supply-chain, and operations primitive—not just a developer convenience.
 
-## Why you care
-Images are the unit of packaging and distribution. Their size, layering, tags, and reproducibility directly affect deploy speed, security surface, and "works on my machine" reliability.
+## Why you care (senior lens)
+In production, container issues show up as image bloat, slow startup, secret leaks, noisy-neighbor resource fights, and insecure runtime defaults. Understanding docker images helps you ship smaller, safer, faster, debuggable workloads.
 
-## Key properties
-1. **Layered & immutable:** each Dockerfile instruction creates a read-only layer; containers add a thin writable layer.
-2. **Content-addressed:** identified by digest (`sha256:...`, immutable); tags (`app:1.2`, `latest`) are mutable pointers.
-3. **Manifest & config:** OCI manifest lists layers + config (cmd, env, architecture, OS).
-4. **Base image:** starting point (`scratch`, `alpine`, `distroless`, `ubuntu`).
-5. **Distribution:** push/pull via registries with deduplicated layer transfer.
+## How it works, step by step
+1. Define the workload contract for docker images: image, process, env vars, ports, volumes, health checks.
+2. Build/package artifacts for docker images reproducibly (pinned base image, deterministic layers, minimal runtime).
+3. Runtime uses Linux primitives for docker images (namespaces/cgroups/filesystems/capabilities) to isolate and limit process.
+4. Networking/storage for docker images are attached explicitly; secrets/config injected at runtime, not baked into images.
+5. Observe docker images startup, health, resource usage, and logs; enforce policies (non-root, read-only FS, limits).
+6. For docker images incidents, debug by layer: build -> image -> runtime -> kernel resource -> network/storage.
 
 ## Picture the flow
 ```text
-FROM base (layer 1) -> RUN/CCOPY (layers 2..n) -> image (digest) -> tag -> registry
-   docker run image:tag -> container (image layers + writable layer)
+Dockerfile / image spec
+  -> build layers (docker images concern)
+  -> push to registry (scan/sign)
+  -> runtime pulls image
+  -> create container: namespaces + cgroups + mount + network
+  -> process runs with limits/healthchecks
+  -> logs/metrics/events for debugging
 ```
 
 ## A concrete example
-`myapp@sha256:ab12...` pins an exact immutable image; Kubernetes deployments should use digests (or immutable tags) so a re-pushed tag can't silently change what runs.
+A service image was 2GB and started in 90s. By applying docker images best practices (smaller base, layer ordering, no build tools in runtime, explicit healthcheck, resource limits), image dropped to 200MB and startup to 8s. A later incident was debugged by checking container limits and OOM events instead of guessing app code.
 
-## Common mistakes
-- Using mutable `:latest` in production (non-reproducible deploys, surprise changes).
-- Large base images with shells/package managers (bigger attack surface, slower pulls).
-- Baking secrets or env-specific config into image layers (visible in image history/layers).
+## Design decisions and trade-offs
+- Convenience vs security for docker images: fast defaults often run too privileged.
+- Image size vs debuggability: minimal images are safer but need good observability/tools strategy (docker images context).
+- Immutability vs runtime flexibility: immutable images are reproducible; runtime config must be injected cleanly (docker images context).
+- Density vs isolation: higher container density saves cost but increases noisy-neighbor risk (docker images context).
+
+## Common mistakes (and how to avoid them)
+- Running docker images as root and giving excessive capabilities.
+- Baking secrets into images or ENV for docker images.
+- No healthcheck/readiness signal for docker images; broken containers receive traffic.
+- No CPU/memory limits for docker images; one container starves or OOMs node.
+- Using `latest` tags for docker images; deployments become non-reproducible.
+- Ignoring image scanning/signing and supply-chain provenance for docker images.
+
+## Production checklist
+- Non-root user, minimal capabilities, read-only filesystem where possible.
+- Pinned base image, SBOM/scan, and signed/provenance-tracked image.
+- Resource requests/limits and health/readiness probes defined.
+- Logs/metrics/traces emitted to stdout/collector.
+- Runbook for image pull failures, OOMKilled, crash loops, and registry outages.
 
 ## What to watch (metrics)
-- Image size, pull time, layer count, digest pinning %, vulnerability count per image.
+- Container restart count, OOMKilled events, crash-loop rate.
+- CPU throttling, memory RSS/working set, disk I/O.
+- Image pull time/failures, startup latency, readiness time.
+- Vulnerability/severity counts in image scans.
 
-## 30-second interview answer
-"An OCI/Docker image is an immutable stack of content-addressed layers plus config (entrypoint, env, user), distributed via registries and used to instantiate containers. I pin by digest, minimize base layers, and never bake secrets into them."
+## Senior-level interview answer
+"Docker images is part of the container execution model. I explain it from build to runtime: what the artifact contains, how the kernel isolates/limits it, and what can fail in production. Senior engineers care about secure defaults, reproducible images, resource limits, and fast debugging when containers fail."
+
+## Quick self-check
+- Can I explain docker images from image build to runtime process?
+- Do I know the secure default settings (user, caps, FS, secrets)?
+- What are the top 3 failure modes and how do I detect them?
+- Can I reduce image size/startup time without breaking debuggability?

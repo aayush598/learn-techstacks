@@ -1,40 +1,66 @@
 # QoS classes
 
-> **Cluster scheduling** · Module 24 — Kubernetes Beginner to Advanced
+> **QoS classes** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-Kubernetes assigns a Quality‑of‑Service tier to every pod based on its `resources.requests` and `resources.limits`: `Guaranteed` (requests equal limits), `Burstable` (limits > requests or no requests), `Best‑effort` (no requests, no limits).
+QoS classes is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability.
 
-## Why you care
-The tier determines eviction ordering when a node runs out of memory or CPU: Best‑effort pods are killed first, then Burstable, then Guaranteed last. It also influences scheduler behavior and pod priority.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing qos classes lets you design safe defaults and debug fast.
 
-## How it works
-| Tier | requests | limits | Typical use |
-|------|----------|--------|-------------|
-| **Guaranteed** | equals limits (both set) | critical system services, latency‑sensitive workloads |
-| **Burstable** | set, limits > requests (or limits absent, requests set) | most application pods, can burst above request |
-| **Best‑effort** | neither set | best‑effort batch jobs, testing, can be evicted easily |
-
-## Eviction order under node pressure
-1. **Best‑effort** pods are evicted first (no reservations).
-2. **Burstable** pods next (only the excess above requests can be reclaimed).
-3. **Guaranteed** pods last (their reserved requests+limits are protected, but may still be evicted if node pressure is extreme and `system‑reserved`/`kube‑reserved` margins are exceeded).
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for qos classes.
+2. API server validates/admit qos classes changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired qos classes state.
+4. Kubelet/runtime executes pods for qos classes; CNI/CSI/CRI handle network/storage/runtime.
+5. Health, rollout, and scaling signals continuously adjust qos classes behavior.
+6. On qos classes failure, inspect events, pod status, logs, describe, metrics, and recent config changes.
 
 ## Picture the flow
 ```text
-Node memory pressure -> evict Best‑effort pod -> if still low -> evict Burstable pod -> if still low -> consider evicting Guaranteed pod
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> qos classes behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-A mixed‑workload node runs a Guaranteed‑tier monitoring agent, Burstable‑tier web front‑ends, and Best‑effort‑trait batch jobs; when memory runs low, the batch jobs are killed first, then the web pods, then the monitoring agent stays up.
+A team rolled out a change related to qos classes. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate.
 
-## Common mistakes
-- All pods set as Guaranteed (no eviction ordering, one bad actor can starve the node).
-- No requests set → pod defaults to Best‑effort and may be killed unexpectedly.
-- Over‑committing node capacity with Burstable pods that routinely burst above requests.
+## Design decisions and trade-offs
+- Simplicity vs control in qos classes: managed defaults are easy; production needs explicit settings.
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (qos classes context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (qos classes context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (qos classes context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for qos classes without understanding behavior.
+- Missing requests/limits/probes/securityContext for qos classes.
+- No rollout strategy or rollback plan for qos classes.
+- Weak RBAC/secrets handling around qos classes.
+- No observability (events/metrics/logs) for qos classes.
+- Treating YAML as static; ignoring reconciliation/drift for qos classes.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- QoS tier distribution, eviction count per tier, OOMKilled rates, pending pods due to insufficient capacity.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to qos classes.
 
-## 30-second interview answer
-"QoS tier (Guaranteed/Burstable/Best‑effort) is derived from requests vs limits; I match tier to criticality: critical system services get Guaranteed, most apps get Burstable with requests+limits, and batch/testing jobs get Best‑effort so they're evicted first under pressure."
+## Senior-level interview answer
+"QoS classes is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable."
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for qos classes?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

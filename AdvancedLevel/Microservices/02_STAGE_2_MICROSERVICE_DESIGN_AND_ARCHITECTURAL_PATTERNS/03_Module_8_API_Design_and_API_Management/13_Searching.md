@@ -3,34 +3,61 @@
 > **Searching** · Module 8 — API Design and API Management
 
 ## The idea in plain words
-Searching finds resources matching a fuzzy or full-text query (keywords, typos, relevance ranking), unlike filtering which applies exact predicates. It usually relies on a search index (Elasticsearch/OpenSearch) rather than a plain database `LIKE`.
+Searching is an API design/management concept that defines how clients and services exchange contracts safely and predictably. At senior level it is treated as a product contract with operational, security, and evolution constraints.
 
-## Why you care
-`LIKE '%term%'` cannot use a B-tree index and gets slow, offers no relevance ranking, and poor typo tolerance. A dedicated search index gives fast, ranked, typo-tolerant results at scale.
+## Why you care (senior lens)
+Getting searching right reduces integration bugs, breaking changes, and incident load. It also makes APIs easier to secure, observe, scale, and evolve across teams.
 
 ## How it works, step by step
-1. Define the search endpoint (`GET /products?q=wireless+headphones`) and allowed fields.
-2. Ingest documents into a search index with analyzed text (tokenization, stemming, lowercase).
-3. At query time, match terms and score relevance (BM25, field boosts, popularity).
-4. Paginate with cursor or `from/size`, and combine with structured filters.
-5. Keep the index fresh via events/CDC from the source of truth.
+1. Define the consumer use case and contract for searching (inputs, outputs, errors).
+2. Apply consistent conventions for searching (naming, status semantics, validation, versioning).
+3. Design searching for reliability: timeouts, retries, idempotency where needed, and clear failure modes.
+4. Secure searching: authn/authz, least privilege, rate limits, and auditability.
+5. Observe searching: metrics, logs, traces, and request IDs per endpoint/consumer.
+6. Plan searching evolution: backward-compatible changes first; deprecate with migration window.
 
 ## Picture the flow
 ```text
-Source DB --events/CDC--> Search Index (inverted index + analyzer)
-   GET /products?q=... -> analyze -> rank (BM25) -> filter -> paginate -> results
+Client -> API Gateway/Service (searching rules)
+  -> validate/auth/rate-limit
+  -> business logic
+  -> consistent response/error
+  -> metrics/logs/traces + versioned evolution
 ```
 
 ## A concrete example
-A catalog search for "blutooth hedphones" still returns Bluetooth headphones via fuzzy matching and relevance boosting on the title field.
+For a payments platform, searching is applied to keep client behavior predictable. A bad rollout or unclear contract caused retries and support incidents; standardizing searching with validation, observability, and a deprecation plan fixed it.
 
-## Common mistakes
-- Using `LIKE '%...%'` on large tables as a "good enough" search.
-- Letting the search index become the source of truth (it should be derived/rebuildable).
-- Ignoring index freshness lag and scoring/boosting, returning irrelevant results.
+## Design decisions and trade-offs
+- Consistency vs flexibility in searching: strict standards improve scale but may feel restrictive.
+- Backward compatibility vs cleanup in searching: compatibility reduces breakage but carries debt.
+- Security/control vs developer speed in searching: guardrails add friction but prevent incidents.
+
+## Common mistakes (and how to avoid them)
+- Treating searching as an afterthought instead of a contract.
+- No versioning/deprecation plan for changes.
+- Missing observability and request IDs.
+- No rate limits/quotas for abusive or buggy clients.
+- Ignoring idempotency for retryable operations.
+
+## Production checklist
+- Contract documented (OpenAPI/proto) with examples.
+- Auth, rate limits, quotas, and timeout budgets defined.
+- Backward-compatibility and deprecation policy in place.
+- Metrics/logs/traces with request IDs and consumer labels.
+- Runbook for common failures and rollback.
 
 ## What to watch (metrics)
-- Search latency p99, index lag from source DB, zero-result rate, click-through/relevance metrics.
+- Request rate, latency p95/p99, and error rate by endpoint/consumer.
+- 4xx/5xx breakdown (validation, auth, throttling, server errors).
+- Contract drift/breaking-change incidents and deprecation adoption.
+- Quota/rate-limit hits and top consumers.
 
-## 30-second interview answer
-"Search differs from filtering: it uses an inverted index with tokenization and relevance scoring (BM25) for fuzzy, ranked full-text results. I keep the index derived from the DB via CDC, combine it with structured filters, and never use `LIKE '%...%'` at scale."
+## Senior-level interview answer
+"At senior level, searching is a contract plus an operations model. I define clear semantics, backward-compatible evolution, strong observability, and safe failure behavior. The real test is whether many teams can use it for years without surprise breakage."
+
+## Quick self-check
+- Can I explain the contract and failure semantics clearly?
+- Is this change backward compatible?
+- Do we have idempotency, limits, and observability?
+- Can a new consumer integrate without tribal knowledge?

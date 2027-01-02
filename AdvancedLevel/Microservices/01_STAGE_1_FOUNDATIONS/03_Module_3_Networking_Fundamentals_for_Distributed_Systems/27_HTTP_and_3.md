@@ -3,35 +3,63 @@
 > **HTTP and 3** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-HTTP/3 is the newest HTTP version, running over QUIC (UDP) instead of TCP. It keeps HTTP semantics but moves stream reliability into QUIC so packet loss in one stream no longer stalls the others.
+HTTP and 3 is a networking concept that directly affects how distributed systems connect, route, secure, and observe traffic. At senior level, treat it as a production capability: define the behavior, failure modes, and operating signals before rollout.
 
-## Why you care
-For mobile, cross-region, and lossy networks, HTTP/3 cuts latency: faster connection setup (1-RTT or 0-RTT resumption), no TCP head-of-line blocking, and connection migration when the client's IP changes (Wi-Fi → cellular).
+## Why you care (senior lens)
+Understanding HTTP and 3 helps you design systems that stay reachable, fast, and diagnosable under load and failure. It also gives you a precise language for incidents: you can say what broke, what degraded, and what to change.
 
 ## How it works, step by step
-1. Client negotiates `h3` via ALPN over TLS 1.3 on QUIC (UDP port 443).
-2. QUIC combines handshake and encryption into 1-RTT; resumption can send data in 0-RTT.
-3. Each HTTP stream has independent loss recovery and flow control inside QUIC.
-4. Connections are identified by a Connection ID, not IP/port, so they survive network changes.
-5. QPACK compresses headers while avoiding HPACK's HOL blocking across streams.
+1. Define what HTTP and 3 controls in the path: addressing, delivery, routing, security, naming, or performance.
+2. Identify where http and 3 sits in the stack and which headers/metadata it adds or consumes.
+3. Trace a normal request path and mark where HTTP and 3 makes a decision.
+4. Trace a http and 3 failure path: what happens when packets drop, latency spikes, config is wrong, or dependency is unavailable?
+5. Set safe defaults for http and 3 (timeouts, limits, retries/backoff, validation) and make behavior observable.
+6. Test http and 3 under load and failure (packet loss, node restart, misroute, cert expiry) before production.
 
 ## Picture the flow
 ```text
-HTTP/3 semantics (GET/POST, status, headers)
-   -> QPACK header compression
-   -> QUIC over UDP (per-stream reliability, 1-RTT/0-RTT, Connection ID migration)
+Client/Service
+  -> HTTP and 3 decision point
+  -> network path / policy / protocol behavior
+  -> destination service
+  -> response + metrics/logs
+Failure path: detect -> isolate layer -> apply safe fallback -> verify recovery
 ```
 
 ## A concrete example
-A phone walking from Wi-Fi to 5G keeps its in-flight HTTP/3 download alive because QUIC's Connection ID stays the same even though the source IP changes.
+In a microservices platform, a request from checkout to payments passes through HTTP and 3-related behavior. During an incident, engineers check dashboards and packet/conn logs to confirm whether HTTP and 3 is the root cause or just where symptoms appear, then apply a safe config rollback or traffic shift.
 
-## Common mistakes
-- Assuming HTTP/3 requires HTTP/2-style TCP tuning — it runs on UDP, so firewalls must allow UDP/443.
-- Enabling 0-RTT for non-idempotent requests (replay risk).
-- Expecting universal backend support; many internal service meshes still speak HTTP/1.1 or HTTP/2.
+## Design decisions and trade-offs
+- Performance vs reliability for http and 3: aggressive tuning can reduce latency but increase fragility.
+- Security vs operability for http and 3: stricter controls improve safety but add config/debug complexity.
+- Simplicity vs flexibility for http and 3: simpler defaults are safer; custom tuning is needed at scale.
+- Operability: can on-call diagnose this in 5 minutes with existing dashboards?
+
+## Common mistakes (and how to avoid them)
+- Treating HTTP and 3 as theory only; not mapping it to real packets, configs, and failure symptoms.
+- Using defaults blindly for http and 3 (timeouts, buffers, limits) without workload-based tuning.
+- No observability for http and 3: cannot prove whether the issue is network, app, or dependency.
+- Changing configs without rollback plan and blast-radius control.
+- Ignoring security implications (exposed ports, weak TLS, trust assumptions).
+
+## Production checklist
+- Define SLOs/alerts for http and 3-related signals.
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- QUIC handshake time, 0-RTT acceptance rate, stream-level loss recovery, migration events, UDP block rate.
+- Latency p50/p95/p99, error rate, timeout rate, retransmit/drop rate.
+- Saturation: CPU, NIC, conntrack, file descriptors, queue depth.
+- Availability/SLO compliance and incident MTTR for this component.
+- Config drift count and failed change rollbacks.
 
-## 30-second interview answer
-"HTTP/3 runs HTTP semantics over QUIC on UDP, giving 1-RTT/0-RTT setup, independent per-stream reliability that eliminates TCP head-of-line blocking, and connection migration across IP changes. QPACK handles headers without cross-stream HOL."
+## Senior-level interview answer
+"HTTP and 3 matters because it sits on a real production path. I'd explain the mechanism, then the failure modes: how it behaves under loss/latency/misconfig, what signals expose it, and what safe fallback we use. At senior level I care about blast radius, observability, and rollbackable config changes."
+
+## Quick self-check
+- Can I draw the http and 3 path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

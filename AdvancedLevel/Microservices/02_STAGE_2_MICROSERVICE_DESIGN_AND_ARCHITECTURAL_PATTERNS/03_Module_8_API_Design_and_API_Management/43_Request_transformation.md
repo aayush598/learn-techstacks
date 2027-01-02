@@ -3,34 +3,61 @@
 > **Request transformation** · Module 8 — API Design and API Management
 
 ## The idea in plain words
-Request transformation rewrites an incoming request at the gateway before forwarding it — changing headers, path, query, or body format — so backends receive the shape they expect.
+Request transformation is an API design/management concept that defines how clients and services exchange contracts safely and predictably. At senior level it is treated as a product contract with operational, security, and evolution constraints.
 
-## Why you care
-It decouples the public API contract from internal service contracts: you can evolve internal services or migrate versions without changing what clients send, and inject trusted metadata like correlation IDs or identity headers.
+## Why you care (senior lens)
+Getting request transformation right reduces integration bugs, breaking changes, and incident load. It also makes APIs easier to secure, observe, scale, and evolve across teams.
 
-## Common transformations
-1. **Header injection/stripping:** add `X-Request-ID`, set trusted `X-User-ID`, remove client-supplied forgeries.
-2. **Path rewrite:** `/api/v1/orders` → `/orders` for the upstream.
-3. **Protocol/format translation:** JSON → Protobuf/gRPC, or REST → GraphQL.
-4. **Body shaping:** rename fields, add tenant context, validate/normalize schemas.
-5. **Query mapping:** translate public param names to internal ones.
+## How it works, step by step
+1. Define the consumer use case and contract for request transformation (inputs, outputs, errors).
+2. Apply consistent conventions for request transformation (naming, status semantics, validation, versioning).
+3. Design request transformation for reliability: timeouts, retries, idempotency where needed, and clear failure modes.
+4. Secure request transformation: authn/authz, least privilege, rate limits, and auditability.
+5. Observe request transformation: metrics, logs, traces, and request IDs per endpoint/consumer.
+6. Plan request transformation evolution: backward-compatible changes first; deprecate with migration window.
 
 ## Picture the flow
 ```text
-Client request -> Gateway: validate, strip spoofed headers, add X-Request-ID,
-   rewrite /api/v1/orders -> /orders, map JSON->gRPC -> Upstream
+Client -> API Gateway/Service (request transformation rules)
+  -> validate/auth/rate-limit
+  -> business logic
+  -> consistent response/error
+  -> metrics/logs/traces + versioned evolution
 ```
 
 ## A concrete example
-A gateway accepts `POST /v1/checkout` (JSON), validates the schema, injects `X-Tenant-ID` from the JWT, and translates it to a gRPC `Checkout` call to the internal service.
+For a payments platform, request transformation is applied to keep client behavior predictable. A bad rollout or unclear contract caused retries and support incidents; standardizing request transformation with validation, observability, and a deprecation plan fixed it.
 
-## Common mistakes
-- Heavy business logic in transformations (gateway becomes a fragile monolith).
-- Forgetting to strip client-supplied identity headers before adding trusted ones.
-- Mutating request bodies without updating Content-Length/encoding.
+## Design decisions and trade-offs
+- Consistency vs flexibility in request transformation: strict standards improve scale but may feel restrictive.
+- Backward compatibility vs cleanup in request transformation: compatibility reduces breakage but carries debt.
+- Security/control vs developer speed in request transformation: guardrails add friction but prevent incidents.
+
+## Common mistakes (and how to avoid them)
+- Treating request transformation as an afterthought instead of a contract.
+- No versioning/deprecation plan for changes.
+- Missing observability and request IDs.
+- No rate limits/quotas for abusive or buggy clients.
+- Ignoring idempotency for retryable operations.
+
+## Production checklist
+- Contract documented (OpenAPI/proto) with examples.
+- Auth, rate limits, quotas, and timeout budgets defined.
+- Backward-compatibility and deprecation policy in place.
+- Metrics/logs/traces with request IDs and consumer labels.
+- Runbook for common failures and rollback.
 
 ## What to watch (metrics)
-- Transformation error rate, added latency, schema validation rejection count, header-injection audit checks.
+- Request rate, latency p95/p99, and error rate by endpoint/consumer.
+- 4xx/5xx breakdown (validation, auth, throttling, server errors).
+- Contract drift/breaking-change incidents and deprecation adoption.
+- Quota/rate-limit hits and top consumers.
 
-## 30-second interview answer
-"Request transformation rewrites headers, paths, and payloads at the gateway to decouple public and internal contracts, inject trusted identity/tracing headers, and translate protocols. I keep it declarative and thin, always stripping spoofed headers first."
+## Senior-level interview answer
+"At senior level, request transformation is a contract plus an operations model. I define clear semantics, backward-compatible evolution, strong observability, and safe failure behavior. The real test is whether many teams can use it for years without surprise breakage."
+
+## Quick self-check
+- Can I explain the contract and failure semantics clearly?
+- Is this change backward compatible?
+- Do we have idempotency, limits, and observability?
+- Can a new consumer integrate without tribal knowledge?

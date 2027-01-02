@@ -3,33 +3,61 @@
 > **Externalized configuration** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-Externalized configuration moves tunable settings out of compiled code and deployment artifacts into a separate store (files, env vars, config server), so the same build can run in different environments without rebuilding.
+Externalized configuration is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-Hard-coded or baked-in config forces a rebuild and redeploy for every URL, timeout, or feature toggle change. Externalizing config enables environment promotion, faster changes, and cleaner separation of code from operational settings.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Externalized configuration prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
-## Forms of externalization
-1. **Environment variables:** simple, 12-factor standard, injected per deploy.
-2. **Config files:** mounted files/ConfigMaps, read at startup.
-3. **Config server / key-value store:** Spring Cloud Config, etcd, Consul KV, AWS AppConfig, Vault.
-4. **Command-line flags / secrets mounts:** for overrides and sensitive values.
+## How it works, step by step
+1. Define the source of truth for externalized configuration (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate externalized configuration changes (schema, policy, canary) before broad rollout.
+5. Handle externalized configuration failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe externalized configuration propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Same immutable image + env-specific config (dev/staging/prod)
-   -> deploy to each environment -> app reads config at startup/refresh
+Source of truth -> publish externalized configuration update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-One container image `orders:2.3.1` runs in staging with `DB_HOST=staging-db` and in prod with `DB_HOST=prod-db`, injected as env vars — no rebuild between environments.
+A rollout changed DB endpoint config. Without controlled externalized configuration, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Baking environment-specific values into the image (breaks promotion).
-- Putting secrets in plain env vars or config files committed to git (use a secrets manager).
-- No validation, so a typo in config crashes the fleet at startup.
+## Design decisions and trade-offs
+- Freshness vs stability in externalized configuration: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in externalized configuration: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in externalized configuration: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from externalized configuration.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Config-driven deploy failures, config change frequency, secret-in-config audit findings.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"Externalized config keeps settings out of the binary — via env vars, mounted files, or a config server — so one immutable artifact promotes across environments. I validate config on load and keep secrets in a dedicated secrets manager."
+## Senior-level interview answer
+"At senior level, externalized configuration is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

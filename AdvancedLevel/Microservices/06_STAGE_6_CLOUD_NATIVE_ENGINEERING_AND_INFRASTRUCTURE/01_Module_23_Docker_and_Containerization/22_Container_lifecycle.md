@@ -3,41 +3,65 @@
 > **Container lifecycle** · Module 23 — Docker and Containerization
 
 ## The idea in plain words
-A container moves through defined states — created → running → (paused) → stopped → removed — with signals and hooks controlling graceful start and shutdown.
+Container lifecycle is a containerization concept that explains how application packages run consistently across environments. At senior level, you treat it as an isolation, supply-chain, and operations primitive—not just a developer convenience.
 
-## Why you care
-Correct lifecycle handling (especially graceful termination on SIGTERM) prevents dropped requests, zombie processes, and data loss during deploys and scaling.
+## Why you care (senior lens)
+In production, container issues show up as image bloat, slow startup, secret leaks, noisy-neighbor resource fights, and insecure runtime defaults. Understanding container lifecycle helps you ship smaller, safer, faster, debuggable workloads.
 
-## States and transitions
-1. **Created:** image + config prepared, not yet started.
-2. **Running:** PID 1 executing; health/readiness probes active.
-3. **Paused:** processes frozen (cgroup freezer).
-4. **Stopped / Exited:** main process ended; exit code recorded; filesystem/writable layer remains until removed.
-5. **Removed:** container and writable layer deleted (volumes persist).
-6. **Restart policies:** `no`, `always`, `unless-stopped`, `on-failure[:max-retries]`.
-
-## Graceful shutdown flow
-1. Orchestrator sends `SIGTERM` to PID 1 and starts a grace period (`stopGracePeriod`/`terminationGracePeriodSeconds`).
-2. App stops accepting new traffic (readiness fails / preStop hook drains).
-3. App finishes in-flight work, closes connections, then exits.
-4. After timeout, `SIGKILL` force-terminates.
+## How it works, step by step
+1. Define the workload contract for container lifecycle: image, process, env vars, ports, volumes, health checks.
+2. Build/package artifacts for container lifecycle reproducibly (pinned base image, deterministic layers, minimal runtime).
+3. Runtime uses Linux primitives for container lifecycle (namespaces/cgroups/filesystems/capabilities) to isolate and limit process.
+4. Networking/storage for container lifecycle are attached explicitly; secrets/config injected at runtime, not baked into images.
+5. Observe container lifecycle startup, health, resource usage, and logs; enforce policies (non-root, read-only FS, limits).
+6. For container lifecycle incidents, debug by layer: build -> image -> runtime -> kernel resource -> network/storage.
 
 ## Picture the flow
 ```text
-create -> start -> running -> [SIGTERM: drain + finish in-flight] -> stopped -> rm
-   (grace period elapsed -> SIGKILL; restart policy may recreate)
+Dockerfile / image spec
+  -> build layers (container lifecycle concern)
+  -> push to registry (scan/sign)
+  -> runtime pulls image
+  -> create container: namespaces + cgroups + mount + network
+  -> process runs with limits/healthchecks
+  -> logs/metrics/events for debugging
 ```
 
 ## A concrete example
-A Kubernetes Deployment sets `terminationGracePeriodSeconds: 30` with a `preStop` sleep of 5 s; on rollout, SIGTERM triggers graceful drain so no in-flight HTTP request is cut off.
+A service image was 2GB and started in 90s. By applying container lifecycle best practices (smaller base, layer ordering, no build tools in runtime, explicit healthcheck, resource limits), image dropped to 200MB and startup to 8s. A later incident was debugged by checking container limits and OOM events instead of guessing app code.
 
-## Common mistakes
-- PID 1 shell (`sh -c`) that doesn't forward SIGTERM → app ignores graceful shutdown and gets SIGKILLed.
-- Grace period shorter than actual drain time (requests reset).
-- Leaving stopped containers around (disk buildup; use `docker container prune` / GC).
+## Design decisions and trade-offs
+- Convenience vs security for container lifecycle: fast defaults often run too privileged.
+- Image size vs debuggability: minimal images are safer but need good observability/tools strategy (container lifecycle context).
+- Immutability vs runtime flexibility: immutable images are reproducible; runtime config must be injected cleanly (container lifecycle context).
+- Density vs isolation: higher container density saves cost but increases noisy-neighbor risk (container lifecycle context).
+
+## Common mistakes (and how to avoid them)
+- Running container lifecycle as root and giving excessive capabilities.
+- Baking secrets into images or ENV for container lifecycle.
+- No healthcheck/readiness signal for container lifecycle; broken containers receive traffic.
+- No CPU/memory limits for container lifecycle; one container starves or OOMs node.
+- Using `latest` tags for container lifecycle; deployments become non-reproducible.
+- Ignoring image scanning/signing and supply-chain provenance for container lifecycle.
+
+## Production checklist
+- Non-root user, minimal capabilities, read-only filesystem where possible.
+- Pinned base image, SBOM/scan, and signed/provenance-tracked image.
+- Resource requests/limits and health/readiness probes defined.
+- Logs/metrics/traces emitted to stdout/collector.
+- Runbook for image pull failures, OOMKilled, crash loops, and registry outages.
 
 ## What to watch (metrics)
-- Exit codes, SIGKILL vs graceful exit rate, shutdown duration vs grace period, in-flight errors during deploys.
+- Container restart count, OOMKilled events, crash-loop rate.
+- CPU throttling, memory RSS/working set, disk I/O.
+- Image pull time/failures, startup latency, readiness time.
+- Vulnerability/severity counts in image scans.
 
-## 30-second interview answer
-"A container goes created → running → stopped → removed via signals; on SIGTERM I fail readiness/drain, finish in-flight work within the grace period, and exit cleanly — ensuring PID 1 forwards signals (exec form or tini) so deploys don't cause dropped requests."
+## Senior-level interview answer
+"Container lifecycle is part of the container execution model. I explain it from build to runtime: what the artifact contains, how the kernel isolates/limits it, and what can fail in production. Senior engineers care about secure defaults, reproducible images, resource limits, and fast debugging when containers fail."
+
+## Quick self-check
+- Can I explain container lifecycle from image build to runtime process?
+- Do I know the secure default settings (user, caps, FS, secrets)?
+- What are the top 3 failure modes and how do I detect them?
+- Can I reduce image size/startup time without breaking debuggability?

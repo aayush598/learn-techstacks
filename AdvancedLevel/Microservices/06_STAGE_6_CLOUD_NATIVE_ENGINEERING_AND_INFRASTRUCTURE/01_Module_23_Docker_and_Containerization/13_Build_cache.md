@@ -3,35 +3,65 @@
 > **Build cache** · Module 23 — Docker and Containerization
 
 ## The idea in plain words
-Docker/BuildKit caches each layer's result keyed by the instruction and its inputs; if a step's inputs haven't changed, the cached layer is reused instead of re-running it.
+Build cache is a containerization concept that explains how application packages run consistently across environments. At senior level, you treat it as an isolation, supply-chain, and operations primitive—not just a developer convenience.
 
-## Why you care
-A good cache turns 10-minute builds into seconds, speeding CI and developer loops. A poor layer order invalidates the whole cache on every code edit.
+## Why you care (senior lens)
+In production, container issues show up as image bloat, slow startup, secret leaks, noisy-neighbor resource fights, and insecure runtime defaults. Understanding build cache helps you ship smaller, safer, faster, debuggable workloads.
 
-## How caching works
-1. Each instruction is compared against the cache using its command + the files it depends on (BuildKit tracks exact file contents).
-2. A cache miss invalidates **that layer and every layer after it**.
-3. Once a layer misses, subsequent identical instructions still miss.
-4. BuildKit supports `--mount=type=cache` (e.g. npm/pip/Maven caches) and remote/registries cache export (`--cache-from`/`--cache-to`).
-5. `ARG`/`ENV` values participate in the cache key.
+## How it works, step by step
+1. Define the workload contract for build cache: image, process, env vars, ports, volumes, health checks.
+2. Build/package artifacts for build cache reproducibly (pinned base image, deterministic layers, minimal runtime).
+3. Runtime uses Linux primitives for build cache (namespaces/cgroups/filesystems/capabilities) to isolate and limit process.
+4. Networking/storage for build cache are attached explicitly; secrets/config injected at runtime, not baked into images.
+5. Observe build cache startup, health, resource usage, and logs; enforce policies (non-root, read-only FS, limits).
+6. For build cache incidents, debug by layer: build -> image -> runtime -> kernel resource -> network/storage.
 
 ## Picture the flow
 ```text
-COPY package*.json -> RUN npm ci     (cached while deps unchanged)
-COPY .             -> RUN npm build  (only these re-run on source edit)
-   BuildKit cache mount keeps ~/.npm across builds without baking into layers
+Dockerfile / image spec
+  -> build layers (build cache concern)
+  -> push to registry (scan/sign)
+  -> runtime pulls image
+  -> create container: namespaces + cgroups + mount + network
+  -> process runs with limits/healthchecks
+  -> logs/metrics/events for debugging
 ```
 
 ## A concrete example
-Ordering `COPY package-lock.json` + `npm ci` before `COPY .` means editing `server.js` reuses the `npm ci` layer; with BuildKit `--mount=type=cache,target=/root/.npm`, package downloads are cached too.
+A service image was 2GB and started in 90s. By applying build cache best practices (smaller base, layer ordering, no build tools in runtime, explicit healthcheck, resource limits), image dropped to 200MB and startup to 8s. A later incident was debugged by checking container limits and OOM events instead of guessing app code.
 
-## Common mistakes
-- `COPY . .` before dependency install (every code edit invalidates dependency install).
-- `RUN apt-get update` in a separate earlier layer from `apt-get install` (stale/always-miss).
-- Expecting cache to persist in CI with no `--cache-from` remote cache or BuildKit cache mount.
+## Design decisions and trade-offs
+- Convenience vs security for build cache: fast defaults often run too privileged.
+- Image size vs debuggability: minimal images are safer but need good observability/tools strategy (build cache context).
+- Immutability vs runtime flexibility: immutable images are reproducible; runtime config must be injected cleanly (build cache context).
+- Density vs isolation: higher container density saves cost but increases noisy-neighbor risk (build cache context).
+
+## Common mistakes (and how to avoid them)
+- Running build cache as root and giving excessive capabilities.
+- Baking secrets into images or ENV for build cache.
+- No healthcheck/readiness signal for build cache; broken containers receive traffic.
+- No CPU/memory limits for build cache; one container starves or OOMs node.
+- Using `latest` tags for build cache; deployments become non-reproducible.
+- Ignoring image scanning/signing and supply-chain provenance for build cache.
+
+## Production checklist
+- Non-root user, minimal capabilities, read-only filesystem where possible.
+- Pinned base image, SBOM/scan, and signed/provenance-tracked image.
+- Resource requests/limits and health/readiness probes defined.
+- Logs/metrics/traces emitted to stdout/collector.
+- Runbook for image pull failures, OOMKilled, crash loops, and registry outages.
 
 ## What to watch (metrics)
-- Cache hit rate, build duration trend, remote cache export/import success, layer invalidation causes.
+- Container restart count, OOMKilled events, crash-loop rate.
+- CPU throttling, memory RSS/working set, disk I/O.
+- Image pull time/failures, startup latency, readiness time.
+- Vulnerability/severity counts in image scans.
 
-## 30-second interview answer
-"Layer cache reuses a step when its inputs are unchanged, but a miss invalidates all later layers — so I order Dockerfiles from stable to volatile (deps before code), use BuildKit cache mounts for package managers, and export remote cache in CI."
+## Senior-level interview answer
+"Build cache is part of the container execution model. I explain it from build to runtime: what the artifact contains, how the kernel isolates/limits it, and what can fail in production. Senior engineers care about secure defaults, reproducible images, resource limits, and fast debugging when containers fail."
+
+## Quick self-check
+- Can I explain build cache from image build to runtime process?
+- Do I know the secure default settings (user, caps, FS, secrets)?
+- What are the top 3 failure modes and how do I detect them?
+- Can I reduce image size/startup time without breaking debuggability?

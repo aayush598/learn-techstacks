@@ -3,34 +3,61 @@
 > **HTTP status codes** · Module 8 — API Design and API Management
 
 ## The idea in plain words
-HTTP status codes are three-digit numbers that tell the client the outcome of a request: 2xx success, 3xx redirection, 4xx client error, 5xx server error. They let callers react programmatically without parsing the body.
+HTTP status codes is an API design/management concept that defines how clients and services exchange contracts safely and predictably. At senior level it is treated as a product contract with operational, security, and evolution constraints.
 
-## Why you care
-Consistent status codes drive retries, caching, alerts, and SLOs. Returning 200 for errors (or 500 for bad input) breaks clients and corrupts error-rate dashboards.
+## Why you care (senior lens)
+Getting http status codes right reduces integration bugs, breaking changes, and incident load. It also makes APIs easier to secure, observe, scale, and evolve across teams.
 
-## The families and common codes
-- **2xx Success:** `200 OK`, `201 Created` (+ `Location`), `202 Accepted` (queued), `204 No Content`, `206 Partial Content`.
-- **3xx Redirection:** `301/308` permanent, `302/307` temporary, `304 Not Modified` (cache validation).
-- **4xx Client error:** `400 Bad Request`, `401 Unauthorized` (no/invalid credentials), `403 Forbidden` (no permission), `404 Not Found`, `409 Conflict`, `422 Unprocessable Entity`, `429 Too Many Requests`.
-- **5xx Server error:** `500 Internal Error`, `502 Bad Gateway`, `503 Service Unavailable`, `504 Gateway Timeout`.
+## How it works, step by step
+1. Define the consumer use case and contract for http status codes (inputs, outputs, errors).
+2. Apply consistent conventions for http status codes (naming, status semantics, validation, versioning).
+3. Design http status codes for reliability: timeouts, retries, idempotency where needed, and clear failure modes.
+4. Secure http status codes: authn/authz, least privilege, rate limits, and auditability.
+5. Observe http status codes: metrics, logs, traces, and request IDs per endpoint/consumer.
+6. Plan http status codes evolution: backward-compatible changes first; deprecate with migration window.
 
 ## Picture the flow
 ```text
-2xx -> success / created / accepted / no-content
-4xx -> fix the request (do NOT blind-retry except 408/429 with backoff)
-5xx -> server-side; retry idempotent calls with jitter + budget
+Client -> API Gateway/Service (http status codes rules)
+  -> validate/auth/rate-limit
+  -> business logic
+  -> consistent response/error
+  -> metrics/logs/traces + versioned evolution
 ```
 
 ## A concrete example
-An order with duplicate `Idempotency-Key` returns `409 Conflict` (or the original `201` result), invalid fields return `422`, and a rate-limited caller gets `429` with `Retry-After: 30`.
+For a payments platform, http status codes is applied to keep client behavior predictable. A bad rollout or unclear contract caused retries and support incidents; standardizing http status codes with validation, observability, and a deprecation plan fixed it.
 
-## Common mistakes
-- Returning `200` with `{"error": ...}` in the body (hides failures from gateways and metrics).
-- Swapping `401` (who are you?) and `403` (you may not do this).
-- Retrying all 4xx or returning 5xx for validation errors.
+## Design decisions and trade-offs
+- Consistency vs flexibility in http status codes: strict standards improve scale but may feel restrictive.
+- Backward compatibility vs cleanup in http status codes: compatibility reduces breakage but carries debt.
+- Security/control vs developer speed in http status codes: guardrails add friction but prevent incidents.
+
+## Common mistakes (and how to avoid them)
+- Treating http status codes as an afterthought instead of a contract.
+- No versioning/deprecation plan for changes.
+- Missing observability and request IDs.
+- No rate limits/quotas for abusive or buggy clients.
+- Ignoring idempotency for retryable operations.
+
+## Production checklist
+- Contract documented (OpenAPI/proto) with examples.
+- Auth, rate limits, quotas, and timeout budgets defined.
+- Backward-compatibility and deprecation policy in place.
+- Metrics/logs/traces with request IDs and consumer labels.
+- Runbook for common failures and rollback.
 
 ## What to watch (metrics)
-- 4xx/5xx rate by route and status, 429 volume, 503/504 spikes, 201 vs 200 creation semantics.
+- Request rate, latency p95/p99, and error rate by endpoint/consumer.
+- 4xx/5xx breakdown (validation, auth, throttling, server errors).
+- Contract drift/breaking-change incidents and deprecation adoption.
+- Quota/rate-limit hits and top consumers.
 
-## 30-second interview answer
-"Status codes classify outcomes so clients and infrastructure react consistently: 2xx success, 3xx redirect/cache, 4xx client mistakes (don't retry blindly), 5xx server failures (retry idempotent calls with backoff). I return `201` on create, `202` on async accept, and structured errors for 4xx/5xx."
+## Senior-level interview answer
+"At senior level, http status codes is a contract plus an operations model. I define clear semantics, backward-compatible evolution, strong observability, and safe failure behavior. The real test is whether many teams can use it for years without surprise breakage."
+
+## Quick self-check
+- Can I explain the contract and failure semantics clearly?
+- Is this change backward compatible?
+- Do we have idempotency, limits, and observability?
+- Can a new consumer integrate without tribal knowledge?

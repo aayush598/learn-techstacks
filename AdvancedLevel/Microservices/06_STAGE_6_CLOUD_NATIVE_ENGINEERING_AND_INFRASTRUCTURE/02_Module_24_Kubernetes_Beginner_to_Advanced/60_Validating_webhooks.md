@@ -1,34 +1,66 @@
 # Validating webhooks
 
-> **Cluster management** · Module 24 — Kubernetes Beginner to Advanced
+> **Validating webhooks** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-A Validating Webhook is an HTTP callback that the API server calls after authentication/authorization and before persistence, but its purpose is to **validate** the admission object and optionally reject it, rather than modify it.
+Validating webhooks is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability (validating webhooks context).
 
-## Why you care
-They enforce custom constraints, policy compliance, or schema validation — e.g., forbid pods without resource requests, require specific labels, limit CIDR ranges, or prevent destructive operations.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing validating webhooks lets you design safe defaults and debug fast (validating webhooks context).
 
-## How it works
-1. **Webhook configuration:** similar to mutating webhooks, defines URL, CA, rules.
-2. **Admission review:** API server sends the object to the webhook.
-3. **Admission review response:** returns `allowed: true/false` plus an optional `status` detail (e.g., reason, messages). No patch is applied.
-4. **Decision:** if any validating webhook returns `allowed: false`, the create/patch is rejected and an error is returned to the user.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for validating webhooks (validating webhooks context).
+2. API server validates/admit validating webhooks changes; etcd stores desired state (validating webhooks context).
+3. Controllers/scheduler reconcile actual state toward desired validating webhooks state (validating webhooks context).
+4. Kubelet/runtime executes pods for validating webhooks; CNI/CSI/CRI handle network/storage/runtime (validating webhooks context).
+5. Health, rollout, and scaling signals continuously adjust validating webhooks behavior (validating webhooks context).
+6. On validating webhooks failure, inspect events, pod status, logs, describe, metrics, and recent config changes (validating webhooks context).
 
 ## Picture the flow
 ```text
-User: kubectl create -f risky-pod.yaml -> API Server -> AdmissionReview -> Validating Webhook (reject missing resources) -> request denied -> error to user
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> validating webhooks behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-A validating webhook rejects any Pod that does not have `resources.requests.cpu` set, forcing all workloads to declare their resource needs.
+A team rolled out a change related to validating webhooks. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate (validating webhooks context).
 
-## Common mistakes
-- Webhook logic is too slow (>10 s) → API server timeout and request failure.
-- Returning `status.detail` that is too verbose or confusing for users.
-- Forgetting `allowed: false` when the validation fails; the object is simply not created.
+## Design decisions and trade-offs
+- Simplicity vs control in validating webhooks: managed defaults are easy; production needs explicit settings (validating webhooks context).
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (validating webhooks context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (validating webhooks context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (validating webhooks context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for validating webhooks without understanding behavior.
+- Missing requests/limits/probes/securityContext for validating webhooks.
+- No rollout strategy or rollback plan for validating webhooks.
+- Weak RBAC/secrets handling around validating webhooks.
+- No observability (events/metrics/logs) for validating webhooks.
+- Treating YAML as static; ignoring reconciliation/drift for validating webhooks (validating webhooks context).
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- Webhook latency/p99, validation rejection count, rejection reasons, webhook crash loops, impact on CI/CD pipelines.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to validating webhooks.
 
-## 30-second interview answer
-"A Validating Webhook intercepts create/patch requests and can reject them based on custom policies (missing resources, label requirements, CIDR limits); it returns `allowed: false` with a reason, preventing the object from being stored in etcd; I keep validations fast and provide clear error messages."
+## Senior-level interview answer
+"Validating webhooks is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable." (validating webhooks context)
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for validating webhooks?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

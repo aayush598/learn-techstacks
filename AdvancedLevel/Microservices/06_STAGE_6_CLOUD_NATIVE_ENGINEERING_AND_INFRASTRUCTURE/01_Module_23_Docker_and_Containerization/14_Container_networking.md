@@ -3,34 +3,65 @@
 > **Container networking** · Module 23 — Docker and Containerization
 
 ## The idea in plain words
-Container networking gives isolated containers private `net` namespaces that can talk to each other and the outside world via virtual Ethernet pairs, bridges, NAT, and user-defined networks with built-in DNS.
+Container networking is a containerization concept that explains how application packages run consistently across environments. At senior level, you treat it as an isolation, supply-chain, and operations primitive—not just a developer convenience.
 
-## Why you care
-Service-to-service communication, port publishing, DNS, and network policies all depend on how container networking is wired — and misconfigurations cause "can't reach service" or exposed-port security issues.
+## Why you care (senior lens)
+In production, container issues show up as image bloat, slow startup, secret leaks, noisy-neighbor resource fights, and insecure runtime defaults. Understanding container networking helps you ship smaller, safer, faster, debuggable workloads.
 
-## How it works
-1. Each container gets a virtual interface (`veth`) in its own `net` namespace, attached to a bridge (e.g. `docker0` or user-defined bridge).
-2. Containers on the same user-defined bridge resolve each other by **name** via embedded DNS.
-3. **Published ports (`-p host:container`)** use NAT (`iptables`/`nftables`) to map host port → container IP:port.
-4. Outbound internet uses NAT via the host; `--network=host` shares the host namespace (no isolation); `--network=none` isolates.
-5. In Kubernetes, CNI plugins (Calico, Cilium, flannel) implement pod networking and NetworkPolicies.
+## How it works, step by step
+1. Define the workload contract for container networking: image, process, env vars, ports, volumes, health checks.
+2. Build/package artifacts for container networking reproducibly (pinned base image, deterministic layers, minimal runtime).
+3. Runtime uses Linux primitives for container networking (namespaces/cgroups/filesystems/capabilities) to isolate and limit process.
+4. Networking/storage for container networking are attached explicitly; secrets/config injected at runtime, not baked into images.
+5. Observe container networking startup, health, resource usage, and logs; enforce policies (non-root, read-only FS, limits).
+6. For container networking incidents, debug by layer: build -> image -> runtime -> kernel resource -> network/storage.
 
 ## Picture the flow
 ```text
-Host port 8080 --NAT--> bridge (docker0) --veth--> container A (172.17.0.2:80)
-   container A <--DNS "container B"--> container B (same user-defined bridge)
+Dockerfile / image spec
+  -> build layers (container networking concern)
+  -> push to registry (scan/sign)
+  -> runtime pulls image
+  -> create container: namespaces + cgroups + mount + network
+  -> process runs with limits/healthchecks
+  -> logs/metrics/events for debugging
 ```
 
 ## A concrete example
-`docker network create app-net` then `docker run --network app-net --name api ...` and `--name db ...`; `api` connects to `db:5432` via Docker's embedded DNS without knowing IPs.
+A service image was 2GB and started in 90s. By applying container networking best practices (smaller base, layer ordering, no build tools in runtime, explicit healthcheck, resource limits), image dropped to 200MB and startup to 8s. A later incident was debugged by checking container limits and OOM events instead of guessing app code.
 
-## Common mistakes
-- Using the default bridge (no name DNS, less isolation) instead of a user-defined network.
-- Publishing ports to `0.0.0.0` on public hosts (exposes service; bind to `127.0.0.1` or internal network).
-- Assuming container IPs are stable (they change on restart; use names/services).
+## Design decisions and trade-offs
+- Convenience vs security for container networking: fast defaults often run too privileged.
+- Image size vs debuggability: minimal images are safer but need good observability/tools strategy (container networking context).
+- Immutability vs runtime flexibility: immutable images are reproducible; runtime config must be injected cleanly (container networking context).
+- Density vs isolation: higher container density saves cost but increases noisy-neighbor risk (container networking context).
+
+## Common mistakes (and how to avoid them)
+- Running container networking as root and giving excessive capabilities.
+- Baking secrets into images or ENV for container networking.
+- No healthcheck/readiness signal for container networking; broken containers receive traffic.
+- No CPU/memory limits for container networking; one container starves or OOMs node.
+- Using `latest` tags for container networking; deployments become non-reproducible.
+- Ignoring image scanning/signing and supply-chain provenance for container networking.
+
+## Production checklist
+- Non-root user, minimal capabilities, read-only filesystem where possible.
+- Pinned base image, SBOM/scan, and signed/provenance-tracked image.
+- Resource requests/limits and health/readiness probes defined.
+- Logs/metrics/traces emitted to stdout/collector.
+- Runbook for image pull failures, OOMKilled, crash loops, and registry outages.
 
 ## What to watch (metrics)
-- Network latency/throughput, DNS resolution failures, port-binding conflicts, dropped packets/NAT conntrack saturation.
+- Container restart count, OOMKilled events, crash-loop rate.
+- CPU throttling, memory RSS/working set, disk I/O.
+- Image pull time/failures, startup latency, readiness time.
+- Vulnerability/severity counts in image scans.
 
-## 30-second interview answer
-"Containers get a private net namespace with a veth on a bridge; user-defined networks provide embedded DNS by container name, published ports use NAT, and CNI extends this in Kubernetes. I use named networks, avoid publishing to 0.0.0.0 unnecessarily, and never rely on container IPs."
+## Senior-level interview answer
+"Container networking is part of the container execution model. I explain it from build to runtime: what the artifact contains, how the kernel isolates/limits it, and what can fail in production. Senior engineers care about secure defaults, reproducible images, resource limits, and fast debugging when containers fail."
+
+## Quick self-check
+- Can I explain container networking from image build to runtime process?
+- Do I know the secure default settings (user, caps, FS, secrets)?
+- What are the top 3 failure modes and how do I detect them?
+- Can I reduce image size/startup time without breaking debuggability?

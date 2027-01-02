@@ -3,39 +3,63 @@
 > **Circuit breaker** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-A circuit breaker wraps a dependency call and stops making calls when that dependency is failing, returning a fast fallback instead of waiting on repeated failures — then periodically probes to see if it has recovered.
+Circuit breaker is a fault-tolerance mechanism that limits blast radius and prevents a local failure from cascading into a system-wide outage. At senior level it is a control boundary with explicit triggers, fallbacks, and observability.
 
-## Why you care
-Retrying a dead dependency under load wastes threads/connections and turns a local failure into a cascade. A breaker fails fast, gives the dependency room to recover, and keeps the caller responsive.
+## Why you care (senior lens)
+Partial failure is normal in distributed systems. Circuit breaker protects critical paths by isolating unhealthy dependencies, failing fast when needed, and preserving core user journeys under stress.
 
 ## How it works, step by step
-1. **Closed (normal):** calls pass through; failures are counted in a sliding window.
-2. **Trip:** when failure rate (or slow-call rate) exceeds a threshold over a minimum number of calls, the breaker opens.
-3. **Open:** calls immediately fail fast with a fallback; no load hits the dependency.
-4. **After a cool-off (wait duration):** move to Half-Open and allow a limited number of probe calls.
-5. **Recover / re-trip:** probes succeeding → Closed; any failure → Open again with a fresh timer.
+1. Define the dependency boundary and failure modes relevant to circuit breaker.
+2. Instrument signals: errors, timeouts, latency, saturation, rejected work.
+3. Set circuit breaker thresholds/budgets (window, error %, minimum calls, cooldown, concurrency).
+4. Enforce behavior on trigger: fail fast, fallback, isolate, or shed load.
+5. Recover safely with probes/half-open or gradual traffic restore.
+6. Run fault-injection drills and tune from real metrics.
 
 ## Picture the flow
 ```text
-CLOSED --failure rate > threshold--> OPEN --cool-off--> HALF_OPEN
-   ^                                   |                  |
-   |----------- probes succeed --------|       probe fails -> OPEN
+Normal -> dependency healthy -> requests pass
+Degradation detected (circuit breaker signal) -> protection activates
+  isolate/fail fast/fallback
+Recovery signal -> controlled probe -> normal
 ```
 
 ## A concrete example
-With Resilience4j, `paymentClient` trips after 50% failures over 20 calls, waits 30 s, then allows 3 half-open probes; while open, checkout returns a "payments temporarily unavailable" fallback instantly.
+Payments dependency becomes slow. Circuit breaker activates on timeout/error threshold, protecting checkout thread pools and returning a controlled degraded response. When probes succeed, traffic is gradually restored.
 
-## Common mistakes
-- Counting business errors (e.g. 404, validation) as breaker failures — trip only on technical/slow failures.
-- No minimum-call count, so one early failure trips the breaker.
-- Sharing one breaker across unrelated dependencies (blunt granularity; one bad backend blocks healthy ones).
-- Letting the fallback mask the outage with no metric or alert.
+## Design decisions and trade-offs
+- Protection vs false positives in circuit breaker: tighter triggers protect faster but may trip on noise.
+- Availability vs correctness: fallbacks keep UX alive but may be partial/stale.
+- Operational simplicity vs tuning power for circuit breaker: defaults are easy but production needs workload-specific tuning.
+
+## Common mistakes (and how to avoid them)
+- No timeout budget around circuit breaker, so resources still hang.
+- Thresholds not tuned to traffic volume causing flapping.
+- Missing fallback/degraded behavior.
+- No drill/fault-injection validation.
+- No alert when protection activates.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Failure/slow-call rate, state transitions, open duration, fallback rate, half-open probe outcomes.
+- Activation count/state/time spent protected.
+- Protected dependency latency/error/timeout rates.
+- Caller saturation (threads/queue/connections) before vs after.
+- Critical journey success rate during degradation.
 
-## 30-second interview answer
-"A circuit breaker trips to OPEN when a dependency's failure/slow-call rate exceeds a threshold, failing fast with a fallback so threads aren't exhausted, then uses HALF_OPEN probes to recover. I tune thresholds with minimum-call counts and keep per-dependency breakers with clear fallback metrics."
+## Senior-level interview answer
+"For circuit breaker, I define exact trigger signals, blast radius, and fallback behavior. Senior engineers validate with game days, tune thresholds using real traffic, and ensure activation is visible in dashboards and runbooks."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?
 
 ## Deep reference (preserved master notes)
 

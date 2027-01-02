@@ -1,36 +1,66 @@
 # Network policies
 
-> **Cluster networking** · Module 24 — Kubernetes Beginner to Advanced
+> **Network policies** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-NetworkPolicies are the Kubernetes equivalent of firewall rules: they use label selectors to allow/deny traffic at L3/L4 (IP/protocol/port) between pods, namespaces, and external IPs.
+Network policies is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability (network policies context).
 
-## Why you care
-Without NetworkPolicies, every pod can talk to every other pod (default-allow). Policies let you enforce least-privilege communication patterns, segment workloads, and protect against lateral movement.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing network policies lets you design safe defaults and debug fast (network policies context).
 
-## How they work
-1. **Policy resource:** spec with `podSelector` (who) and `ingress/egress` rules with `from`/`to` (what).
-2. **Rule components:** `ports` (ports/protocols), `ipBlock` (CIDR exclusions), `namespaceSelector`.
-3. **Order of evaluation:** first matching rule wins; if no rule matches, traffic is denied (default deny).
-4. **Applied per namespace:** only policies in a namespace's Namespace scope affect pods in that namespace; ClusterPolicy (via reference) can affect cross-namespace.
-5. **Kube-proxy/CNI plugin:** actually programs iptables/eBPF/pF based on the policy.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for network policies (network policies context).
+2. API server validates/admit network policies changes; etcd stores desired state (network policies context).
+3. Controllers/scheduler reconcile actual state toward desired network policies state (network policies context).
+4. Kubelet/runtime executes pods for network policies; CNI/CSI/CRI handle network/storage/runtime (network policies context).
+5. Health, rollout, and scaling signals continuously adjust network policies behavior (network policies context).
+6. On network policies failure, inspect events, pod status, logs, describe, metrics, and recent config changes (network policies context).
 
 ## Picture the flow
 ```text
-Pod A (labels: app=web, tier=frontend) -> NetworkPolicy allow from app=db tier=backend
-   traffic allowed; else default deny
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> network policies behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-A `NetworkPolicy` in `prod` namespace allowing ingress from `tier=frontend` pods on port 443/tcp only; all other traffic from any other source is dropped.
+A team rolled out a change related to network policies. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate (network policies context).
 
-## Common mistakes
-- Forgetting a `podSelector` on a rule (applies to all pods in namespace, which is usually not intended).
-- Writing policies that lock down everything except the explicit allow, then wondering why DNS/pods can't reach each other.
-- Assuming NetworkPolicies are transitive across namespaces without ClusterPolicy or reference grants.
+## Design decisions and trade-offs
+- Simplicity vs control in network policies: managed defaults are easy; production needs explicit settings (network policies context).
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (network policies context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (network policies context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (network policies context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for network policies without understanding behavior.
+- Missing requests/limits/probes/securityContext for network policies.
+- No rollout strategy or rollback plan for network policies.
+- Weak RBAC/secrets handling around network policies.
+- No observability (events/metrics/logs) for network policies.
+- Treating YAML as static; ignoring reconciliation/drift for network policies.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- Policy admission rate, default-deny triggers, cross-namespace traffic blocked/allowed, policy compilation latency.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to network policies.
 
-## 30-second interview answer
-"A NetworkPolicy uses label selectors to allow/deny L3/L4 traffic between pods/namespaces, with a default-deny fallthrough; I always include a `podSelector` on every rule, keep a baseline allow for DNS and health checks, and test with `allow all` then prune."
+## Senior-level interview answer
+"Network policies is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable." (network policies context)
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for network policies?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

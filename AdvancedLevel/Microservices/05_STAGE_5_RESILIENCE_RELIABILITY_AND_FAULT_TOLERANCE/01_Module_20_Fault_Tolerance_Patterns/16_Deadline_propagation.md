@@ -3,34 +3,62 @@
 > **Deadline propagation** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-Deadline propagation passes the end-to-end time budget from the initial caller down through every service in a call chain, so each hop knows how much time is left and stops work when it's gone.
+Deadline propagation is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-Without a shared deadline, each service independently starts its own timeout, so a chain of retries and slow hops can exceed the user's patience — and downstream services waste work on requests whose caller already gave up.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Deadline propagation limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
 ## How it works, step by step
-1. Entry point sets an overall deadline (e.g. `deadline = now + 1000 ms` or an absolute timestamp).
-2. Each hop receives the remaining time (`remaining = deadline - now`, accounting for network/clock skew via durations rather than wall-clock when clocks differ).
-3. Every outbound call gets `min(its own config, remaining - margin)`.
-4. If `remaining <= 0`, skip the call and fail fast / degrade.
-5. Cancellation signals propagate so abandoned work stops.
+1. Identify the failure mode deadline propagation addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define deadline propagation trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for deadline propagation (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply deadline propagation at the right boundary (client, gateway, service, queue, DB).
+5. Provide deadline propagation fallback/degraded behavior that preserves critical business actions.
+6. Test deadline propagation with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-Gateway (deadline T+1000ms) -> A (remaining 900ms) -> B (remaining 600ms)
-   if remaining <= 0 at any hop -> abort / fallback, don't start new work
+Request -> dependency call
+  normal: success
+  failure signal (deadline propagation trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-A request enters with a 1 s budget; service A spends 300 ms, so it calls B with a 650 ms timeout (leaving 50 ms margin). B sees only 650 ms and won't start a 900 ms sub-call.
+Checkout depends on recommendations. Recommendations slow down to 5s. With deadline propagation configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- Using local per-hop timeouts with no awareness of the global budget (total blows up).
-- Passing absolute timestamps across machines with unsynchronized clocks (use remaining duration).
-- Not cancelling downstream work when the deadline expires.
+## Design decisions and trade-offs
+- Resilience vs complexity in deadline propagation: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in deadline propagation: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in deadline propagation: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using deadline propagation without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing deadline propagation with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Deadline-expired requests, wasted work after caller timeout, end-to-end latency vs budget, hop-level remaining-time distribution.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"Deadline propagation carries the remaining end-to-end time budget down each hop so every call is bounded by `min(local config, remaining - margin)` and work stops when time is up — preventing chain latency blowups and orphaned work."
+## Senior-level interview answer
+"For deadline propagation, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

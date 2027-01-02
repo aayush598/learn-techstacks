@@ -3,39 +3,62 @@
 > **Failover** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-Failover is switching traffic automatically from a failed component to a healthy standby or replica so service continues with minimal interruption.
+Failover is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-Redundancy only helps if you can switch to it fast. Failover is what turns spare capacity into actual availability when an instance, AZ, or region dies.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Failover limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
 ## How it works, step by step
-1. Detect failure via health checks, heartbeats, or consensus/leases.
-2. Confirm failure (avoid flapping on transient blips; use quorum/TTL).
-3. Promote a standby or redirect traffic to healthy replicas (DNS, LB, VIP, leader election).
-4. Fence the old primary so a split-brain can't accept writes.
-5. Resume traffic; clients retry in-flight requests (idempotency matters).
-
-## Types
-- **Cold / Warm / Hot standby:** increasing readiness (and cost) → faster failover.
-- **Active-active:** all replicas serve; failover is just removing the dead one (fastest).
-- **Active-passive:** standby promoted on failure (slower, but simpler for stateful systems).
+1. Identify the failure mode failover addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define failover trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for failover (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply failover at the right boundary (client, gateway, service, queue, DB).
+5. Provide failover fallback/degraded behavior that preserves critical business actions.
+6. Test failover with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-Primary fails -> detection + fencing -> promote standby / reroute LB
-   -> clients retry idempotent requests -> service resumes
+Request -> dependency call
+  normal: success
+  failure signal (failover trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-A primary DB in AZ-a dies; Raft elects a replica in AZ-b as leader, the pool reconnects, and writes resume in a few seconds with clients retrying idempotent operations.
+Checkout depends on recommendations. Recommendations slow down to 5s. With failover configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- No fencing → split-brain with two primaries accepting conflicting writes.
-- Failover slower than client timeouts (users see errors anyway).
-- Unproven failover path (never tested, breaks when actually needed).
+## Design decisions and trade-offs
+- Resilience vs complexity in failover: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in failover: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in failover: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using failover without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing failover with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Failover time (RTO), data loss (RPO), split-brain incidents, failover success rate in drills.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"Failover detects a failed primary, fences it to prevent split-brain, and promotes a standby or redirects traffic to healthy replicas, with clients retrying idempotently. I favor active-active where possible and regularly drill the failover path to keep RTO below timeouts."
+## Senior-level interview answer
+"For failover, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

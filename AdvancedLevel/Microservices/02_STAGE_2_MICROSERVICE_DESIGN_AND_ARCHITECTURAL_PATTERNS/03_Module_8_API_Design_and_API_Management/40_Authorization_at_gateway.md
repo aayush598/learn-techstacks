@@ -3,34 +3,61 @@
 > **Authorization at gateway** · Module 8 — API Design and API Management
 
 ## The idea in plain words
-Authorization at the gateway decides *what an authenticated caller is allowed to do* — checking scopes, roles, tenant boundaries, or policy — before routing the request to a backend.
+Authorization at gateway is an API design/management concept that defines how clients and services exchange contracts safely and predictably. At senior level it is treated as a product contract with operational, security, and evolution constraints.
 
-## Why you care
-Enforcing coarse access rules at the edge blocks unauthorized calls early and uniformly (e.g. "only `admin` may call `/admin/*`", "tenant A may not read tenant B's resources"). Fine-grained, domain-specific checks still belong in the service.
+## Why you care (senior lens)
+Getting authorization at gateway right reduces integration bugs, breaking changes, and incident load. It also makes APIs easier to secure, observe, scale, and evolve across teams.
 
 ## How it works, step by step
-1. Gateway first authenticates the caller (AuthN) to get verified identity + claims/scopes.
-2. Evaluate policy: RBAC (roles), ABAC (attributes), OAuth scopes, or tenant ID matching.
-3. Deny with `403 Forbidden` if policy fails; allow and forward with trusted identity headers.
-4. For tenant isolation, compare the token's `tenant_id` with the path/body resource owner.
-5. Centralize policy in a policy engine (OPA/Rego, Cedar) when rules grow complex.
+1. Define the consumer use case and contract for authorization at gateway (inputs, outputs, errors).
+2. Apply consistent conventions for authorization at gateway (naming, status semantics, validation, versioning).
+3. Design authorization at gateway for reliability: timeouts, retries, idempotency where needed, and clear failure modes.
+4. Secure authorization at gateway: authn/authz, least privilege, rate limits, and auditability.
+5. Observe authorization at gateway: metrics, logs, traces, and request IDs per endpoint/consumer.
+6. Plan authorization at gateway evolution: backward-compatible changes first; deprecate with migration window.
 
 ## Picture the flow
 ```text
-AuthN -> identity + scopes -> Policy check (role/scope/tenant)
-   -> allow: forward to service | deny: 403 (never reaches backend)
+Client -> API Gateway/Service (authorization at gateway rules)
+  -> validate/auth/rate-limit
+  -> business logic
+  -> consistent response/error
+  -> metrics/logs/traces + versioned evolution
 ```
 
 ## A concrete example
-A token with scope `orders:read` can call `GET /orders` but gets `403` on `POST /orders` (needs `orders:write`); a tenant token for `acme` is denied on `/tenants/beta/*`.
+For a payments platform, authorization at gateway is applied to keep client behavior predictable. A bad rollout or unclear contract caused retries and support incidents; standardizing authorization at gateway with validation, observability, and a deprecation plan fixed it.
 
-## Common mistakes
-- Doing only coarse gateway authorization and assuming tenant-level object checks are covered (they are not).
-- Confusing `401` (not authenticated) with `403` (authenticated but not allowed).
-- Hardcoding policies in scattered config with no versioning or tests.
+## Design decisions and trade-offs
+- Consistency vs flexibility in authorization at gateway: strict standards improve scale but may feel restrictive.
+- Backward compatibility vs cleanup in authorization at gateway: compatibility reduces breakage but carries debt.
+- Security/control vs developer speed in authorization at gateway: guardrails add friction but prevent incidents.
+
+## Common mistakes (and how to avoid them)
+- Treating authorization at gateway as an afterthought instead of a contract.
+- No versioning/deprecation plan for changes.
+- Missing observability and request IDs.
+- No rate limits/quotas for abusive or buggy clients.
+- Ignoring idempotency for retryable operations.
+
+## Production checklist
+- Contract documented (OpenAPI/proto) with examples.
+- Auth, rate limits, quotas, and timeout budgets defined.
+- Backward-compatibility and deprecation policy in place.
+- Metrics/logs/traces with request IDs and consumer labels.
+- Runbook for common failures and rollback.
 
 ## What to watch (metrics)
-- 403 rate by route/scope, policy evaluation latency, authorization-bypass audit failures.
+- Request rate, latency p95/p99, and error rate by endpoint/consumer.
+- 4xx/5xx breakdown (validation, auth, throttling, server errors).
+- Contract drift/breaking-change incidents and deprecation adoption.
+- Quota/rate-limit hits and top consumers.
 
-## 30-second interview answer
-"Gateway authorization enforces coarse, uniform policy — scopes, roles, and tenant boundaries — on an already-authenticated identity, denying with 403 before traffic reaches services. Domain/object-level authorization remains in the service, and complex rules go in a policy engine."
+## Senior-level interview answer
+"At senior level, authorization at gateway is a contract plus an operations model. I define clear semantics, backward-compatible evolution, strong observability, and safe failure behavior. The real test is whether many teams can use it for years without surprise breakage."
+
+## Quick self-check
+- Can I explain the contract and failure semantics clearly?
+- Is this change backward compatible?
+- Do we have idempotency, limits, and observability?
+- Can a new consumer integrate without tribal knowledge?

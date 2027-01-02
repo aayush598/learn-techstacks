@@ -3,35 +3,63 @@
 > **WebSockets** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-WebSockets upgrade an HTTP connection into a persistent, full-duplex bidirectional channel so client and server can both send messages at any time without reopening connections.
+WebSockets is a networking concept that directly affects how distributed systems connect, route, secure, and observe traffic. At senior level, treat it as a production capability: define the behavior, failure modes, and operating signals before rollout.
 
-## Why you care
-Chat, live collaboration, trading tickers, and multiplayer games need low-latency push in both directions. WebSockets avoid the overhead and delays of repeated HTTP polling.
+## Why you care (senior lens)
+Understanding WebSockets helps you design systems that stay reachable, fast, and diagnosable under load and failure. It also gives you a precise language for incidents: you can say what broke, what degraded, and what to change.
 
 ## How it works, step by step
-1. Client sends an HTTP `GET` with `Upgrade: websocket` and `Sec-WebSocket-Key`.
-2. Server replies `101 Switching Protocols` with `Sec-WebSocket-Accept`.
-3. The TCP connection stays open and switches to a framed message protocol (text or binary frames).
-4. Either side sends frames anytime; frames include masking (client→server), opcode, and length.
-5. Close handshake (`Close` frame) terminates cleanly; ping/pong frames act as keepalive.
+1. Define what WebSockets controls in the path: addressing, delivery, routing, security, naming, or performance.
+2. Identify where websockets sits in the stack and which headers/metadata it adds or consumes.
+3. Trace a normal request path and mark where WebSockets makes a decision.
+4. Trace a websockets failure path: what happens when packets drop, latency spikes, config is wrong, or dependency is unavailable?
+5. Set safe defaults for websockets (timeouts, limits, retries/backoff, validation) and make behavior observable.
+6. Test websockets under load and failure (packet loss, node restart, misroute, cert expiry) before production.
 
 ## Picture the flow
 ```text
-HTTP/1.1 GET + Upgrade: websocket
-   -> 101 Switching Protocols
-   -> full-duplex frames: client <==> server (no new TCP per message)
+Client/Service
+  -> WebSockets decision point
+  -> network path / policy / protocol behavior
+  -> destination service
+  -> response + metrics/logs
+Failure path: detect -> isolate layer -> apply safe fallback -> verify recovery
 ```
 
 ## A concrete example
-A chat app opens one WebSocket per connected user; when a message arrives, the server pushes it instantly over that socket, and heartbeats detect dropped clients.
+In a microservices platform, a request from checkout to payments passes through WebSockets-related behavior. During an incident, engineers check dashboards and packet/conn logs to confirm whether WebSockets is the root cause or just where symptoms appear, then apply a safe config rollback or traffic shift.
 
-## Common mistakes
-- Assuming WebSockets bypass proxies/load balancers — they need upgrade support and idle-timeout tuning.
-- Not handling reconnects with backoff and message replay/idempotency.
-- Confusing WebSockets (bidirectional) with SSE (server→client only).
+## Design decisions and trade-offs
+- Performance vs reliability for websockets: aggressive tuning can reduce latency but increase fragility.
+- Security vs operability for websockets: stricter controls improve safety but add config/debug complexity.
+- Simplicity vs flexibility for websockets: simpler defaults are safer; custom tuning is needed at scale.
+- Operability: can on-call diagnose this in 5 minutes with existing dashboards?
+
+## Common mistakes (and how to avoid them)
+- Treating WebSockets as theory only; not mapping it to real packets, configs, and failure symptoms.
+- Using defaults blindly for websockets (timeouts, buffers, limits) without workload-based tuning.
+- No observability for websockets: cannot prove whether the issue is network, app, or dependency.
+- Changing configs without rollback plan and blast-radius control.
+- Ignoring security implications (exposed ports, weak TLS, trust assumptions).
+
+## Production checklist
+- Define SLOs/alerts for websockets-related signals.
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- Active sockets, disconnect/reconnect rate, message latency, ping/pong RTT, proxy idle timeouts.
+- Latency p50/p95/p99, error rate, timeout rate, retransmit/drop rate.
+- Saturation: CPU, NIC, conntrack, file descriptors, queue depth.
+- Availability/SLO compliance and incident MTTR for this component.
+- Config drift count and failed change rollbacks.
 
-## 30-second interview answer
-"WebSockets start as an HTTP upgrade (101) then become a persistent full-duplex framed channel over one TCP connection, ideal for low-latency bidirectional apps like chat. In production I plan for proxy upgrade support, heartbeats, and reconnect/replay logic."
+## Senior-level interview answer
+"WebSockets matters because it sits on a real production path. I'd explain the mechanism, then the failure modes: how it behaves under loss/latency/misconfig, what signals expose it, and what safe fallback we use. At senior level I care about blast radius, observability, and rollbackable config changes."
+
+## Quick self-check
+- Can I draw the websockets path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

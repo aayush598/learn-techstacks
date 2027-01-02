@@ -3,41 +3,61 @@
 > **HTTP methods** · Module 8 — API Design and API Management
 
 ## The idea in plain words
-HTTP methods (verbs) say *what action* to perform on a resource: GET reads, POST creates or triggers, PUT replaces, PATCH partially updates, DELETE removes, HEAD fetches headers only, OPTIONS describes allowed methods.
+HTTP methods is an API design/management concept that defines how clients and services exchange contracts safely and predictably. At senior level it is treated as a product contract with operational, security, and evolution constraints.
 
-## Why you care
-Correct verb choice gives you safety and idempotency semantics for free — which determines whether clients, caches, and gateways can retry a request automatically after a timeout.
+## Why you care (senior lens)
+Getting http methods right reduces integration bugs, breaking changes, and incident load. It also makes APIs easier to secure, observe, scale, and evolve across teams.
 
-## The main methods
-| Method | Purpose | Safe | Idempotent |
-| --- | --- | --- | --- |
-| GET | Retrieve a representation | Yes | Yes |
-| HEAD | Headers only, no body | Yes | Yes |
-| POST | Create a resource or trigger a non-idempotent action | No | No (usually) |
-| PUT | Replace/create at a known URI | No | Yes |
-| PATCH | Partial update | No | Usually no |
-| DELETE | Remove a resource | No | Yes |
-| OPTIONS | Discover supported methods | Yes | Yes |
+## How it works, step by step
+1. Define the consumer use case and contract for http methods (inputs, outputs, errors).
+2. Apply consistent conventions for http methods (naming, status semantics, validation, versioning).
+3. Design http methods for reliability: timeouts, retries, idempotency where needed, and clear failure modes.
+4. Secure http methods: authn/authz, least privilege, rate limits, and auditability.
+5. Observe http methods: metrics, logs, traces, and request IDs per endpoint/consumer.
+6. Plan http methods evolution: backward-compatible changes first; deprecate with migration window.
 
 ## Picture the flow
 ```text
-GET /orders/42 -> 200 + body       (safe, cacheable, retryable)
-POST /orders -> 201 + Location     (creates new resource)
-PUT /orders/42 -> 200/204          (full replace, repeat = same end state)
-PATCH /orders/42 -> 200            (partial update)
-DELETE /orders/42 -> 204           (repeat = still gone)
+Client -> API Gateway/Service (http methods rules)
+  -> validate/auth/rate-limit
+  -> business logic
+  -> consistent response/error
+  -> metrics/logs/traces + versioned evolution
 ```
 
 ## A concrete example
-Creating an order uses `POST /orders` (server picks the ID). Updating the whole order uses `PUT /orders/42`; changing only the address uses `PATCH /orders/42`.
+For a payments platform, http methods is applied to keep client behavior predictable. A bad rollout or unclear contract caused retries and support incidents; standardizing http methods with validation, observability, and a deprecation plan fixed it.
 
-## Common mistakes
-- Using GET to mutate state (prefetching/crawlers can trigger changes).
-- Using POST for everything, losing cacheability and safe retry semantics.
-- Implementing PUT as a partial update (violates its replace contract).
+## Design decisions and trade-offs
+- Consistency vs flexibility in http methods: strict standards improve scale but may feel restrictive.
+- Backward compatibility vs cleanup in http methods: compatibility reduces breakage but carries debt.
+- Security/control vs developer speed in http methods: guardrails add friction but prevent incidents.
+
+## Common mistakes (and how to avoid them)
+- Treating http methods as an afterthought instead of a contract.
+- No versioning/deprecation plan for changes.
+- Missing observability and request IDs.
+- No rate limits/quotas for abusive or buggy clients.
+- Ignoring idempotency for retryable operations.
+
+## Production checklist
+- Contract documented (OpenAPI/proto) with examples.
+- Auth, rate limits, quotas, and timeout budgets defined.
+- Backward-compatibility and deprecation policy in place.
+- Metrics/logs/traces with request IDs and consumer labels.
+- Runbook for common failures and rollback.
 
 ## What to watch (metrics)
-- Method usage per route, unexpected GET-with-body or mutation-on-GET anomalies, 405 Method Not Allowed rates.
+- Request rate, latency p95/p99, and error rate by endpoint/consumer.
+- 4xx/5xx breakdown (validation, auth, throttling, server errors).
+- Contract drift/breaking-change incidents and deprecation adoption.
+- Quota/rate-limit hits and top consumers.
 
-## 30-second interview answer
-"HTTP methods define intent and safety: GET/HEAD/OPTIONS are safe, GET/PUT/DELETE are idempotent, POST typically is neither. Choosing the right verb lets caches and retries behave correctly; I use POST to create, PUT to replace, PATCH for partial updates."
+## Senior-level interview answer
+"At senior level, http methods is a contract plus an operations model. I define clear semantics, backward-compatible evolution, strong observability, and safe failure behavior. The real test is whether many teams can use it for years without surprise breakage."
+
+## Quick self-check
+- Can I explain the contract and failure semantics clearly?
+- Is this change backward compatible?
+- Do we have idempotency, limits, and observability?
+- Can a new consumer integrate without tribal knowledge?

@@ -3,34 +3,61 @@
 > **Dynamic configuration** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-Dynamic configuration changes settings in running services without restarting or redeploying them, delivered via watch/push or polling from a config store.
+Dynamic configuration is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-Toggling a timeout, rate limit, or feature flag should take seconds, not a full rollout. Dynamic config enables fast incident mitigation and progressive experiments — but requires safe validation and rollback to avoid fleet-wide breakage.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Dynamic configuration prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
 ## How it works, step by step
-1. Store config with versioning, schema validation, and access control.
-2. Clients subscribe (watch/poll with jitter) to the keys they care about.
-3. On change, clients receive the new value, validate/apply it atomically, and log the version.
-4. Stage rollout (canary/percentage of instances) and monitor error/latency SLIs.
-5. Support instant rollback to the previous version.
+1. Define the source of truth for dynamic configuration (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate dynamic configuration changes (schema, policy, canary) before broad rollout.
+5. Handle dynamic configuration failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe dynamic configuration propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Operator changes config -> validate + version -> staged push/watch
-   -> instances apply atomically -> monitor SLIs -> complete or rollback
+Source of truth -> publish dynamic configuration update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-During an incident, an operator lowers `downstream_timeout_ms` from 3000 to 500 via AppConfig; the change reaches all instances in 20 seconds, shedding pressure before a rollback is even needed.
+A rollout changed DB endpoint config. Without controlled dynamic configuration, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Applying unvalidated config that crashes every instance at once (no canary).
-- Non-atomic updates where some settings are new and others old (inconsistent state).
-- No audit or rollback path, making a bad change slow to undo.
+## Design decisions and trade-offs
+- Freshness vs stability in dynamic configuration: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in dynamic configuration: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in dynamic configuration: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from dynamic configuration.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Config propagation time, error-rate delta after changes, rollback frequency, version skew across fleet.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"Dynamic config pushes validated, versioned changes to running instances via watch/poll without redeploy. I stage rollouts with canaries, apply updates atomically, watch SLIs, and keep one-click rollback — because a bad dynamic change hits the whole fleet fast."
+## Senior-level interview answer
+"At senior level, dynamic configuration is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

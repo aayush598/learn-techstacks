@@ -3,34 +3,63 @@
 > **Reverse proxies** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-A reverse proxy sits in front of backend servers and accepts client requests on their behalf, forwarding them to one or more upstream services and returning the response. Clients think the proxy is the server.
+Reverse proxies is a networking concept that directly affects how distributed systems connect, route, secure, and observe traffic. At senior level, treat it as a production capability: define the behavior, failure modes, and operating signals before rollout.
 
-## Why you care
-Reverse proxies (Nginx, Envoy, HAProxy) provide TLS termination, path/host routing, load balancing, caching, compression, rate limiting, and a single public entry point while hiding internal topology.
+## Why you care (senior lens)
+Understanding Reverse proxies helps you design systems that stay reachable, fast, and diagnosable under load and failure. It also gives you a precise language for incidents: you can say what broke, what degraded, and what to change.
 
 ## How it works, step by step
-1. Client connects to the proxy's public IP and hostname.
-2. Proxy terminates TLS and inspects the HTTP request (Host, path, headers).
-3. It selects an upstream by routing rules and load-balancing policy.
-4. It forwards the request (often over private networking, adding `X-Forwarded-For`), possibly rewriting headers.
-5. Response comes back through the proxy, which may cache, compress, or log it.
+1. Define what Reverse proxies controls in the path: addressing, delivery, routing, security, naming, or performance.
+2. Identify where reverse proxies sits in the stack and which headers/metadata it adds or consumes.
+3. Trace a normal request path and mark where Reverse proxies makes a decision.
+4. Trace a reverse proxies failure path: what happens when packets drop, latency spikes, config is wrong, or dependency is unavailable?
+5. Set safe defaults for reverse proxies (timeouts, limits, retries/backoff, validation) and make behavior observable.
+6. Test reverse proxies under load and failure (packet loss, node restart, misroute, cert expiry) before production.
 
 ## Picture the flow
 ```text
-Client -> [Reverse Proxy: TLS, route, cache, rate limit] -> Upstream A / B / C
-   <- response (cached or proxied)
+Client/Service
+  -> Reverse proxies decision point
+  -> network path / policy / protocol behavior
+  -> destination service
+  -> response + metrics/logs
+Failure path: detect -> isolate layer -> apply safe fallback -> verify recovery
 ```
 
 ## A concrete example
-Nginx terminates TLS for `shop.com`, serves static assets from cache, and proxies `/api/*` to `10.0.2.20:8080` while adding `X-Forwarded-Proto: https`.
+In a microservices platform, a request from checkout to payments passes through Reverse proxies-related behavior. During an incident, engineers check dashboards and packet/conn logs to confirm whether Reverse proxies is the root cause or just where symptoms appear, then apply a safe config rollback or traffic shift.
 
-## Common mistakes
-- Forgetting to forward `X-Forwarded-For`/`X-Forwarded-Proto`, so apps see the proxy IP and think requests are HTTP.
-- Double-compressing or caching personalized responses (leaking user data).
-- Missing health checks and slow upstream timeouts, causing queue buildup.
+## Design decisions and trade-offs
+- Performance vs reliability for reverse proxies: aggressive tuning can reduce latency but increase fragility.
+- Security vs operability for reverse proxies: stricter controls improve safety but add config/debug complexity.
+- Simplicity vs flexibility for reverse proxies: simpler defaults are safer; custom tuning is needed at scale.
+- Operability: can on-call diagnose this in 5 minutes with existing dashboards?
+
+## Common mistakes (and how to avoid them)
+- Treating Reverse proxies as theory only; not mapping it to real packets, configs, and failure symptoms.
+- Using defaults blindly for reverse proxies (timeouts, buffers, limits) without workload-based tuning.
+- No observability for reverse proxies: cannot prove whether the issue is network, app, or dependency.
+- Changing configs without rollback plan and blast-radius control.
+- Ignoring security implications (exposed ports, weak TLS, trust assumptions).
+
+## Production checklist
+- Define SLOs/alerts for reverse proxies-related signals.
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- Upstream response times, cache hit ratio, 502/503/504 rates, active connections, bytes served.
+- Latency p50/p95/p99, error rate, timeout rate, retransmit/drop rate.
+- Saturation: CPU, NIC, conntrack, file descriptors, queue depth.
+- Availability/SLO compliance and incident MTTR for this component.
+- Config drift count and failed change rollbacks.
 
-## 30-second interview answer
-"A reverse proxy fronts servers, terminating TLS and routing requests by host/path to upstreams with load balancing, caching, and rate limits. It hides internal topology and centralizes cross-cutting HTTP concerns; always propagate forwarded headers correctly."
+## Senior-level interview answer
+"Reverse proxies matters because it sits on a real production path. I'd explain the mechanism, then the failure modes: how it behaves under loss/latency/misconfig, what signals expose it, and what safe fallback we use. At senior level I care about blast radius, observability, and rollbackable config changes."
+
+## Quick self-check
+- Can I draw the reverse proxies path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

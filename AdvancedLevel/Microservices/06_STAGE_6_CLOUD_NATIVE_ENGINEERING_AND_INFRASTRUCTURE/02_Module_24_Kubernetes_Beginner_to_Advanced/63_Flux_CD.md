@@ -1,35 +1,66 @@
 # Flux CD
 
-> **Cluster management** · Module 24 — Kubernetes Beginner to Advanced
+> **Flux CD** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-Flux CD is a Kubernetes native continuous delivery tool that uses Git as the source of truth to declaratively reconcile the cluster state, supporting components, Kustomize, Helm, and automated sync with pruning and self‑heal — originally created by the Weaveworks team.
+Flux CD is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability (flux cd context).
 
-## Why you care
-It offers a lightweight, controller‑less approach (operators run as plain Kubernetes manifests) that scales well for large fleets and can be deployed as a single manifest; it also supports multi‑cluster and Git‑Ops workflows without a separate server component.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing flux cd lets you design safe defaults and debug fast (flux cd context).
 
-## Core concepts
-1. **GitRepository:** points to a Git repo (or Helm repo) containing manifests.
-2. **Kustomization:** builds kustomize overlays from the repo.
-3. **HelmRelease:** runs Helm templates and releases.
-4. **Source:** can be Git, Helm, OCI, or S3 buckets.
-5. **Automation:** `flux reconcile` or operator‑reconciles resources to match Git; `flux suspend` pauses.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for flux cd.
+2. API server validates/admit flux cd changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired flux cd state.
+4. Kubelet/runtime executes pods for flux cd; CNI/CSI/CRI handle network/storage/runtime (flux cd context).
+5. Health, rollout, and scaling signals continuously adjust flux cd behavior.
+6. On flux cd failure, inspect events, pod status, logs, describe, metrics, and recent config changes (flux cd context).
 
 ## Picture the flow
 ```text
-Git repo → Flux kustomization → applied to cluster → Flux watches → auto‑sync on change
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> flux cd behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-A Flux Kustomization watches `gitops/repo//prod`; when a developer pushes a new `Deployment` manifest, Flux automatically applies it to the cluster; `flux suspend` can pause updates during maintenance.
+A team rolled out a change related to flux cd. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate (flux cd context).
 
-## Common mistakes
-- Not setting `interval` for reconciliation (default 5 min; too frequent wastes API server QPS).
-- Leaving `prune: false` → orphaned resources accumulate.
-- Confusing Flux with Argo CD — Flux is more "set‑and‑forget" with fewer UI features.
+## Design decisions and trade-offs
+- Simplicity vs control in flux cd: managed defaults are easy; production needs explicit settings (flux cd context).
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (flux cd context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (flux cd context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (flux cd context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for flux cd without understanding behavior.
+- Missing requests/limits/probes/securityContext for flux cd.
+- No rollout strategy or rollback plan for flux cd.
+- Weak RBAC/secrets handling around flux cd.
+- No observability (events/metrics/logs) for flux cd.
+- Treating YAML as static; ignoring reconciliation/drift for flux cd.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- Reconciliation interval, sync success/failure, resource drift, API server QPS impact, prune coverage.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to flux cd.
 
-## 30-second interview answer
-"Flux CD is a Git‑native continuous delivery tool that reconciles cluster state from manifests; it’s lightweight (manifests‑only), supports Helm/Kustomize, and can be paused with `flux suspend`; I use it for simpler clusters or as a complement to Argo CD for multi‑repo setups."
+## Senior-level interview answer
+"Flux CD is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable." (flux cd context)
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for flux cd?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

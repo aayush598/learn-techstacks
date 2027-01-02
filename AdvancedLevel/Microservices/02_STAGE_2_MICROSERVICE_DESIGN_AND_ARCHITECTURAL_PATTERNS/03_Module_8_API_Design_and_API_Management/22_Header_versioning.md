@@ -3,35 +3,61 @@
 > **Header versioning** · Module 8 — API Design and API Management
 
 ## The idea in plain words
-Header versioning keeps the URI stable and selects the contract version via a request header — commonly `Accept: application/vnd.shop.v2+json` or a custom `API-Version: 2` header.
+Header versioning is an API design/management concept that defines how clients and services exchange contracts safely and predictably. At senior level it is treated as a product contract with operational, security, and evolution constraints.
 
-## Why you care
-It follows REST's principle that a resource's URI is stable while representations vary via content negotiation. It is favored by some mature APIs (e.g. GitHub's `Accept` media types) but is less visible and harder to test in a browser.
+## Why you care (senior lens)
+Getting header versioning right reduces integration bugs, breaking changes, and incident load. It also makes APIs easier to secure, observe, scale, and evolve across teams.
 
 ## How it works, step by step
-1. Client specifies the desired version in `Accept` (media type) or a custom header.
-2. Server content-negotiates and picks the matching serializer/handler.
-3. If no version is given, a default (usually oldest or latest) applies — document it clearly.
-4. Unsupported version returns `406 Not Acceptable` or `400`.
-5. `Vary: Accept` is set so caches key on the version.
+1. Define the consumer use case and contract for header versioning (inputs, outputs, errors).
+2. Apply consistent conventions for header versioning (naming, status semantics, validation, versioning).
+3. Design header versioning for reliability: timeouts, retries, idempotency where needed, and clear failure modes.
+4. Secure header versioning: authn/authz, least privilege, rate limits, and auditability.
+5. Observe header versioning: metrics, logs, traces, and request IDs per endpoint/consumer.
+6. Plan header versioning evolution: backward-compatible changes first; deprecate with migration window.
 
 ## Picture the flow
 ```text
-GET /orders  Accept: application/vnd.shop.v1+json -> v1 representation
-GET /orders  Accept: application/vnd.shop.v2+json -> v2 representation
-   (same URI; caches must Vary on Accept)
+Client -> API Gateway/Service (header versioning rules)
+  -> validate/auth/rate-limit
+  -> business logic
+  -> consistent response/error
+  -> metrics/logs/traces + versioned evolution
 ```
 
 ## A concrete example
-GitHub uses `Accept: application/vnd.github+json` style media types so all resources keep clean URIs while representation versions evolve.
+For a payments platform, header versioning is applied to keep client behavior predictable. A bad rollout or unclear contract caused retries and support incidents; standardizing header versioning with validation, observability, and a deprecation plan fixed it.
 
-## Common mistakes
-- Forgetting `Vary: Accept`, so a CDN caches v1 and serves it to v2 clients.
-- Making the version invisible in logs, complicating debugging and traffic analysis.
-- Not defining a clear default when the header is absent.
+## Design decisions and trade-offs
+- Consistency vs flexibility in header versioning: strict standards improve scale but may feel restrictive.
+- Backward compatibility vs cleanup in header versioning: compatibility reduces breakage but carries debt.
+- Security/control vs developer speed in header versioning: guardrails add friction but prevent incidents.
+
+## Common mistakes (and how to avoid them)
+- Treating header versioning as an afterthought instead of a contract.
+- No versioning/deprecation plan for changes.
+- Missing observability and request IDs.
+- No rate limits/quotas for abusive or buggy clients.
+- Ignoring idempotency for retryable operations.
+
+## Production checklist
+- Contract documented (OpenAPI/proto) with examples.
+- Auth, rate limits, quotas, and timeout budgets defined.
+- Backward-compatibility and deprecation policy in place.
+- Metrics/logs/traces with request IDs and consumer labels.
+- Runbook for common failures and rollback.
 
 ## What to watch (metrics)
-- Traffic by version header, cache-miss/vary correctness, 406/400 rate on unknown versions.
+- Request rate, latency p95/p99, and error rate by endpoint/consumer.
+- 4xx/5xx breakdown (validation, auth, throttling, server errors).
+- Contract drift/breaking-change incidents and deprecation adoption.
+- Quota/rate-limit hits and top consumers.
 
-## 30-second interview answer
-"Header versioning selects the API contract via `Accept` media types or a custom header while keeping URIs stable and RESTful. It requires `Vary: Accept` for correct caching and a clear default, but is harder to discover and debug than URI versioning."
+## Senior-level interview answer
+"At senior level, header versioning is a contract plus an operations model. I define clear semantics, backward-compatible evolution, strong observability, and safe failure behavior. The real test is whether many teams can use it for years without surprise breakage."
+
+## Quick self-check
+- Can I explain the contract and failure semantics clearly?
+- Is this change backward compatible?
+- Do we have idempotency, limits, and observability?
+- Can a new consumer integrate without tribal knowledge?

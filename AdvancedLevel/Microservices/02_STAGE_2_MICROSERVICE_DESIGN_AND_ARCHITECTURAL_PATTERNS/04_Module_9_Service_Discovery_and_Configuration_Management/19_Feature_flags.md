@@ -3,40 +3,61 @@
 > **Feature flags** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-A feature flag is a runtime toggle that turns a capability on or off for specific users, tenants, regions, or percentages without deploying new code.
+Feature flags is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-Flags decouple deploy from release: you can ship dark code, run canaries/A-B tests, target beta customers, and kill-switch a broken feature in seconds — dramatically reducing release risk.
-
-## Types of flags
-1. **Release flags:** hide unfinished features until ready; remove after launch.
-2. **Experiment flags:** split traffic for A/B tests.
-3. **Ops / kill-switch flags:** disable an expensive or failing path during incidents.
-4. **Permission / entitlement flags:** gate features by plan or tenant (often longer-lived).
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Feature flags prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
 ## How it works, step by step
-1. Wrap the feature path in a flag check with a safe default.
-2. Evaluate the flag using local SDK cache + targeting rules (user/tenant/percentage), with a consistent hash for sticky bucketing.
-3. Change flags via a controlled UI/API with audit and staged rollout (1% → 10% → 100%).
-4. Monitor error/latency/business metrics per cohort; roll back instantly if bad.
-5. Retire stale flags to avoid technical debt.
+1. Define the source of truth for feature flags (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate feature flags changes (schema, policy, canary) before broad rollout.
+5. Handle feature flags failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe feature flags propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Request + user/tenant -> Flag SDK (local cache, sticky bucket) -> on/off
-   -> staged rollout + per-cohort metrics -> instant kill-switch
+Source of truth -> publish feature flags update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-A new checkout flow is enabled for 5% of users, error and conversion metrics are compared against the control cohort, and a kill-switch disables it immediately if errors spike.
+A rollout changed DB endpoint config. Without controlled feature flags, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Letting flags live forever (combinatorial testing nightmare; clean up after rollout).
-- Remote evaluation on every request (latency + a flag-service SPOF — use local cache).
-- No consistent bucketing, so a user flips between old and new experiences.
+## Design decisions and trade-offs
+- Freshness vs stability in feature flags: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in feature flags: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in feature flags: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from feature flags.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Flag evaluation latency, rollout cohort error/latency/business deltas, stale-flag count, kill-switch usage.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"Feature flags decouple deploy from release, enabling canaries, A/B tests, and instant kill-switches with targeting and staged rollout. I evaluate via a local-cached SDK with sticky bucketing, monitor per-cohort metrics, and retire flags aggressively."
+## Senior-level interview answer
+"At senior level, feature flags is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

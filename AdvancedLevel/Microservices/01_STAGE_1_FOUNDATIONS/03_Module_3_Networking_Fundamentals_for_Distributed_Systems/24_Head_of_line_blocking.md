@@ -3,34 +3,63 @@
 > **Head of line blocking** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-Head-of-line (HOL) blocking happens when one stalled or lost item at the front of a queue delays everything behind it, even if those later items are ready.
+Head of line blocking is a networking concept that directly affects how distributed systems connect, route, secure, and observe traffic. At senior level, treat it as a production capability: define the behavior, failure modes, and operating signals before rollout.
 
-## Why you care
-It is why a single lost TCP packet can stall many HTTP/2 streams on one connection, and why HTTP/3 moved to QUIC to eliminate transport-level HOL blocking across independent streams.
+## Why you care (senior lens)
+Understanding Head of line blocking helps you design systems that stay reachable, fast, and diagnosable under load and failure. It also gives you a precise language for incidents: you can say what broke, what degraded, and what to change.
 
 ## How it works, step by step
-1. Multiple logical streams share one ordered transport (e.g. many HTTP/2 requests over one TCP connection).
-2. TCP delivers bytes strictly in order; a lost segment for stream A must be retransmitted first.
-3. Bytes for streams B and C that already arrived sit in the buffer waiting behind A's gap.
-4. All streams pause until the missing segment is recovered — transport-level HOL blocking.
-5. QUIC/HTTP/3 gives each stream its own reliability, so loss in A does not block B or C.
+1. Define what Head of line blocking controls in the path: addressing, delivery, routing, security, naming, or performance.
+2. Identify where head of line blocking sits in the stack and which headers/metadata it adds or consumes.
+3. Trace a normal request path and mark where Head of line blocking makes a decision.
+4. Trace a head of line blocking failure path: what happens when packets drop, latency spikes, config is wrong, or dependency is unavailable?
+5. Set safe defaults for head of line blocking (timeouts, limits, retries/backoff, validation) and make behavior observable.
+6. Test head of line blocking under load and failure (packet loss, node restart, misroute, cert expiry) before production.
 
 ## Picture the flow
 ```text
-TCP + HTTP/2: [A lost] -> B, C ready but stuck -> wait for A retransmit
-QUIC + HTTP/3: [A lost] -> A waits, B and C continue independently
+Client/Service
+  -> Head of line blocking decision point
+  -> network path / policy / protocol behavior
+  -> destination service
+  -> response + metrics/logs
+Failure path: detect -> isolate layer -> apply safe fallback -> verify recovery
 ```
 
 ## A concrete example
-On a lossy mobile network, one dropped packet on an HTTP/2 connection stalls every multiplexed image and API call behind it; HTTP/3 lets unaffected streams finish.
+In a microservices platform, a request from checkout to payments passes through Head of line blocking-related behavior. During an incident, engineers check dashboards and packet/conn logs to confirm whether Head of line blocking is the root cause or just where symptoms appear, then apply a safe config rollback or traffic shift.
 
-## Common mistakes
-- Assuming HTTP/2 multiplexing removes all HOL blocking — it removes HTTP-level but not TCP-level HOL.
-- Putting too many unrelated streams on one TCP connection when loss is common.
-- Ignoring HOL blocking inside a single server's synchronous request queue.
+## Design decisions and trade-offs
+- Performance vs reliability for head of line blocking: aggressive tuning can reduce latency but increase fragility.
+- Security vs operability for head of line blocking: stricter controls improve safety but add config/debug complexity.
+- Simplicity vs flexibility for head of line blocking: simpler defaults are safer; custom tuning is needed at scale.
+- Operability: can on-call diagnose this in 5 minutes with existing dashboards?
+
+## Common mistakes (and how to avoid them)
+- Treating Head of line blocking as theory only; not mapping it to real packets, configs, and failure symptoms.
+- Using defaults blindly for head of line blocking (timeouts, buffers, limits) without workload-based tuning.
+- No observability for head of line blocking: cannot prove whether the issue is network, app, or dependency.
+- Changing configs without rollback plan and blast-radius control.
+- Ignoring security implications (exposed ports, weak TLS, trust assumptions).
+
+## Production checklist
+- Define SLOs/alerts for head of line blocking-related signals.
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- Retransmission rate, per-stream latency variance, connection-level stalls, p99 vs p50 latency gap.
+- Latency p50/p95/p99, error rate, timeout rate, retransmit/drop rate.
+- Saturation: CPU, NIC, conntrack, file descriptors, queue depth.
+- Availability/SLO compliance and incident MTTR for this component.
+- Config drift count and failed change rollbacks.
 
-## 30-second interview answer
-"HOL blocking is when one delayed item at the head of an ordered queue stalls everything behind it. HTTP/2 multiplexes over TCP but still suffers TCP-level HOL on packet loss; HTTP/3/QUIC fixes this by making streams independently reliable."
+## Senior-level interview answer
+"Head of line blocking matters because it sits on a real production path. I'd explain the mechanism, then the failure modes: how it behaves under loss/latency/misconfig, what signals expose it, and what safe fallback we use. At senior level I care about blast radius, observability, and rollbackable config changes."
+
+## Quick self-check
+- Can I draw the head of line blocking path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

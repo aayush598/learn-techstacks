@@ -3,34 +3,62 @@
 > **Retry budgets** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-A retry budget caps retries as a share of total traffic (e.g. retries may be at most 10% of original requests), so even if many calls fail, retry load can't grow without bound.
+Retry budgets is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-Per-request retry limits still allow a fleet to multiply load during a partial outage (each client retries independently). A global/per-service budget bounds total retry amplification, protecting the dependency from collapse.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Retry budgets limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
 ## How it works, step by step
-1. Count successful original requests as "tokens" earned into a budget (e.g. 10% of recent success volume).
-2. Each retry consumes a token; when the budget is empty, fail fast without retrying.
-3. Replenish continuously as new successes arrive (token bucket style).
-4. Optionally prioritize retries for high-value requests or shorter elapsed time.
-5. Combine with per-call max attempts, backoff/jitter, and deadlines.
+1. Identify the failure mode retry budgets addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define retry budgets trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for retry budgets (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply retry budgets at the right boundary (client, gateway, service, queue, DB).
+5. Provide retry budgets fallback/degraded behavior that preserves critical business actions.
+6. Test retry budgets with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-1000 original reqs -> budget = 100 retries
-   failures -> retry while tokens > 0; tokens exhausted -> fail fast (no more load)
+Request -> dependency call
+  normal: success
+  failure signal (retry budgets trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-Google's SRE guidance: keep retry budget at ~10% of requests; if a dependency degrades and 400 of 1000 calls fail, only 100 get retried, so load stays near normal (1.1×) instead of 1.4×+.
+Checkout depends on recommendations. Recommendations slow down to 5s. With retry budgets configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- Only per-request retry caps (no global bound on aggregate amplification).
-- Budget too high (25–50% retries), which can keep a dying service down.
-- Forgetting that retries consume the deadline of the original caller.
+## Design decisions and trade-offs
+- Resilience vs complexity in retry budgets: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in retry budgets: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in retry budgets: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using retry budgets without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing retry budgets with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Retry budget utilization, retry traffic as % of total, load-amplification ratio, fail-fast rate when budget empty.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"A retry budget caps retries as a fraction of successful traffic (typically ~10%), so aggregate retry load stays bounded fleet-wide during an outage; combined with per-call max attempts, backoff+jitter, and deadlines, it prevents retry storms."
+## Senior-level interview answer
+"For retry budgets, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

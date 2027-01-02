@@ -1,36 +1,66 @@
 # Multi tenancy
 
-> **Cluster management** · Module 24 — Kubernetes Beginner to Advanced
+> **Multi tenancy** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-Multi‑tenancy allows multiple independent users or teams (tenants) to share the same Kubernetes cluster while keeping their workloads, data, and access control isolated from each other.
+Multi tenancy is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability (multi tenancy context).
 
-## Why you care
-Running separate clusters per tenant is expensive; multi‑tenancy maximizes resource utilization while providing security and policy isolation — each tenant should only see and manage their own objects.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing multi tenancy lets you design safe defaults and debug fast (multi tenancy context).
 
-## Tenant isolation dimensions
-1. **Namespace isolation:** each tenant gets its own namespace(s); RBAC scoped to that namespace.
-2. **Resource quotas & LimitRanges:** per‑tenant caps on CPU, memory, pods, services to prevent one tenant from starving others.
-3. **Network policies:** per‑tenant NetworkPolicies that allow only intra‑tenant traffic or whitelisted others.
-4. **Security context constraints (SCC) / pod security standards:** restrict what containers can do (runAsUser, supplementalGroups, capabilities).
-5. **Terminology:** "hard" vs "soft" multi‑tenancy — soft shares the same control plane; hard uses separate clusters or full isolation (federation, vcluster).
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for multi tenancy.
+2. API server validates/admit multi tenancy changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired multi tenancy state (multi tenancy context).
+4. Kubelet/runtime executes pods for multi tenancy; CNI/CSI/CRI handle network/storage/runtime (multi tenancy context).
+5. Health, rollout, and scaling signals continuously adjust multi tenancy behavior (multi tenancy context).
+6. On multi tenancy failure, inspect events, pod status, logs, describe, metrics, and recent config changes (multi tenancy context).
 
 ## Picture the flow
 ```text
-Cluster -> Tenant A namespace [RBAC, Quota, NP, SCC] | Tenant B namespace [RBAC, Quota, NP, SCC]
-   (each tenant only sees/manages its own objects via RBAC)
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> multi tenancy behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-A platform team sets up namespaces `team‑alpha` and `team‑beta` with separate ResourceQuotas (20 CPU/40 GiB each), default‑deny NetworkPolicies, and restricted PodSecurityPolicies; each team can create Deployments and Services without seeing the other's resources.
+A team rolled out a change related to multi tenancy. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate (multi tenancy context).
 
-## Common mistakes
-- Assuming namespace isolation is sufficient for security (shared kernel/network; need NP/SCC for stronger isolation).
-- No quotas → one tenant can exhaust node capacity.
-- Overly permissive SCC that lets any pod run privileged.
+## Design decisions and trade-offs
+- Simplicity vs control in multi tenancy: managed defaults are easy; production needs explicit settings (multi tenancy context).
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (multi tenancy context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (multi tenancy context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (multi tenancy context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for multi tenancy without understanding behavior.
+- Missing requests/limits/probes/securityContext for multi tenancy.
+- No rollout strategy or rollback plan for multi tenancy.
+- Weak RBAC/secrets handling around multi tenancy.
+- No observability (events/metrics/logs) for multi tenancy.
+- Treating YAML as static; ignoring reconciliation/drift for multi tenancy.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- Quota utilization per namespace, NetworkPolicy hit/miss counts, SCC audit events, tenant‑level API server errors, cross‑tenant resource leaks.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to multi tenancy.
 
-## 30-second interview answer
-"Multi‑tenancy uses namespaces + RBAC + quotas + NetworkPolicies + PodSecurityPolicies to isolate tenants sharing a cluster; I combine soft multi‑tenancy (namespaces + policies) with hard isolation (separate clusters or vCluster) for strict boundaries, and watch quota/utilization metrics to prevent noisy‑neighbor issues."
+## Senior-level interview answer
+"Multi tenancy is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable." (multi tenancy context)
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for multi tenancy?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

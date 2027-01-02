@@ -1,36 +1,82 @@
-# Design CI/CD pipelines for platform teams
+# Design CI CD pipelines for platform teams
 
-> **Design CI/CD pipelines for platform teams** · Module 45 — Infrastructure and Developer Platform Systems
+> **Design CI CD pipelines for platform teams** · Module 45 — Infrastructure and Developer Platform Systems
 
 ## The idea in plain words
-CI/CD pipelines for platform teams automate the build, test, and delivery of platform components (service images, Helm charts, Infrastructure as Code, configuration) while enforcing quality gates, security scans, and version‑controlled promotions across environments.
+Design CI CD pipelines for platform teams is a platform-system design problem: you are building internal infrastructure that other engineers depend on. The goal is not just "make it work" but make it safe, self-serve, observable, cost-aware, and scalable across teams and regions.
 
-## Why you care
-Platform teams ship frequent updates to core services, APIs, and infrastructure; a robust CI/CD pipeline reduces human error, enforces consistency, and provides fast feedback so developers can iterate safely.
+## Why you care (senior/principal lens)
+Platform failures multiply: one bad control-plane decision can break hundreds of services. Senior engineers design for multi-tenancy, blast-radius isolation, safe rollouts, strong defaults, and clear ownership. Principal engineers also think about org adoption, migration path, and long-term operability (design ci cd pipelines for platform teams context).
 
-## Pipeline stages
-1. **Source:** Git trigger (push, PR); pipeline pulls the relevant manifests, code, or IaC definitions.
-2. **Build:** compile code, generate container images (Docker/Pack), package Helm charts, or render Terraform/IaC; cache layers for speed.
-3. **Test:** unit tests, integration tests, contract tests (pact), security scans (SAST, DAST), container vulnerability scans (Trivy, Snyk); fail the pipeline on any gate failure.
-4. **Push:** push the built image to the container registry, commit the rendered manifests to a GitOps branch.
-5. **Promote:** automated promotion to dev → staging → prod; each stage runs its own set of smoke tests and performance checks; manual approval gate can be inserted before prod.
-6. **Release:** tag the image/digest, update the GitOps manifest (Argo CD/Flux), and trigger the sync.
+## Requirements to clarify first
+- Functional: what users/teams need to do via this platform, APIs/CLI/UI, workflows, and integration points (design ci cd pipelines for platform teams context).
+- Scale: number of teams/services/regions/requests, peak load, config change rate, data size (design ci cd pipelines for platform teams context).
+- Reliability: SLOs, availability target, failure domains, RTO/RPO, degraded mode (design ci cd pipelines for platform teams context).
+- Security: authn/authz, tenancy isolation, secrets, audit logs, compliance.
+- Change management: rollout, rollback, versioning, backward compatibility, migration (design ci cd pipelines for platform teams context).
 
-## Picture the flow
+## Core design (step by step)
+1. **Control plane vs data plane:** separate decision/config management (control plane) from request execution (data plane). Control plane must be highly available but should not be on every data-path request when cached (design ci cd pipelines for platform teams context).
+2. **Source of truth:** store desired state in a strongly consistent, audited store; generate derived config/materialized views for fast reads (design ci cd pipelines for platform teams context).
+3. **API/model:** define clear resources, idempotent APIs, schema versioning, and validation/admission rules (design ci cd pipelines for platform teams context).
+4. **Propagation:** use pull/watch/push with versioned config, canary rollout, and automatic rollback on health degradation (design ci cd pipelines for platform teams context).
+5. **Multi-tenancy & isolation:** per-tenant quotas, rate limits, namespaces, RBAC, and noisy-neighbor controls (design ci cd pipelines for platform teams context).
+6. **Observability:** metrics/logs/traces for both control plane and data plane; audit trail for every change (design ci cd pipelines for platform teams context).
+7. **Failure handling:** cache last-known-good config, safe defaults, circuit breakers, and regional failover (design ci cd pipelines for platform teams context).
+
+## Architecture sketch
 ```text
-Git push → CI: build + test → CD: promote dev → smoke test → promote staging → integration test → promote prod → CD dashboard
+Developers/CI -> Platform API/UI/CLI
+                    |
+              Control Plane (authz, validation, policy, workflow)
+                    |
+              Source of Truth (versioned config/state + audit)
+                    |
+        +-----------+-----------+
+        |                       |
+  Config distributor        Data Plane fleet (regional)
+  (watch/push/pull)         gateways/agents/runtimes
+        |                       |
+    canary/rollback         serve traffic using last-known-good
+        |                       |
+      metrics/alerts <-------- health/signals/SLOs
 ```
 
-## A concrete example
-A GitHub Actions workflow builds a Go service, runs `go test`, containers it with `docker build`, runs Trivy for vulnerability scan, pushes to GitHub Container Registry, and opens a PR to update the Argo CD Application set; on merge, Argo CD syncs the new image; a manual approval gate in the prod environment runs integration tests before the release.
+## Key design decisions and trade-offs
+- Consistency vs availability in design ci cd pipelines for platform teams: control-plane writes need correctness; data plane may use cached last-known-good.
+- Global vs regional control in design ci cd pipelines for platform teams: global gives unified policy; regional gives blast-radius isolation and low latency.
+- Flexibility vs guardrails in design ci cd pipelines for platform teams: platforms must be self-serve but prevent unsafe configs.
+- Push vs pull in design ci cd pipelines for platform teams: push is fast; pull is simpler/resilient; hybrid often best.
+- Build vs buy for design ci cd pipelines for platform teams: managed services speed delivery; custom gives control/cost optimization at scale.
 
-## Common mistakes
-- Skipping security scans in the pipeline (known vulnerabilities reach production).
-- Over‑long pipeline times (>30 min) that discourage frequent commits.
-- No rollback strategy if a prod promotion fails; pipeline leaves cluster in inconsistent state.
+## Failure modes and mitigations
+- Bad config rollout: schema validation, dry-run, canary, health-gated promotion, auto-rollback (design ci cd pipelines for platform teams context).
+- Control-plane outage: data plane continues with cached config; control plane HA/multi-AZ (design ci cd pipelines for platform teams context).
+- Region outage: regional isolation, failover runbooks, global DNS/traffic manager (design ci cd pipelines for platform teams context).
+- Noisy tenant: quotas, rate limits, fair scheduling, per-tenant dashboards.
+- Secret/cert expiry: automated rotation, expiry alerts, overlap window.
+- Stale propagation: versioned config, convergence metrics, forced refresh.
 
-## What to watch (metrics)
-- Pipeline duration, test pass rate, scan vulnerability count, promotion success/failure rate, manual‑gate approval time, rollback frequency.
+## Security and governance
+- RBAC/ABAC for humans and services; least privilege.
+- mTLS/service identity for internal components.
+- Signed artifacts/config, audit logs, immutable change history.
+- Policy-as-code admission (OPA/Kyverno/custom validators).
+- Secrets in vault/KMS; never in plain config or images.
+
+## What to watch (metrics / SLOs)
+- Control-plane API success/latency, config apply latency, convergence time.
+- Data-plane request success/latency p95/p99, error budget burn.
+- Rollout success/rollback rate, bad-config rejection count.
+- Per-tenant quota usage, throttles, noisy-neighbor signals.
+- Cert/secret expiry, drift detections, audit event completeness.
 
 ## 30-second interview answer
-"A CI/CD pipeline for platform teams automates build, test, and promotion of platform components through staged environments; I enforce security scans, caching for speed, and manual approval gates before prod, monitoring duration and success rates to keep feedback fast."
+"I'd design design ci cd pipelines for platform teams with a clear control-plane/data-plane split: versioned desired state in an audited source of truth, validated and canary-rolled to regional data-plane agents that keep last-known-good config. I'd enforce tenancy, quotas, and RBAC, and make rollout safety first-class with health-gated promotion and auto-rollback. The senior/principal lens is blast-radius isolation, safe self-service, and operability under failure."
+
+## Senior-level follow-ups to expect
+- How do you do safe global rollout? (canary by region/tenant, automatic rollback) (design ci cd pipelines for platform teams context)
+- What if control plane is down? (data plane uses cached config)
+- How do you prevent noisy neighbors? (quotas, rate limits, isolation)
+- How do you handle schema evolution? (versioned APIs, compatibility windows)
+- How do you prove compliance? (audit logs, policy-as-code, signed changes)

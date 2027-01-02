@@ -1,36 +1,64 @@
 # Failure simulation
 
-> **Chaos engineering** · Module 20 — Fault Tolerance Patterns
+> **Failure simulation** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-Failure simulation recreates realistic failure scenarios — in tests, game days, or staging/production — to rehearse the system's and the team's response end to end.
+Failure simulation is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-Injecting a single fault tests code; simulating a full scenario (AZ loss, cascading retry storm, DB failover) tests the whole socio-technical system: detection, alerting, runbooks, failover, and human response.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Failure simulation limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
-## Simulation approaches
-1. **Game days:** scheduled exercises where a team simulates an incident and practices detection, mitigation, and communication.
-2. **Staging replicas:** replay production-like load into a staging env and fail components.
-3. **Production chaos with guardrails:** bounded real faults with automatic abort on SLI breach.
-4. **Tabletop / DR drills:** walk through region-failover or data-loss scenarios, including failback.
-5. **Load + fault combined:** test saturation beneath failure (most outages are both).
+## How it works, step by step
+1. Identify the failure mode failure simulation addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define failure simulation trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for failure simulation (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply failure simulation at the right boundary (client, gateway, service, queue, DB).
+5. Provide failure simulation fallback/degraded behavior that preserves critical business actions.
+6. Test failure simulation with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-Scenario + success criteria (RTO/RPO, SLI) -> simulate failure -> detect & mitigate
-   -> measure time to detect/recover -> retrospective + runbook improvements
+Request -> dependency call
+  normal: success
+  failure signal (failure simulation trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-A quarterly game day simulates losing AZ-b: verify alerts fire within 2 min, traffic drains to AZ-a/c with headroom, no 5xx spike, and DR runbook steps succeed — then rehearse failback.
+Checkout depends on recommendations. Recommendations slow down to 5s. With failure simulation configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- Simulating only the technical fault, ignoring alerting/roles/communication.
-- No clear success criteria (RTO/RPO/SLI) so you can't tell if it passed.
-- Never testing failback or the runbook itself under pressure.
+## Design decisions and trade-offs
+- Resilience vs complexity in failure simulation: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in failure simulation: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in failure simulation: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using failure simulation without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing failure simulation with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Time to detect (MTTD), time to recover (MTTR), SLI impact during simulation, runbook gaps found, recurrence of same failures.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"Failure simulation rehearses end-to-end scenarios — AZ loss, failover, retry storms — with clear RTO/RPO/SLI criteria, testing both system resilience and team/runbook response. I measure MTTD/MTTR and fix gaps before real incidents."
+## Senior-level interview answer
+"For failure simulation, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

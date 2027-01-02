@@ -3,33 +3,64 @@
 > **ConfigMaps** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-A ConfigMap stores non-sensitive configuration as key-value data or files and injects it into pods via environment variables, command args, or mounted volumes.
+ConfigMaps is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability.
 
-## Why you care
-It decouples configuration from images so the same container runs across environments, and provides a Kubernetes-native way to deliver config files and env vars.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing configmaps lets you design safe defaults and debug fast.
 
-## Ways to consume
-1. **Env vars:** `envFrom: configMapRef` or `valueFrom.configMapKeyRef` (read at container start).
-2. **Volume mount:** keys become files in a directory; **updates propagate** to mounted files (eventually, via kubelet sync).
-3. **SubPath mount:** single file — **does not auto-update**.
-4. **Immutable:** `immutable: true` prevents edits (faster kubelet cache, safer).
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for configmaps.
+2. API server validates/admit configmaps changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired configmaps state.
+4. Kubelet/runtime executes pods for configmaps; CNI/CSI/CRI handle network/storage/runtime.
+5. Health, rollout, and scaling signals continuously adjust configmaps behavior.
+6. On configmaps failure, inspect events, pod status, logs, describe, metrics, and recent config changes.
 
 ## Picture the flow
 ```text
-ConfigMap (app.properties) -> Pod: env vars (at startup) OR volume mount (live-updated files)
-   app reads config -> reload or restart as needed
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> configmaps behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-A ConfigMap holds `LOG_LEVEL=info` and `nginx.conf`; the app gets `LOG_LEVEL` as an env var and mounts `nginx.conf` as a volume, reloading Nginx when the file changes.
+A team rolled out a change related to configmaps. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate.
 
-## Common mistakes
-- Putting passwords/keys in ConfigMaps (they're plaintext in etcd/API — use Secrets + encryption at rest).
-- Expecting env vars to update live (they don't; only volume mounts refresh, and apps must reload).
-- Large ConfigMaps (>1 MiB etcd limit) or missing `immutable` on static config.
+## Design decisions and trade-offs
+- Simplicity vs control in configmaps: managed defaults are easy; production needs explicit settings.
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (configmaps context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (configmaps context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (configmaps context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for configmaps without understanding behavior.
+- Missing requests/limits/probes/securityContext for configmaps.
+- No rollout strategy or rollback plan for configmaps.
+- Weak RBAC/secrets handling around configmaps.
+- No observability (events/metrics/logs) for configmaps.
+- Treating YAML as static; ignoring reconciliation/drift for configmaps.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- ConfigMap size, volume sync latency, config-driven reload errors, drift between declared and live config.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to configmaps.
 
-## 30-second interview answer
-"ConfigMaps deliver non-sensitive config as env vars or mounted files; env vars are fixed at start while volume mounts refresh (except subPath), so apps must reload to pick up changes. Never store secrets in them, and mark static config immutable."
+## Senior-level interview answer
+"ConfigMaps is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable."
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for configmaps?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

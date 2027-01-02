@@ -3,41 +3,65 @@
 > **OSI model** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-The OSI model is a 7-layer map that explains how a message travels from one program to another across a network. Each layer has one job and hands its output to the layer below it.
+The OSI model is a 7-layer mental map for how data moves from an application on one machine to an application on another. Each layer has a narrow job, exposes a service to the layer above, and consumes a service from the layer below. It is not a wire protocol; it is a diagnostic and design vocabulary.
 
-## Why you care
-When a distributed call fails, the OSI model tells you *where* to look: bad cable or Wi-Fi (Layer 1), wrong MAC or switch (Layer 2), wrong IP or route (Layer 3), broken TCP connection (Layer 4), bad HTTP status (Layer 7). It turns "the network is broken" into a precise diagnosis.
+## Why you care (senior lens)
+Senior engineers use OSI to localize failures fast: is this a physical/link issue, an IP routing issue, a TCP handshake/port issue, a TLS issue, or an application semantics issue? It also prevents bad abstractions—e.g., trying to fix packet loss with HTTP retries alone.
 
 ## How it works, step by step
-1. **Layer 7 — Application:** your app creates data (an HTTP request, a gRPC call).
-2. **Layer 6 — Presentation:** formats and encrypts it (JSON, TLS encoding).
-3. **Layer 5 — Session:** opens, keeps, and closes the conversation.
-4. **Layer 4 — Transport:** splits data into segments, adds ports, uses TCP or UDP.
-5. **Layer 3 — Network:** adds source/destination IP, chooses the next hop (router).
-6. **Layer 2 — Data Link:** adds MAC addresses for the local segment (switch).
-7. **Layer 1 — Physical:** turns bits into electrical, optical, or radio signals.
-
-On the receiver, the layers run in reverse — from signals back up to application data.
+1. Layer 7 Application: HTTP/gRPC/DNS/SMTP semantics. Your business request lives here.
+2. Layer 6 Presentation: serialization, compression, encryption representation (JSON, Protobuf, TLS record formatting concerns).
+3. Layer 5 Session: conversation lifecycle; in practice often absorbed by app/TLS/TCP.
+4. Layer 4 Transport: TCP/UDP/QUIC ports, segmentation, reliability, flow/congestion control.
+5. Layer 3 Network: IP addressing and routing across networks; routers decide next hop.
+6. Layer 2 Data Link: Ethernet/Wi-Fi frames, MAC addresses, VLANs, ARP neighbor delivery.
+7. Layer 1 Physical: bits as electrical/optical/radio signals; cables, NICs, fiber, radio.
 
 ## Picture the flow
 ```text
-App data -> [7 Application] -> [6 Presentation] -> [5 Session]
-         -> [4 Transport: port + TCP/UDP] -> [3 Network: IP + route]
-         -> [2 Data Link: MAC + frame] -> [1 Physical: bits on wire]
-         ... receiver unwraps 1 -> 7 ...
+App payload
+  -> L7 HTTP request
+  -> L6/L5 encode/encrypt/session context
+  -> L4 TCP segment (src/dst port, seq/ack)
+  -> L3 IP packet (src/dst IP, TTL)
+  -> L2 Ethernet frame (src/dst MAC)
+  -> L1 bits on wire/air
+Receiver reverses: L1 -> L2 -> L3 -> L4 -> L7
 ```
 
 ## A concrete example
-You call `GET /orders/42` on `api.shop.com`. Layer 7 builds the HTTP request, Layer 4 wraps it in a TCP segment with destination port 443, Layer 3 adds the server's IP, Layer 2 addresses the next router's MAC, and Layer 1 sends the bits. Your response travels back up the same stack.
+A service calls `POST /v1/payments` to `10.2.3.4:443`. L7 builds HTTP. TLS secures it. L4 uses TCP port 443 and sequence numbers so bytes arrive ordered. L3 routes packets across VPC subnets. L2 delivers frames to the next hop MAC. If users see 503s, check L7; if SYN retries spike, check L4/L3; if CRC errors rise, check L1/L2.
 
-## Common mistakes
-- Memorizing layer names without knowing which real protocol or device lives at each layer.
-- Assuming the model is a strict implementation — TCP/IP is the practical 4-layer model used on the internet.
-- Blaming Layer 7 when the real problem is DNS (Layer 7 helper) or a Layer 3 route.
+## Design decisions and trade-offs
+- Strict layering gives clarity but real systems cross layers (QUIC, TLS, load balancers).
+- More encapsulation means more observability points but also more overhead/MTU risk.
+- Operability: can on-call diagnose this in 5 minutes with existing dashboards?
+
+## Common mistakes (and how to avoid them)
+- Memorizing layer names without mapping real protocols (DNS/HTTP=L7, TCP=L4, IP=L3, Ethernet=L2).
+- Assuming OSI equals implementation; real internet stack is TCP/IP (4/5 layers).
+- Debugging only at L7 when the issue is MTU/fragmentation (L3) or retransmits (L4).
+- Confusing TLS layer placement; it sits between app and transport in practice but conceptually spans 5-7 concerns.
+- Ignoring encapsulation overhead: headers reduce effective payload (MTU matters).
+
+## Production checklist
+- Define SLOs/alerts for osi model-related signals.
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- Errors broken down by layer: link errors, packet loss, retransmits, HTTP 5xx.
-- Latency added at each hop so you can isolate the slow layer.
+- L1/L2: CRC/frame errors, link drops, NIC errors.
+- L3: packet loss, TTL exceeded, route changes, ICMP unreachable.
+- L4: TCP retransmits, SYN backlog drops, RTT, connection failures.
+- L7: HTTP 5xx/4xx, TLS handshake failures, DNS errors, request latency p95/p99.
 
-## 30-second interview answer
-"The OSI model is a 7-layer reference — Physical, Data Link, Network, Transport, Session, Presentation, Application — that separates networking concerns so each layer can change independently. In practice I use it to localize failures: physical/link for NIC and switch, network for IP and routing, transport for TCP/UDP and ports, and application for HTTP, TLS, and DNS."
+## Senior-level interview answer
+"OSI model matters because it sits on a real production path. I'd explain the mechanism, then the failure modes: how it behaves under loss/latency/misconfig, what signals expose it, and what safe fallback we use. At senior level I care about blast radius, observability, and rollbackable config changes."
+
+## Quick self-check
+- Can I draw the osi model path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?

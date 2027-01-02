@@ -3,34 +3,61 @@
 > **Service registry** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-A service registry is the authoritative database of currently available service instances — their addresses, ports, health, and metadata. It is the heart of service discovery.
+Service registry is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-The registry is the single source of truth that lets clients and load balancers find healthy instances. Because it is on the critical path of discovery, its availability and freshness are crucial.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Service registry prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
-## What it stores and does
-1. **Entries:** `(service_name, host, port, health, tags/metadata, zone, version)`.
-2. **Registration/deregistration:** instances add themselves on start and remove themselves on graceful shutdown.
-3. **Health detection:** heartbeats/TTL leases or active health checks evict dead instances.
-4. **Query/watch API:** clients/LBs fetch or subscribe to changes for a service.
-5. **Consistency:** usually eventually consistent and replicated (e.g. Consul Raft, Eureka peer replication, etcd in K8s).
+## How it works, step by step
+1. Define the source of truth for service registry (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate service registry changes (schema, policy, canary) before broad rollout.
+5. Handle service registry failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe service registry propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Instances -> register + heartbeat -> Registry (replicated, health-aware)
-   -> query/watch -> Clients & Load Balancers
+Source of truth -> publish service registry update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-Consul stores `orders@10.0.1.7:8080 (tag=v2, zone=a, status=passing)`; if heartbeats stop, the TTL expires and the instance is removed from all queries.
+A rollout changed DB endpoint config. Without controlled service registry, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Treating the registry as a durable datastore for config/secrets rather than ephemeral endpoint state.
-- No replication or failure mode for registry outages (clients should cache last-known-good).
-- Slow deregistration/TTL causing traffic to dead instances.
+## Design decisions and trade-offs
+- Freshness vs stability in service registry: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in service registry: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in service registry: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from service registry.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Registry availability, registration/deregistration latency, heartbeat failure rate, stale-entry count.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"A service registry is the live, health-aware database of service instances — addresses, ports, metadata, and status — queried or watched by clients and LBs. I treat it as ephemeral, replicate it for HA, and have consumers cache last-known-good endpoints during outages."
+## Senior-level interview answer
+"At senior level, service registry is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

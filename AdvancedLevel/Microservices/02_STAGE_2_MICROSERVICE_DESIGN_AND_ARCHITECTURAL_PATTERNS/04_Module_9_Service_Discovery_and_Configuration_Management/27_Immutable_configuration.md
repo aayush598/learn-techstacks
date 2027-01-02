@@ -3,34 +3,61 @@
 > **Immutable configuration** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-Immutable configuration means config (and often the whole deploy artifact) is never edited in place — a change produces a new version/image that replaces the old one rather than mutating running state.
+Immutable configuration is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-In-place edits cause configuration drift, make rollbacks unreliable, and are hard to audit or reproduce. Immutability gives deterministic, repeatable deploys: the same image + config version behaves identically everywhere.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Immutable configuration prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
 ## How it works, step by step
-1. Bake or declare config as part of a versioned, immutable artifact (container image + bound config revision / GitOps manifest).
-2. To change anything, produce a **new** version — never SSH in or patch a live file.
-3. Deploy by replacing instances (rolling/canary) with the new artifact, keeping the old for instant rollback.
-4. Record image digest + config version together as the deployed unit.
-5. Reconcile any out-of-band change back to the declared state (drift remediation).
+1. Define the source of truth for immutable configuration (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate immutable configuration changes (schema, policy, canary) before broad rollout.
+5. Handle immutable configuration failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe immutable configuration propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Change -> build new immutable artifact (image@sha + config v43) -> roll out
-   -> replace instances (not edit in place) -> roll back = redeploy prior artifact
+Source of truth -> publish immutable configuration update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-A Kubernetes Deployment references a ConfigMap revision and image digest in Git; changing a setting is a Git commit that produces a new rollout, and rollback is `kubectl rollout undo` — no live file edits.
+A rollout changed DB endpoint config. Without controlled immutable configuration, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- ConfigMap mounted and edited in place while pods hot-reload inconsistently (version skew).
-- Mixing external dynamic flags with immutable config without clear ownership/boundaries.
-- Allowing emergency SSH edits that break reproducibility.
+## Design decisions and trade-offs
+- Freshness vs stability in immutable configuration: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in immutable configuration: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in immutable configuration: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from immutable configuration.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- In-place edit count, deployed image/config digest consistency, drift incidents, rollback success rate.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"Immutable config replaces artifacts rather than editing live settings, so every deploy is reproducible and rollback is redeploying the prior version. I bind config version to image digest, deploy via GitOps, and reconcile any drift — keeping truly dynamic toggles in flags/config service."
+## Senior-level interview answer
+"At senior level, immutable configuration is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

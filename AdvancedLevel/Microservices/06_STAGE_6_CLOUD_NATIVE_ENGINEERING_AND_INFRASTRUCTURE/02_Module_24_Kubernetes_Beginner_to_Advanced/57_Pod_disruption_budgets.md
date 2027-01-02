@@ -1,34 +1,66 @@
 # Pod disruption budgets
 
-> **Cluster management** · Module 24 — Kubernetes Beginner to Advanced
+> **Pod disruption budgets** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-A PodDisruptionBudget (PDB) guarantees that during voluntary disruptions (drain, node upgrade, cluster autoscaler scale‑down), at least a minimum number or percentage of pods from a given set remain available.
+Pod disruption budgets is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability (pod disruption budgets context).
 
-## Why you care
-Without a PDB, a drain or scale‑down can evict all pods of a Deployment or ReplicaSet at once, causing an outage; PDBs let you control the maximum disruption budget and keep some pods running.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing pod disruption budgets lets you design safe defaults and debug fast (pod disruption budgets context).
 
-## How it works
-1. Define `minAvailable` (minimum number of pods that must stay up) or `maxUnavailable` (maximum number that can be taken down at once).
-2. The PDB is attached to a set of pods via a label selector (usually owned by a Deployment, ReplicaSet, or StatefulSet).
-3. When a node is drained (`kubectl drain`), the drain controller respects the PDB: it only evicts pods up to the `maxUnavailable` limit, or ensures at least `minAvailable` remain running.
-4. The Cluster Autoscaler also respects PDBs when considering whether a node can be safely removed.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for pod disruption budgets (pod disruption budgets context).
+2. API server validates/admit pod disruption budgets changes; etcd stores desired state (pod disruption budgets context).
+3. Controllers/scheduler reconcile actual state toward desired pod disruption budgets state (pod disruption budgets context).
+4. Kubelet/runtime executes pods for pod disruption budgets; CNI/CSI/CRI handle network/storage/runtime (pod disruption budgets context).
+5. Health, rollout, and scaling signals continuously adjust pod disruption budgets behavior (pod disruption budgets context).
+6. On pod disruption budgets failure, inspect events, pod status, logs, describe, metrics, and recent config changes (pod disruption budgets context).
 
 ## Picture the flow
 ```text
-Deployment with 5 pods, PDB minAvailable: 3 -> kubectl drain node -> at most 2 pods evicted, 3 stay running
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> pod disruption budgets behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-A Deployment of 6 web front‑end pods with `minAvailable: 4`; during a node upgrade, the drain controller evicts at most 2 pods at a time, keeping 4 available to serve traffic; the remaining pods are rescheduled onto new nodes.
+A team rolled out a change related to pod disruption budgets. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate (pod disruption budgets context).
 
-## Common mistakes
-- Setting `minAvailable: 1` on a small Deployment (evicts almost all pods, causing outage).
-- Forgetting that PDBs also affect `kubectl rollout pause` and `rollout undo`.
-- Using `maxUnavailable: 100%` (evicts all pods, no availability guarantee).
+## Design decisions and trade-offs
+- Simplicity vs control in pod disruption budgets: managed defaults are easy; production needs explicit settings (pod disruption budgets context).
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (pod disruption budgets context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (pod disruption budgets context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (pod disruption budgets context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for pod disruption budgets without understanding behavior.
+- Missing requests/limits/probes/securityContext for pod disruption budgets.
+- No rollout strategy or rollback plan for pod disruption budgets.
+- Weak RBAC/secrets handling around pod disruption budgets.
+- No observability (events/metrics/logs) for pod disruption budgets.
+- Treating YAML as static; ignoring reconciliation/drift for pod disruption budgets (pod disruption budgets context).
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- PDB enforcement count, evictions per drain, pod availability during drain, relation to rollout status.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to pod disruption budgets (pod disruption budgets context).
 
-## 30-second interview answer
-"A PDB guarantees that at least `minAvailable` pods (or at most `maxUnavailable`) remain up during voluntary disruptions like drain or autoscale; I set `minAvailable` based on desired availability and verify drain respects it."
+## Senior-level interview answer
+"Pod disruption budgets is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable." (pod disruption budgets context)
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for pod disruption budgets? (pod disruption budgets context)
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

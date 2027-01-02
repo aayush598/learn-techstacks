@@ -3,34 +3,61 @@
 > **DNS based discovery** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-DNS-based discovery uses standard DNS records (A/AAAA/SRV) to map a service name to its current instance IPs, managed by a DNS server that tracks healthy endpoints (e.g. Kubernetes CoreDNS, Route 53).
+DNS based discovery is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-It is the simplest discovery mechanism — every client stack already speaks DNS — and integrates naturally with cloud load balancers and Kubernetes Services. The main limitations are TTL-bounded update speed and coarse health awareness.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. DNS based discovery prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
 ## How it works, step by step
-1. A service gets a discoverable name (`orders.prod.svc` or `orders.internal`).
-2. The DNS provider maintains records for healthy endpoints, updating them as instances scale or fail.
-3. Clients resolve the name; answers may contain multiple IPs for client-side balancing.
-4. TTL governs how long resolvers cache the answer before refreshing.
-5. Health checks (on the DNS/LB or registry) add/remove IPs from the record set.
+1. Define the source of truth for dns based discovery (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate dns based discovery changes (schema, policy, canary) before broad rollout.
+5. Handle dns based discovery failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe dns based discovery propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Instance scale/fail -> DNS record updater (health-aware) -> A/SRV records
-   Client -> resolve "orders.prod" -> [IP1, IP2] (cached for TTL) -> connect
+Source of truth -> publish dns based discovery update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-Kubernetes CoreDNS resolves `orders.default.svc.cluster.local` to the Service ClusterIP; for a headless Service it returns all ready Pod IPs directly.
+A rollout changed DB endpoint config. Without controlled dns based discovery, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Long TTL delaying failover to new IPs after an outage.
-- Client libraries caching DNS forever (must respect TTL or configure JVM/browser DNS cache).
-- Treating DNS as a fast health-aware LB — it is eventually consistent, not per-request health-aware.
+## Design decisions and trade-offs
+- Freshness vs stability in dns based discovery: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in dns based discovery: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in dns based discovery: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from dns based discovery.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- DNS lookup latency, stale-IP connection error rate, TTL vs deploy cadence, NXDOMAIN rate.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"DNS discovery resolves service names to healthy instance IPs via A/SRV records with a TTL. It is universal and simple, but update speed is bounded by TTL and client caches — so I keep TTLs short for failover-critical names and pair with health-aware LBs."
+## Senior-level interview answer
+"At senior level, dns based discovery is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

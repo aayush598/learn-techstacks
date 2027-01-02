@@ -3,35 +3,61 @@
 > **Discovery failure handling** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-Discovery failure handling defines what clients do when the registry or DNS is unreachable or returns bad data — so a discovery outage does not become a total service outage.
+Discovery failure handling is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-The discovery system is itself a dependency on the critical path. Without a fallback, a brief registry/network blip causes every client to fail to find any backend, even though backends are healthy.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Discovery failure handling prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
-## Resilience strategies
-1. **Last-known-good cache:** keep using the most recent healthy endpoint list when the registry is down.
-2. **Retry with jitter/backoff:** don't hammer a recovering registry; add jitter to avoid herds.
-3. **Fallback names/endpoints:** static emergency endpoint or secondary discovery zone.
-4. **Circuit breaker on discovery:** stop querying a failing registry for a cool-off while using cache.
-5. **Out-of-band health:** if a cached endpoint fails, try others and refresh on recovery.
-6. **Fail-fast with clear errors:** when no endpoint is usable, return a diagnosable error, not an endless hang.
+## How it works, step by step
+1. Define the source of truth for discovery failure handling (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate discovery failure handling changes (schema, policy, canary) before broad rollout.
+5. Handle discovery failure handling failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe discovery failure handling propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Resolve -> registry unreachable? -> use cached last-known-good + background retry (jitter)
-   -> cache stale/empty? -> fallback endpoint or fail fast with clear error
+Source of truth -> publish discovery failure handling update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-Consul is briefly unreachable; clients keep calling cached `orders` endpoints and succeed, then receive the refreshed list once Consul recovers — zero user-visible errors.
+A rollout changed DB endpoint config. Without controlled discovery failure handling, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Treating discovery as always-available and clearing caches on any error.
-- Synchronous, unbounded retries to the registry that amplify the outage.
-- No jitter, causing every client to retry the registry at the same instant.
+## Design decisions and trade-offs
+- Freshness vs stability in discovery failure handling: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in discovery failure handling: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in discovery failure handling: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from discovery failure handling.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Discovery error rate, cache-serve rate during incidents, time to recover after registry outage.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"I handle discovery failure with last-known-good caches, a discovery circuit breaker, jittered backoff retries, and optional static fallbacks — so a registry outage degrades gracefully instead of taking down every caller."
+## Senior-level interview answer
+"At senior level, discovery failure handling is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

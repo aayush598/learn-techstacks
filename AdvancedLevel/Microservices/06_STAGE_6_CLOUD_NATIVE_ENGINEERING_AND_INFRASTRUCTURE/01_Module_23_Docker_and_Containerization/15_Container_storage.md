@@ -3,33 +3,65 @@
 > **Container storage** · Module 23 — Docker and Containerization
 
 ## The idea in plain words
-Container storage combines the immutable layered image plus a writable container layer, with volumes or bind mounts for data that must persist beyond the container or be shared with the host.
+Container storage is a containerization concept that explains how application packages run consistently across environments. At senior level, you treat it as an isolation, supply-chain, and operations primitive—not just a developer convenience.
 
-## Why you care
-The container's writable layer is ephemeral and slower — losing it when the container is removed loses data. Choosing the right storage (volume vs bind mount vs tmpfs) is critical for databases, uploads, and caches.
+## Why you care (senior lens)
+In production, container issues show up as image bloat, slow startup, secret leaks, noisy-neighbor resource fights, and insecure runtime defaults. Understanding container storage helps you ship smaller, safer, faster, debuggable workloads.
 
-## Storage options
-1. **Writable layer:** default; tied to container lifetime; copy-on-write overhead; deleted with container.
-2. **Volumes:** managed by Docker (`/var/lib/docker/volumes`), decoupled from container lifecycle, best for persistent app data.
-3. **Bind mounts:** host path mounted into container; couples to host layout (useful for dev/config).
-4. **tmpfs:** in-memory, host-only, no persistence (secrets, scratch).
+## How it works, step by step
+1. Define the workload contract for container storage: image, process, env vars, ports, volumes, health checks.
+2. Build/package artifacts for container storage reproducibly (pinned base image, deterministic layers, minimal runtime).
+3. Runtime uses Linux primitives for container storage (namespaces/cgroups/filesystems/capabilities) to isolate and limit process.
+4. Networking/storage for container storage are attached explicitly; secrets/config injected at runtime, not baked into images.
+5. Observe container storage startup, health, resource usage, and logs; enforce policies (non-root, read-only FS, limits).
+6. For container storage incidents, debug by layer: build -> image -> runtime -> kernel resource -> network/storage.
 
 ## Picture the flow
 ```text
-Container = [read-only image layers] + [writable layer (ephemeral)]
-   + optional [volume / bind mount / tmpfs] -> persists beyond container
+Dockerfile / image spec
+  -> build layers (container storage concern)
+  -> push to registry (scan/sign)
+  -> runtime pulls image
+  -> create container: namespaces + cgroups + mount + network
+  -> process runs with limits/healthchecks
+  -> logs/metrics/events for debugging
 ```
 
 ## A concrete example
-A Postgres container mounts `-v pgdata:/var/lib/postgresql/data`; removing and recreating the container keeps the database intact in the named volume.
+A service image was 2GB and started in 90s. By applying container storage best practices (smaller base, layer ordering, no build tools in runtime, explicit healthcheck, resource limits), image dropped to 200MB and startup to 8s. A later incident was debugged by checking container limits and OOM events instead of guessing app code.
 
-## Common mistakes
-- Storing DB data or uploads in the container's writable layer (lost on recreate, bloated image layer).
-- Bind-mounting host paths in production (portability/permission issues).
-- Assuming volumes are backed up or encrypted automatically (they're not; handle explicitly).
+## Design decisions and trade-offs
+- Convenience vs security for container storage: fast defaults often run too privileged.
+- Image size vs debuggability: minimal images are safer but need good observability/tools strategy (container storage context).
+- Immutability vs runtime flexibility: immutable images are reproducible; runtime config must be injected cleanly (container storage context).
+- Density vs isolation: higher container density saves cost but increases noisy-neighbor risk (container storage context).
+
+## Common mistakes (and how to avoid them)
+- Running container storage as root and giving excessive capabilities.
+- Baking secrets into images or ENV for container storage.
+- No healthcheck/readiness signal for container storage; broken containers receive traffic.
+- No CPU/memory limits for container storage; one container starves or OOMs node.
+- Using `latest` tags for container storage; deployments become non-reproducible.
+- Ignoring image scanning/signing and supply-chain provenance for container storage.
+
+## Production checklist
+- Non-root user, minimal capabilities, read-only filesystem where possible.
+- Pinned base image, SBOM/scan, and signed/provenance-tracked image.
+- Resource requests/limits and health/readiness probes defined.
+- Logs/metrics/traces emitted to stdout/collector.
+- Runbook for image pull failures, OOMKilled, crash loops, and registry outages.
 
 ## What to watch (metrics)
-- Volume usage/growth, I/O throughput vs overlay, backup success, orphaned volume count.
+- Container restart count, OOMKilled events, crash-loop rate.
+- CPU throttling, memory RSS/working set, disk I/O.
+- Image pull time/failures, startup latency, readiness time.
+- Vulnerability/severity counts in image scans.
 
-## 30-second interview answer
-"Containers layer a writable copy-on-write layer over immutable image layers; for persistent data I use named volumes (or bind mounts in dev, tmpfs for scratch), never the container's ephemeral layer, and manage backup/encryption explicitly."
+## Senior-level interview answer
+"Container storage is part of the container execution model. I explain it from build to runtime: what the artifact contains, how the kernel isolates/limits it, and what can fail in production. Senior engineers care about secure defaults, reproducible images, resource limits, and fast debugging when containers fail."
+
+## Quick self-check
+- Can I explain container storage from image build to runtime process?
+- Do I know the secure default settings (user, caps, FS, secrets)?
+- What are the top 3 failure modes and how do I detect them?
+- Can I reduce image size/startup time without breaking debuggability?

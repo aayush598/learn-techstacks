@@ -3,34 +3,62 @@
 > **Readiness probes** · Module 20 — Fault Tolerance Patterns
 
 ## The idea in plain words
-A readiness probe answers "should this instance receive traffic right now?" — if it fails, the instance is removed from the load balancer/Service endpoints without being restarted.
+Readiness probes is a fault-tolerance pattern used to keep a distributed system working when dependencies fail, slow down, or behave unpredictably. At senior level it is not a library feature—it is a capacity and blast-radius control.
 
-## Why you care
-Readiness enables zero-downtime rollouts and graceful degradation: it keeps traffic off cold-starting pods, draining pods, or instances that can't currently serve — and lets them rejoin when ready.
+## Why you care (senior lens)
+Distributed systems fail partially: timeouts, overload, bad deploys, and network issues are normal. Readiness probes limits cascading failure, protects critical user journeys, and gives the system a controlled degradation path instead of total outage.
 
 ## How it works, step by step
-1. Orchestrator periodically checks `/ready` (HTTP/TCP/exec).
-2. On `failureThreshold` failures, remove the pod IP from Service endpoints (no restart).
-3. On `successThreshold` successes, add it back to rotation.
-4. Use a **preStop hook** (with a short delay) on termination to let endpoint removal propagate before shutdown.
-5. Check genuine ability to serve (warmed cache, migrations done, critical local state ready), avoiding heavy dependency coupling.
+1. Identify the failure mode readiness probes addresses (slow dependency, crash, overload, bad data, stale state).
+2. Define readiness probes trigger signals (error rate, timeout rate, latency, saturation, health checks).
+3. Set safe thresholds and budgets for readiness probes (timeout budget, retry limit, concurrency limit, fallback).
+4. Apply readiness probes at the right boundary (client, gateway, service, queue, DB).
+5. Provide readiness probes fallback/degraded behavior that preserves critical business actions.
+6. Test readiness probes with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
 ```text
-Pod starting / draining / degraded -> /ready fails -> removed from endpoints
-   -> ready again -> rejoin rotation (no restart)
+Request -> dependency call
+  normal: success
+  failure signal (readiness probes trigger) -> apply pattern
+  -> fail fast / degrade / isolate / retry safely
+  -> protect upstream resources
+  -> recover when signal improves
 ```
 
 ## A concrete example
-A pod warms a 30 s in-memory cache; readiness fails until warm so no user hits an empty cache. On SIGTERM, preStop fails readiness and sleeps 5 s so in-flight requests drain before exit.
+Checkout depends on recommendations. Recommendations slow down to 5s. With readiness probes configured, checkout stops waiting/retrying uncontrollably, serves core checkout flow without recommendations, and alerts on dependency SLO breach. Without it, checkout threads exhaust and the whole site fails.
 
-## Common mistakes
-- Using readiness to check every downstream dependency (one DB blip removes all pods → total outage).
-- No preStop drain delay, so traffic arrives during termination (502s during rollouts).
-- Readiness passing before the app is actually ready to serve.
+## Design decisions and trade-offs
+- Resilience vs complexity in readiness probes: extra mechanism prevents outages but adds tuning/operability work.
+- Fast failure vs recovery chance in readiness probes: aggressive limits protect callers but may reject recoverable requests.
+- Consistency vs availability in readiness probes: degraded fallback keeps system usable but may return partial/stale data.
+
+## Common mistakes (and how to avoid them)
+- Using readiness probes without timeouts/budgets; slow failures still consume resources.
+- Bad thresholds causing flapping or no protection for the pattern.
+- No fallback UX/business rule for degraded mode when pattern activates.
+- Not testing readiness probes with fault injection.
+- Missing metrics, so pattern activates silently or too late.
+
+## Production checklist
+- Define trigger metrics and thresholds.
+- Pair with timeout budget, bounded retries, and backpressure.
+- Provide fallback/degraded behavior for critical path.
+- Add dashboards/alerts for pattern activation.
+- Fault-inject and run game-day drills.
 
 ## What to watch (metrics)
-- Ready/not-ready pod count, 502/503 during deploys, time to join/leave endpoints, preStop drain effectiveness.
+- Trigger rate (opened/rejected/fallback/timeout) for the pattern.
+- Downstream error/latency/saturation signals.
+- Upstream resource protection (thread pool, queue depth, CPU).
+- User-facing success rate for critical journey during degradation.
 
-## 30-second interview answer
-"Readiness gates traffic routing without restarting: failing pods are removed from endpoints until they can serve again. I gate on real local readiness, add a preStop drain delay to avoid deploy 502s, and avoid coupling readiness to all dependencies."
+## Senior-level interview answer
+"For readiness probes, I start with failure mode and blast radius, then set measurable trigger thresholds and a clear fallback. Senior engineers combine it with timeouts, bounded retries, load shedding, and observability; a resilience pattern without tuning and drills is false confidence."
+
+## Quick self-check
+- What failure mode does this pattern stop?
+- What signal triggers it and what is the fallback?
+- How do we avoid flapping/over-triggering?
+- Did we test it under real failure?

@@ -3,34 +3,61 @@
 > **Dynamic service discovery** · Module 9 — Service Discovery and Configuration Management
 
 ## The idea in plain words
-Dynamic service discovery automatically tracks a constantly changing fleet — instances appearing, disappearing, and changing health — and propagates endpoint updates to callers with minimal delay, unlike static config.
+Dynamic service discovery is a service-discovery/configuration capability that helps distributed systems locate dependencies and manage runtime settings safely as instances and environments change.
 
-## Why you care
-Autoscaling, rolling deploys, spot instances, and self-healing change the endpoint set many times an hour. Discovery must react in seconds, not require redeploying consumers or editing config files.
+## Why you care (senior lens)
+In microservices, instances are ephemeral and config changes are frequent. Dynamic service discovery prevents stale endpoints, config drift, and outage-prone manual changes. Senior engineers treat it as a control-plane concern with strong consistency, security, and rollback rules.
 
 ## How it works, step by step
-1. Instances register on startup and send heartbeats or are watched by the orchestrator.
-2. Health checks continuously determine the live, ready endpoint set.
-3. Changes are pushed to watchers (watch/stream/xDS) or polled with short intervals/TTL.
-4. Clients or LBs update their local endpoint cache and drain removed instances.
-5. Consumers always connect to current healthy endpoints without redeployment.
+1. Define the source of truth for dynamic service discovery (registry, DNS, config store, control plane).
+2. Register/publish updates with metadata (health, version, env, tenant/region).
+3. Consumers discover/read config via pull, watch/subscribe, or sidecar push.
+4. Validate dynamic service discovery changes (schema, policy, canary) before broad rollout.
+5. Handle dynamic service discovery failure modes: stale cache, unavailable control plane, bad config, split brain.
+6. Observe dynamic service discovery propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
 ```text
-Fleet change -> registry/orchestrator detects -> push/watch update -> client/LB cache updates
-   (seconds, no config edits or consumer redeploy)
+Source of truth -> publish dynamic service discovery update
+  -> propagate (DNS/watch/push)
+  -> consumers refresh safely
+  -> health/metrics confirm
+Bad update -> detect -> rollback to last known good
 ```
 
 ## A concrete example
-An HPA adds 8 pods during a sale; Kubernetes endpoints update in seconds, and Envoy's EDS pushes the new pod IPs to all sidecars so traffic spreads immediately.
+A rollout changed DB endpoint config. Without controlled dynamic service discovery, some pods used old endpoint and some new, causing partial outage. Using versioned config, validation, canary rollout, and automatic rollback, the platform limited blast radius and recovered quickly.
 
-## Common mistakes
-- Polling too infrequently (slow convergence) or too aggressively (overloading the registry).
-- No push/watch support, relying on slow DNS TTL for rapid changes.
-- Clients not refreshing caches or not handling endpoint removal mid-request.
+## Design decisions and trade-offs
+- Freshness vs stability in dynamic service discovery: fast propagation reduces staleness but can spread bad config quickly.
+- Central control vs local autonomy in dynamic service discovery: centralization improves consistency but needs HA.
+- Dynamic flexibility vs debuggability in dynamic service discovery: more dynamism requires stronger observability.
+
+## Common mistakes (and how to avoid them)
+- Hardcoding values that should come from dynamic service discovery.
+- No schema validation or versioning for config/discovery data.
+- Ignoring cache/TTL staleness and propagation delay.
+- No rollback/last-known-good strategy.
+- Exposing secrets or sensitive config without access control/audit.
+
+## Production checklist
+- Source of truth defined and access-controlled.
+- Validation/schema/versioning for config/discovery data.
+- Rollout strategy: canary, blast-radius limit, rollback.
+- Staleness/propagation metrics and alerts.
+- Runbook for bad config, stale endpoints, control-plane outage.
 
 ## What to watch (metrics)
-- Endpoint propagation latency (change → all clients updated), registry watch count, convergence time.
+- Discovery/config lookup success, latency, and stale-answer rate.
+- Propagation time from change to all consumers.
+- Config validation failures and rollback count.
+- Incidents caused by drift/stale endpoints/bad config.
 
-## 30-second interview answer
-"Dynamic discovery continuously tracks ephemeral instances and pushes endpoint changes to clients/LBs via watch/stream (or short TTL polls), converging in seconds without redeploying consumers. I watch propagation latency and tune polling vs push to registry load."
+## Senior-level interview answer
+"At senior level, dynamic service discovery is about safe change propagation. I insist on a source of truth, validation, gradual rollout, observability, and instant rollback. The system must behave predictably during control-plane failures and node churn."
+
+## Quick self-check
+- What is the source of truth for this data?
+- How fast does a change propagate, and how do we observe it?
+- What happens on bad config or stale endpoint?
+- Can we roll back to last known good in minutes?

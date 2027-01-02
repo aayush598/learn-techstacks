@@ -1,36 +1,66 @@
-# Volume provisioning
+# Storage Provisioning
 
-> **Storage** · Module 24 — Kubernetes Beginner to Advanced
+> **Storage Provisioning** · Module 24 — Kubernetes Beginner to Advanced
 
 ## The idea in plain words
-Volume provisioning is the automatic creation of a PersistentVolume in response to a PersistentVolumeClaim, using a StorageClass and its provisioner — so the user just requests storage and gets it without manual PV creation.
+Storage Provisioning is a Kubernetes concept that controls how workloads run, are exposed, stay healthy, and are operated at scale. At senior level, you treat it as a production contract: declarative spec, reconciliation, failure handling, and observability.
 
-## Why you care
-It eliminates the admin step of pre-creating PVs and lets developers ask for storage by size/access mode/StorageClass name, accelerating development and self-service.
+## Why you care (senior lens)
+Kubernetes failures are usually config/operational: wrong probes, bad resource limits, rollout mistakes, RBAC gaps, noisy neighbors, or storage/network surprises. Knowing storage provisioning lets you design safe defaults and debug fast.
 
-## How it works
-1. Admin creates a StorageClass with a `provisioner` and optional `parameters`.
-2. When a PVC is created requesting that `storageClassName`, the volume controller watches and either:
-   - Finds an existing pre-provisioned PV that matches (static provisioning), or
-   - Calls the provisioner's `CreateVolume` API (dynamic provisioning).
-3. The new PV is bound to the PVC; the PVC is now bound and ready.
-4. If no matching static PV exists and no default StorageClass is configured, the PVC remains `Pending`.
+## How it works, step by step
+1. Define desired state in YAML/manifests (or Helm/Kustomize) for storage provisioning.
+2. API server validates/admit storage provisioning changes; etcd stores desired state.
+3. Controllers/scheduler reconcile actual state toward desired storage provisioning state.
+4. Kubelet/runtime executes pods for storage provisioning; CNI/CSI/CRI handle network/storage/runtime.
+5. Health, rollout, and scaling signals continuously adjust storage provisioning behavior.
+6. On storage provisioning failure, inspect events, pod status, logs, describe, metrics, and recent config changes.
 
 ## Picture the flow
 ```text
-PVC request (storageClassName: gp3) -> volume controller watches -> provisioner.CreateVolume -> new PV bound to PVC
+Manifest/Helm -> API Server (authn/authz/admission)
+  -> etcd desired state
+  -> controller/scheduler reconcile
+  -> kubelet + runtime on node
+  -> storage provisioning behavior in cluster
+  -> observe: kubectl/events/metrics/logs/traces
 ```
 
 ## A concrete example
-A developer creates a PVC with `storageClassName: standard` and `resources.requests.storage: 10Gi`; the default StorageClass provisions a 10 GiB cloud disk (AWS EBS, GCP Persistent Disk, Azure Disk) and binds it automatically.
+A team rolled out a change related to storage provisioning. Pods looked "running" but traffic failed. Using `kubectl describe`, events, and metrics they found a config/probe/resource mismatch. They fixed the manifest, rolled out canary, and added alerts on readiness and restart rate.
 
-## Common mistakes
-- No default StorageClass configured, so PVCs without an explicit `storageClassName` stay `Pending`.
-- Choosing a StorageClass without matching `reclaimPolicy` or `volumeBindingMode` for the workload's zone/ HA needs.
-- Assuming all StorageClasses support `Resize` online; some require manual steps or specific cloud features.
+## Design decisions and trade-offs
+- Simplicity vs control in storage provisioning: managed defaults are easy; production needs explicit settings.
+- Safety vs speed: strict rollout/validation prevents outages but slows risky changes (storage provisioning context).
+- Cost vs reliability: more replicas/resources improve resilience but increase spend (storage provisioning context).
+- Flexibility vs operability: advanced options are powerful but create debugging burden (storage provisioning context).
+
+## Common mistakes (and how to avoid them)
+- Relying on defaults for storage provisioning without understanding behavior.
+- Missing requests/limits/probes/securityContext for storage provisioning.
+- No rollout strategy or rollback plan for storage provisioning.
+- Weak RBAC/secrets handling around storage provisioning.
+- No observability (events/metrics/logs) for storage provisioning.
+- Treating YAML as static; ignoring reconciliation/drift for storage provisioning.
+
+## Production checklist
+- Declarative manifest in Git, reviewed and versioned.
+- Resource requests/limits, probes, and labels/selectors correct.
+- RBAC least privilege and secrets managed securely.
+- Rollout strategy (canary/rolling) and rollback tested.
+- Alerts on failures, restarts, saturation, and bad rollouts.
 
 ## What to watch (metrics)
-- PVC bind success/failure rate, provisioning latency, StorageClass default usage, resize success/failure, PVC Pending count.
+- Pod restarts, OOMKilled, CrashLoopBackOff, pending pods.
+- Ready replicas vs desired, rollout progress/failures.
+- CPU/memory throttling and node pressure.
+- API errors, scheduler failures, event spikes related to storage provisioning.
 
-## 30-second interview answer
-"Volume provisioning automatically creates a PV when a PVC requests storage via a StorageClass and provisioner; I configure a default StorageClass so devs can just declare size and access mode, and I verify that the chosen class supports the needed `reclaimPolicy` and `volumeBindingMode`."
+## Senior-level interview answer
+"Storage Provisioning is a Kubernetes control-loop feature. I explain desired state, how controllers reconcile it, and what fails in production—probes, resources, RBAC, rollout, or dependency issues. Senior engineers use declarative config, safe rollouts, least privilege, and strong observability to keep clusters predictable."
+
+## Quick self-check
+- Can I explain the desired-state/reconciliation model for storage provisioning?
+- What are the top 3 failure modes and the kubectl commands to debug them?
+- Are security, resources, and rollout safety configured?
+- What metric tells me this is unhealthy before users notice?

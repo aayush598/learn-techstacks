@@ -3,35 +3,62 @@
 > **TCP and IP model** · Module 3 — Networking Fundamentals for Distributed Systems
 
 ## The idea in plain words
-The TCP/IP model is the practical 4-layer networking model the internet actually runs on: Link, Internet, Transport, and Application. IP handles addressing and routing; TCP handles reliable delivery on top of it.
+The TCP/IP model is the real 4-layer model used by the internet: Link, Internet, Transport, Application. IP moves packets between hosts best-effort; TCP (or UDP/QUIC) sits above to provide the transport semantics applications need.
 
-## Why you care
-Every microservice call uses this stack. Knowing that IP can lose, reorder, or duplicate packets while TCP fixes those problems explains why connections stall, retransmit, and need timeouts.
+## Why you care (senior lens)
+Most production incidents map to this stack: DNS/app bugs (Application), port exhaustion/retransmits (Transport), routing/MTU/packet loss (Internet), ARP/NIC/VLAN issues (Link). It is the fastest mental model for debugging distributed systems.
 
 ## How it works, step by step
-1. **Application layer:** HTTP, gRPC, DNS, TLS produce the message.
-2. **Transport layer:** TCP adds ports, sequence numbers, and checksums; UDP adds only ports.
-3. **Internet layer:** IP adds source and destination addresses and routes packets hop by hop.
-4. **Link layer:** Ethernet/Wi-Fi frames the packet for the local network segment.
-5. At the destination, each layer strips its header and passes the payload upward.
+1. Application: create message (HTTP, gRPC, DNS, TLS).
+2. Transport: TCP adds src/dst ports, seq/ack, window, checksum; UDP adds minimal ports/checksum.
+3. Internet: IP adds src/dst IP, TTL, fragmentation fields; routers forward hop by hop.
+4. Link: Ethernet/Wi-Fi wraps into frames with MAC addresses for local delivery.
+5. Receiver unwraps headers upward; TCP reassembles ordered bytes before app sees them.
 
 ## Picture the flow
 ```text
-HTTP/gRPC -> TCP (ports, seq, ack) -> IP (addresses, hops) -> Ethernet (MAC)
-                 ... reverse on receiver ...
+App data
+ -> TCP segment (ports, seq=1001, ack)
+ -> IP packet (src=10.0.1.5 dst=10.0.2.8 TTL=64)
+ -> Ethernet frame (MAC src/dst)
+ -> wire
+Reverse on receiver; TCP ACKs confirm delivery
 ```
 
 ## A concrete example
-A browser requests `https://payments.internal:8443/charge`. DNS resolves the name to an IP, TCP opens a connection to port 8443, IP routes each packet through switches and routers, and the response comes back as a stream of ordered bytes.
+Checkout calls payments on `10.0.2.8:8443`. DNS resolves name, TCP 3-way handshake completes, TLS negotiates, HTTP/2 streams requests. If packets drop, IP still routes but TCP retransmits; if retransmits spike, latency inflates even though app code is fine.
 
-## Common mistakes
-- Thinking IP guarantees delivery — it does not; it is best-effort.
-- Confusing TCP's reliability with application-level correctness (you still need idempotency).
-- Ignoring that TLS lives between Application and Transport, so the server name is not visible to plain TCP.
+## Design decisions and trade-offs
+- TCP reliability adds latency/head-of-line blocking vs UDP speed.
+- Connection reuse saves handshakes but risks fate-sharing; pool limits protect but can queue.
+- IPv4 simplicity vs IPv6 scale/operational maturity tradeoffs.
+- Operability: can on-call diagnose this in 5 minutes with existing dashboards?
+
+## Common mistakes (and how to avoid them)
+- Assuming IP is reliable—it is best-effort; loss/reorder/duplication are normal.
+- Assuming TCP reliability means no app-level idempotency needed.
+- Ignoring MTU/PMTUD issues causing black-hole drops.
+- Debugging with app logs only; missing TCP retransmit/SYN metrics.
+- Forgetting ephemeral port exhaustion on high-connection workloads.
+
+## Production checklist
+- Define SLOs/alerts for tcp and ip model-related signals.
+- Add runbook: detect -> confirm -> mitigate -> rollback.
+- Test failure modes in staging (loss, latency, bad config, restart).
+- Capacity plan: limits, headroom, and autoscaling/pool sizing.
+- Document ownership and escalation path.
 
 ## What to watch (metrics)
-- Retransmission rate and TCP connection setup time.
-- Packet loss and RTT between services.
+- TCP retransmits, SYN retries, accept queue drops, TIME_WAIT count.
+- RTT, packet loss, path MTU blackholes.
+- Connection setup time (TCP+TLS handshake).
+- App p99 latency correlated with retransmit rate.
 
-## 30-second interview answer
-"TCP/IP is the real 4-layer internet model — Link, Internet, Transport, Application. IP gives best-effort addressing and routing; TCP sits above it to add reliable, ordered byte streams with flow and congestion control. UDP skips that reliability when latency matters more than perfection."
+## Senior-level interview answer
+"TCP and IP model matters because it sits on a real production path. I'd explain the mechanism, then the failure modes: how it behaves under loss/latency/misconfig, what signals expose it, and what safe fallback we use. At senior level I care about blast radius, observability, and rollbackable config changes."
+
+## Quick self-check
+- Can I draw the tcp and ip model path end-to-end from memory?
+- Do I know the top 3 failure symptoms and their metrics?
+- Do I know the safe default and when to override it?
+- Can I explain one trade-off in one sentence?
