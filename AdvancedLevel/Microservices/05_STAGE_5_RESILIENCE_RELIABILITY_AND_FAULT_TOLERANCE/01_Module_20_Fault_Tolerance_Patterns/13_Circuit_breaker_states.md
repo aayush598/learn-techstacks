@@ -17,11 +17,25 @@ Partial failure is normal in distributed systems. Circuit breaker states protect
 6. Run fault-injection drills and tune from real metrics.
 
 ## Picture the flow
-```text
-Normal -> dependency healthy -> requests pass
-Degradation detected (circuit breaker states signal) -> protection activates
-  isolate/fail fast/fallback
-Recovery signal -> controlled probe -> normal
+```mermaid
+flowchart TD
+  N960b44c579["Normal"]
+  Nb6c05c57b5["dependency healthy"]
+  N912295cd58["requests pass"]
+  N43872774b3["Degradation detected (circuit breaker states signal)"]
+  Na6ceaa9858["protection activates"]
+  N653a2acec2["isolate/fail fast/fallback"]
+  N4881768cae["Recovery signal"]
+  N03c35b89b1["controlled probe"]
+  Nfea087517c["normal"]
+  N960b44c579 --> Nb6c05c57b5
+  Nb6c05c57b5 --> N912295cd58
+  N912295cd58 --> N43872774b3
+  N43872774b3 --> Na6ceaa9858
+  Na6ceaa9858 --> N653a2acec2
+  N653a2acec2 --> N4881768cae
+  N4881768cae --> N03c35b89b1
+  N03c35b89b1 --> Nfea087517c
 ```
 
 ## A concrete example

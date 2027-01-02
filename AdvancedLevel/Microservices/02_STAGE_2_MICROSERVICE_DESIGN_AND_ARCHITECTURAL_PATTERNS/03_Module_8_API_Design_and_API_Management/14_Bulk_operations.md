@@ -17,12 +17,19 @@ Getting bulk operations right reduces integration bugs, breaking changes, and in
 6. Plan bulk operations evolution: backward-compatible changes first; deprecate with migration window.
 
 ## Picture the flow
-```text
-Client -> API Gateway/Service (bulk operations rules)
-  -> validate/auth/rate-limit
-  -> business logic
-  -> consistent response/error
-  -> metrics/logs/traces + versioned evolution
+```mermaid
+flowchart TD
+  N577d706882["Client"]
+  N81c9cd8f8a["API Gateway/Service (bulk operations rules)"]
+  Nf551eea8fb["validate/auth/rate-limit"]
+  N7bd1ba432c["business logic"]
+  Nc617565dac["consistent response/error"]
+  N96416cd568["metrics/logs/traces + versioned evolution"]
+  N577d706882 --> N81c9cd8f8a
+  N81c9cd8f8a --> Nf551eea8fb
+  Nf551eea8fb --> N7bd1ba432c
+  N7bd1ba432c --> Nc617565dac
+  Nc617565dac --> N96416cd568
 ```
 
 ## A concrete example

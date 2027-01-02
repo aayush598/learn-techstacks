@@ -17,11 +17,17 @@ In zero-trust microservices, mTLS ensures only authenticated services can commun
 6. Certs rotate automatically before expiry.
 
 ## Picture the flow
-```text
-orders-svc (cert id=spiffe://cluster/ns/default/sa/orders)
-  -> mTLS handshake -> payments-svc verifies orders identity
-payments-svc cert verified by orders too
-Policy: only orders identity may call /charge
+```mermaid
+flowchart TD
+  Na4d6ad4d12["orders-svc (cert id=spiffe://cluster/ns/default/sa/orders)"]
+  N725e3e8b04["mTLS handshake"]
+  Nd994759a22["payments-svc verifies orders identity"]
+  N3b952a565f["payments-svc cert verified by orders too"]
+  Nc04d9c830a["Policy: only orders identity may call /charge"]
+  Na4d6ad4d12 --> N725e3e8b04
+  N725e3e8b04 --> Nd994759a22
+  Nd994759a22 --> N3b952a565f
+  N3b952a565f --> Nc04d9c830a
 ```
 
 ## A concrete example

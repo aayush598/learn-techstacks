@@ -17,12 +17,23 @@ In production, stress testing decisions show up as latency, outages, security ga
 6. Instrument stress testing so you can prove health and debug quickly.
 
 ## Picture the flow
-```text
-Input/change/request
-  -> stress testing decision point
-  -> apply policy/mechanism
-  -> success path + telemetry
-  -> failure path: detect -> contain -> fallback -> recover
+```mermaid
+flowchart TD
+  N24af4f4b7a["Input/change/request"]
+  Nb46a77aae8["stress testing decision point"]
+  N6ae6a23569["apply policy/mechanism"]
+  N3e7b92e2b9["success path + telemetry"]
+  N8e71e4c200["failure path: detect"]
+  Nc58ff5e3a3["contain"]
+  N4ccb1142eb["fallback"]
+  Nd4fe2da9ce["recover"]
+  N24af4f4b7a --> Nb46a77aae8
+  Nb46a77aae8 --> N6ae6a23569
+  N6ae6a23569 --> N3e7b92e2b9
+  N3e7b92e2b9 --> N8e71e4c200
+  N8e71e4c200 --> Nc58ff5e3a3
+  Nc58ff5e3a3 --> N4ccb1142eb
+  N4ccb1142eb --> Nd4fe2da9ce
 ```
 
 ## A concrete example

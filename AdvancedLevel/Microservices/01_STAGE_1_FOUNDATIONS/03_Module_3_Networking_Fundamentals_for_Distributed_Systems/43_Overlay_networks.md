@@ -16,11 +16,23 @@ Overlays power Kubernetes pod networks, multi-tenant isolation, and SDN. They si
 5. Control plane distributes mapping of virtual IPs to host locations.
 
 ## Picture the flow
-```text
-Pod A 10.244.1.5 on Node1 -> Pod B 10.244.2.7 on Node2
-Inner packet: 10.244.1.5 -> 10.244.2.7
-Encap: Node1 IP -> Node2 IP + VXLAN ID
-Node2 decaps -> delivers to Pod B
+```mermaid
+flowchart TD
+  N66ed9d97a0["Pod A 10.244.1.5 on Node1"]
+  N15861f8450["Pod B 10.244.2.7 on Node2"]
+  N4eadd59890["Inner packet: 10.244.1.5"]
+  N0fb30d79b2["10.244.2.7"]
+  Ncb06602acd["Encap: Node1 IP"]
+  N1bef1f47c8["Node2 IP + VXLAN ID"]
+  N3c375687dd["Node2 decaps"]
+  Na25e71269a["delivers to Pod B"]
+  N66ed9d97a0 --> N15861f8450
+  N15861f8450 --> N4eadd59890
+  N4eadd59890 --> N0fb30d79b2
+  N0fb30d79b2 --> Ncb06602acd
+  Ncb06602acd --> N1bef1f47c8
+  N1bef1f47c8 --> N3c375687dd
+  N3c375687dd --> Na25e71269a
 ```
 
 ## A concrete example

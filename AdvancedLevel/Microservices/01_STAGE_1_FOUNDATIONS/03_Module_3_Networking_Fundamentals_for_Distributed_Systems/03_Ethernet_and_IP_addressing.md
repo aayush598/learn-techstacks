@@ -17,13 +17,36 @@ Distributed systems run on IP, but every IP hop rides on Ethernet (or Wi-Fi). Wh
 6. Process repeats hop-by-hop until destination network; final L2 delivery uses destination host MAC.
 
 ## Picture the flow
-```text
-Same subnet:
-Host A (10.0.1.10) -> ARP who has 10.0.1.20? -> Host B replies MAC bb:bb
-Frame [dst bb:bb src aa:aa | IP 10.0.1.10->10.0.1.20] -> Switch -> Host B
-
-Different subnet:
-Host A -> frame to Gateway MAC -> Router -> new frame -> ... -> Dest host
+```mermaid
+flowchart TD
+  N0758801876["Same subnet:"]
+  Na21f638eab["Host A (10.0.1.10)"]
+  Ne4e35c8067["ARP who has 10.0.1.20?"]
+  Nf6cd986025["Host B replies MAC bb:bb"]
+  N3496abdcc9["Frame (dst bb:bb src aa:aa / IP 10.0.1.10"]
+  Na4a20d0499["10.0.1.20)"]
+  Nbbc155fb2b["Switch"]
+  N4332cabe7d["Host B"]
+  N375da51705["Different subnet:"]
+  N2af4a1315a["Host A"]
+  Nea9dc52a41["frame to Gateway MAC"]
+  N9cd72ef099["Router"]
+  Nb8c33a7120["new frame"]
+  N2f43b42fd8["..."]
+  N17384bf9e6["Dest host"]
+  N0758801876 --> Na21f638eab
+  Na21f638eab --> Ne4e35c8067
+  Ne4e35c8067 --> Nf6cd986025
+  Nf6cd986025 --> N3496abdcc9
+  N3496abdcc9 --> Na4a20d0499
+  Na4a20d0499 --> Nbbc155fb2b
+  Nbbc155fb2b --> N4332cabe7d
+  N375da51705 --> N2af4a1315a
+  N2af4a1315a --> Nea9dc52a41
+  Nea9dc52a41 --> N9cd72ef099
+  N9cd72ef099 --> Nb8c33a7120
+  Nb8c33a7120 --> N2f43b42fd8
+  N2f43b42fd8 --> N17384bf9e6
 ```
 
 ## A concrete example

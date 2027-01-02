@@ -17,12 +17,19 @@ Getting gateway high availability right reduces integration bugs, breaking chang
 6. Plan gateway high availability evolution: backward-compatible changes first; deprecate with migration window.
 
 ## Picture the flow
-```text
-Client -> API Gateway/Service (gateway high availability rules)
-  -> validate/auth/rate-limit
-  -> business logic
-  -> consistent response/error
-  -> metrics/logs/traces + versioned evolution
+```mermaid
+flowchart TD
+  N577d706882["Client"]
+  Nc83b760f85["API Gateway/Service (gateway high availability rules)"]
+  Nf551eea8fb["validate/auth/rate-limit"]
+  N7bd1ba432c["business logic"]
+  Nc617565dac["consistent response/error"]
+  N96416cd568["metrics/logs/traces + versioned evolution"]
+  N577d706882 --> Nc83b760f85
+  Nc83b760f85 --> Nf551eea8fb
+  Nf551eea8fb --> N7bd1ba432c
+  N7bd1ba432c --> Nc617565dac
+  Nc617565dac --> N96416cd568
 ```
 
 ## A concrete example

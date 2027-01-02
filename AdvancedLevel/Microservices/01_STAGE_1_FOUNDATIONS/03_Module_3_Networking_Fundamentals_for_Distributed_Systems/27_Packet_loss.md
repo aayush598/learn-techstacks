@@ -16,11 +16,17 @@ Even small loss hurts TCP throughput and tail latency because of retransmits and
 5. Persistent loss degrades throughput and increases latency.
 
 ## Picture the flow
-```text
-Sender -> packets 1,2,3,4,5
-Network drops 3
-TCP receiver ACKs 1,2,2,2... sender retransmits 3
-Throughput dips; latency spikes for affected requests
+```mermaid
+flowchart TD
+  N8aace3ec18["Sender"]
+  Nba6159c192["packets 1,2,3,4,5"]
+  Ne04008c88b["Network drops 3"]
+  N1294cd5486["TCP receiver ACKs 1,2,2,2... sender retransmits 3"]
+  Nab6f8187b7["Throughput dips; latency spikes for affected requests"]
+  N8aace3ec18 --> Nba6159c192
+  Nba6159c192 --> Ne04008c88b
+  Ne04008c88b --> N1294cd5486
+  N1294cd5486 --> Nab6f8187b7
 ```
 
 ## A concrete example

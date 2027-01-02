@@ -17,12 +17,26 @@ Every service call often starts with DNS. Stale caches, bad TTLs, missing record
 6. Client connects to returned IP(s); may retry/failover based on policy.
 
 ## Picture the flow
-```text
-app -> /etc/hosts? no
-app -> recursive resolver
-resolver cache miss -> root(.) -> .com -> authoritative for api.example.com
-returns A 10.0.2.15 TTL=30
-app connects to 10.0.2.15:443 (cached for 30s)
+```mermaid
+flowchart TD
+  Nd2a57dc1d8["app"]
+  N3f8d00d883["/etc/hosts? no"]
+  Ne01f09c0cb["recursive resolver"]
+  N33ccd665ba["resolver cache miss"]
+  N06b6411284["root(.)"]
+  N9f86307a00[".com"]
+  Nf2f4ba54ad["authoritative for api.example.com"]
+  Nb27a286f2b["returns A 10.0.2.15 TTL=30"]
+  N80e54ad79c["app connects to 10.0.2.15:443 (cached for 30s)"]
+  Nd2a57dc1d8 --> N3f8d00d883
+  N3f8d00d883 --> Nd2a57dc1d8
+  Nd2a57dc1d8 --> Ne01f09c0cb
+  Ne01f09c0cb --> N33ccd665ba
+  N33ccd665ba --> N06b6411284
+  N06b6411284 --> N9f86307a00
+  N9f86307a00 --> Nf2f4ba54ad
+  Nf2f4ba54ad --> Nb27a286f2b
+  Nb27a286f2b --> N80e54ad79c
 ```
 
 ## A concrete example

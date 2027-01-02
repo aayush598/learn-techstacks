@@ -17,14 +17,21 @@ Microservices APIs, gateways, browsers, and health checks all speak HTTP(S). Und
 6. Caching/compression/content negotiation happen via headers.
 
 ## Picture the flow
-```text
-GET /v1/orders/42 HTTP/2
-Host: api.internal
-Authorization: Bearer ...
--> 200 OK
-content-type: application/json
-{"id":42,"status":"paid"}
-Over HTTPS: cert validates api.internal; payload encrypted on wire
+```mermaid
+flowchart TD
+  Ne1323c0e3c["GET /v1/orders/42 HTTP/2"]
+  N042efe319c["Host: api.internal"]
+  N751dc024e4["Authorization: Bearer ..."]
+  N3c3f2943d4["200 OK"]
+  N8ac9fa6f68["content-type: application/json"]
+  N99b947c87a["('id':42,'status':'paid')"]
+  N748045bd70["Over HTTPS: cert validates api.internal; payload encrypted on wire"]
+  Ne1323c0e3c --> N042efe319c
+  N042efe319c --> N751dc024e4
+  N751dc024e4 --> N3c3f2943d4
+  N3c3f2943d4 --> N8ac9fa6f68
+  N8ac9fa6f68 --> N99b947c87a
+  N99b947c87a --> N748045bd70
 ```
 
 ## A concrete example

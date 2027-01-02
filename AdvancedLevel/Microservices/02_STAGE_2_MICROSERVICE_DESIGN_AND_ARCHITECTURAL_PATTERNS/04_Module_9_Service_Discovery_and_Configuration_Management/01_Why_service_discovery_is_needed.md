@@ -17,12 +17,23 @@ In microservices, instances are ephemeral and config changes are frequent. Why s
 6. Observe why service discovery is needed propagation latency, errors, and drift; roll back quickly on bad change.
 
 ## Picture the flow
-```text
-Source of truth -> publish why service discovery is needed update
-  -> propagate (DNS/watch/push)
-  -> consumers refresh safely
-  -> health/metrics confirm
-Bad update -> detect -> rollback to last known good
+```mermaid
+flowchart TD
+  Nb556a64b88["Source of truth"]
+  N96871c40e2["publish why service discovery is needed update"]
+  N9c06387e8a["propagate (DNS/watch/push)"]
+  N50cf1f1742["consumers refresh safely"]
+  N310d202e02["health/metrics confirm"]
+  Ne9dd97349d["Bad update"]
+  N296ccece3e["detect"]
+  N138ef07345["rollback to last known good"]
+  Nb556a64b88 --> N96871c40e2
+  N96871c40e2 --> N9c06387e8a
+  N9c06387e8a --> N50cf1f1742
+  N50cf1f1742 --> N310d202e02
+  N310d202e02 --> Ne9dd97349d
+  Ne9dd97349d --> N296ccece3e
+  N296ccece3e --> N138ef07345
 ```
 
 ## A concrete example

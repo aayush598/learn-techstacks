@@ -16,12 +16,17 @@ In distributed systems, app symptoms often come from network paths. Without obse
 5. Alert on golden signals and anomalies; use runbooks for diagnosis.
 
 ## Picture the flow
-```text
-User error spike
--> trace shows timeout between svc A and B
--> metrics show retransmits/loss on node X
--> flow logs show drops to port 5432
--> root cause: SG change blocked DB
+```mermaid
+flowchart TD
+  N6250ee8774["User error spike"]
+  N1d67fe3147["trace shows timeout between svc A and B"]
+  N1e5acc548b["metrics show retransmits/loss on node X"]
+  Nb573489d13["flow logs show drops to port 5432"]
+  N36e0e96e3e["root cause: SG change blocked DB"]
+  N6250ee8774 --> N1d67fe3147
+  N1d67fe3147 --> N1e5acc548b
+  N1e5acc548b --> Nb573489d13
+  Nb573489d13 --> N36e0e96e3e
 ```
 
 ## A concrete example

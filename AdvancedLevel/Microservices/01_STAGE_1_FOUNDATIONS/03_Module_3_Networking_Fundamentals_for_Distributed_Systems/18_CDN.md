@@ -17,10 +17,25 @@ For global systems, CDN improves user latency and origin stability. It is essent
 6. Optional edge features: TLS, WAF, compression, image optimization.
 
 ## Picture the flow
-```text
-User (India) -> CDN edge (Mumbai) cache HIT -> fast response
-User (US) -> CDN edge (Virginia) cache MISS -> origin -> cache -> user
-Origin sees fewer requests and lower latency variance
+```mermaid
+flowchart TD
+  N694d0a1057["User (India)"]
+  N513860ebb2["CDN edge (Mumbai) cache HIT"]
+  N8516a91e2f["fast response"]
+  N91f61a73c9["User (US)"]
+  N2ab6cda859["CDN edge (Virginia) cache MISS"]
+  N7c49b153d4["origin"]
+  N0fea6a13c5["cache"]
+  Nee11cbb190["user"]
+  N018d8b8645["Origin sees fewer requests and lower latency variance"]
+  N694d0a1057 --> N513860ebb2
+  N513860ebb2 --> N8516a91e2f
+  N8516a91e2f --> N91f61a73c9
+  N91f61a73c9 --> N2ab6cda859
+  N2ab6cda859 --> N7c49b153d4
+  N7c49b153d4 --> N0fea6a13c5
+  N0fea6a13c5 --> Nee11cbb190
+  Nee11cbb190 --> N018d8b8645
 ```
 
 ## A concrete example

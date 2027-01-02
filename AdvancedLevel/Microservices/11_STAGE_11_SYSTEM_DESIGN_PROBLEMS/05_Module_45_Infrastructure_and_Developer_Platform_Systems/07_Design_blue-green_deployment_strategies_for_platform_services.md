@@ -25,21 +25,33 @@ Platform failures multiply: one bad control-plane decision can break hundreds of
 7. **Failure handling:** cache last-known-good config, safe defaults, circuit breakers, and regional failover (design blue-green deployment strategies for platform services context).
 
 ## Architecture sketch
-```text
-Developers/CI -> Platform API/UI/CLI
-                    |
-              Control Plane (authz, validation, policy, workflow)
-                    |
-              Source of Truth (versioned config/state + audit)
-                    |
-        +-----------+-----------+
-        |                       |
-  Config distributor        Data Plane fleet (regional)
-  (watch/push/pull)         gateways/agents/runtimes
-        |                       |
-    canary/rollback         serve traffic using last-known-good
-        |                       |
-      metrics/alerts <-------- health/signals/SLOs
+```mermaid
+flowchart TD
+  N3f66f11a3b["Developers/CI"]
+  Ne328a835d1["Platform API/UI/CLI"]
+  N6666cd76f9["/"]
+  N5e0dc1a02b["Control Plane (authz, validation, policy, workflow)"]
+  N209c60864b["Source of Truth (versioned config/state + audit)"]
+  Na8510f6863["+-----------+-----------+"]
+  Nfec6ec3b16["/ /"]
+  Nbbc28e0e2c["Config distributor Data Plane fleet (regional)"]
+  N47aaefa968["(watch/push/pull) gateways/agents/runtimes"]
+  Na881b3b3d3["canary/rollback serve traffic using last-known-good"]
+  N8406e4c794["metrics/alerts &lt;-------- health/signals/SLOs"]
+  N3f66f11a3b --> Ne328a835d1
+  Ne328a835d1 --> N6666cd76f9
+  N6666cd76f9 --> N5e0dc1a02b
+  N5e0dc1a02b --> N6666cd76f9
+  N6666cd76f9 --> N209c60864b
+  N209c60864b --> N6666cd76f9
+  N6666cd76f9 --> Na8510f6863
+  Na8510f6863 --> Nfec6ec3b16
+  Nfec6ec3b16 --> Nbbc28e0e2c
+  Nbbc28e0e2c --> N47aaefa968
+  N47aaefa968 --> Nfec6ec3b16
+  Nfec6ec3b16 --> Na881b3b3d3
+  Na881b3b3d3 --> Nfec6ec3b16
+  Nfec6ec3b16 --> N8406e4c794
 ```
 
 ## Key design decisions and trade-offs

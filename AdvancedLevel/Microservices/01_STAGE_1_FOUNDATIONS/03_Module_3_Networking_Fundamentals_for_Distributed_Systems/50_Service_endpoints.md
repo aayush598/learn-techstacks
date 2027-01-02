@@ -16,10 +16,15 @@ Stable endpoints decouple clients from changing instance IPs. Incorrect endpoint
 5. Load balancing distributes across endpoints.
 
 ## Picture the flow
-```text
-K8s Service payments -> ClusterIP 10.96.0.20:80
-EndpointSlice: 10.244.1.5:8080 ready, 10.244.2.6:8080 ready
-Pod not ready removed from endpoints automatically
+```mermaid
+flowchart TD
+  N4bfb7f6fa1["K8s Service payments"]
+  N857637ba8b["ClusterIP 10.96.0.20:80"]
+  Ne82bebb5fa["EndpointSlice: 10.244.1.5:8080 ready, 10.244.2.6:8080 ready"]
+  Nd581829f5c["Pod not ready removed from endpoints automatically"]
+  N4bfb7f6fa1 --> N857637ba8b
+  N857637ba8b --> Ne82bebb5fa
+  Ne82bebb5fa --> Nd581829f5c
 ```
 
 ## A concrete example

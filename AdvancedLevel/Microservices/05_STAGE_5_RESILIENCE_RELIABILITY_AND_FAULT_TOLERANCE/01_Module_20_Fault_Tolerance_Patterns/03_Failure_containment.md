@@ -17,11 +17,25 @@ Partial failure is normal in distributed systems. Failure containment protects c
 6. Run fault-injection drills and tune from real metrics.
 
 ## Picture the flow
-```text
-Normal -> dependency healthy -> requests pass
-Degradation detected (failure containment signal) -> protection activates
-  isolate/fail fast/fallback
-Recovery signal -> controlled probe -> normal
+```mermaid
+flowchart TD
+  N960b44c579["Normal"]
+  Nb6c05c57b5["dependency healthy"]
+  N912295cd58["requests pass"]
+  N78bc907fca["Degradation detected (failure containment signal)"]
+  Na6ceaa9858["protection activates"]
+  N653a2acec2["isolate/fail fast/fallback"]
+  N4881768cae["Recovery signal"]
+  N03c35b89b1["controlled probe"]
+  Nfea087517c["normal"]
+  N960b44c579 --> Nb6c05c57b5
+  Nb6c05c57b5 --> N912295cd58
+  N912295cd58 --> N78bc907fca
+  N78bc907fca --> Na6ceaa9858
+  Na6ceaa9858 --> N653a2acec2
+  N653a2acec2 --> N4881768cae
+  N4881768cae --> N03c35b89b1
+  N03c35b89b1 --> Nfea087517c
 ```
 
 ## A concrete example
@@ -80,10 +94,13 @@ Failure containment is the set of design and operational controls that prevent a
 
 Isolation is a structural boundary (built ahead of time). Containment includes structural boundaries plus runtime actions: stop traffic, shed load, disable a feature, drain a node, quarantine bad data.
 
-```text
-Failure detected (bad deploy causing 500s)
-  -> contain: canary rollback + stop rollout + route traffic to old version
-  -> impact: 1% users for 3 minutes, not 100% users
+```mermaid
+flowchart TD
+  Nee42032db2["Failure detected (bad deploy causing 500s)"]
+  Ndd3050b607["contain: canary rollback + stop rollout + route traffic to old version"]
+  N8e4e425825["impact: 1% users for 3 minutes, not 100% users"]
+  Nee42032db2 --> Ndd3050b607
+  Ndd3050b607 --> N8e4e425825
 ```
 
 ## **1.2 Containment Goals**
@@ -98,13 +115,19 @@ Failure detected (bad deploy causing 500s)
 
 ## **1.3 The Cascading Failure Problem**
 
-```text
-Payment DB slow
-  -> Payment Service threads block
-  -> Order Service waits on Payment
-  -> Order Service thread pool exhausts
-  -> API Gateway connections pile up
-  -> Entire platform unresponsive
+```mermaid
+flowchart TD
+  Nca2ed3dad2["Payment DB slow"]
+  N43f192c977["Payment Service threads block"]
+  N688c10c3b3["Order Service waits on Payment"]
+  N090026769b["Order Service thread pool exhausts"]
+  Nbc53faa52d["API Gateway connections pile up"]
+  N2624daedbe["Entire platform unresponsive"]
+  Nca2ed3dad2 --> N43f192c977
+  N43f192c977 --> N688c10c3b3
+  N688c10c3b3 --> N090026769b
+  N090026769b --> Nbc53faa52d
+  Nbc53faa52d --> N2624daedbe
 ```
 
 Containment breaks this chain at the first link.
@@ -144,8 +167,17 @@ Rule: every remote call gets an explicit timeout. No defaults trusted blindly.
 
 When failures exceed threshold, stop calling the dependency.
 
-```text
-Closed -> failures cross threshold -> Open (fail fast) -> Half-open probe -> Close
+```mermaid
+flowchart TD
+  N03f4a47830["Closed"]
+  N281668cf8a["failures cross threshold"]
+  Neac6aa20db["Open (fail fast)"]
+  N8baca55f9d["Half-open probe"]
+  Nd3d2e61733["Close"]
+  N03f4a47830 --> N281668cf8a
+  N281668cf8a --> Neac6aa20db
+  Neac6aa20db --> N8baca55f9d
+  N8baca55f9d --> Nd3d2e61733
 ```
 
 Containment effect: prevents thread exhaustion and reduces load on sick dependency.
@@ -154,11 +186,15 @@ Containment effect: prevents thread exhaustion and reduces load on sick dependen
 
 Contain resource consumption per dependency.
 
-```text
-[Order Service]
-  paymentPool (20 threads, 50 queue)
-  inventoryPool (20 threads, 50 queue)
-  emailPool (5 threads, 10 queue)
+```mermaid
+flowchart TD
+  N3b324241db["(Order Service)"]
+  N9afee46b83["paymentPool (20 threads, 50 queue)"]
+  N56ce28a684["inventoryPool (20 threads, 50 queue)"]
+  Ne640eb0195["emailPool (5 threads, 10 queue)"]
+  N3b324241db --> N9afee46b83
+  N9afee46b83 --> N56ce28a684
+  N56ce28a684 --> Ne640eb0195
 ```
 
 Email provider outage fills email pool only.
@@ -167,10 +203,13 @@ Email provider outage fills email pool only.
 
 When system is overloaded, reject excess work early.
 
-```text
-Incoming: 10,000 rps
-Capacity: 6,000 rps
-Action: accept 6,000, shed 4,000 with 429/503 + Retry-After
+```mermaid
+flowchart TD
+  N9d1e8128db["Incoming: 10,000 rps"]
+  Nce8a9a977d["Capacity: 6,000 rps"]
+  N29dd26623e["Action: accept 6,000, shed 4,000 with 429/503 + Retry-After"]
+  N9d1e8128db --> Nce8a9a977d
+  Nce8a9a977d --> N29dd26623e
 ```
 
 Shedding 40% is better than collapsing 100%.
@@ -196,9 +235,19 @@ Mechanisms:
 - Kafka consumer lag-based pacing
 - HTTP 429 / 503
 
-```text
-Producer 5000 msg/s -> Queue (bounded 10k) -> Consumer 1000 msg/s
-Queue fills -> producer blocked/rejected -> prevents OOM
+```mermaid
+flowchart TD
+  N0196b63f54["Producer 5000 msg/s"]
+  N75024744a6["Queue (bounded 10k)"]
+  N6c278ae328["Consumer 1000 msg/s"]
+  N4400b5906d["Queue fills"]
+  N936bf74d7a["producer blocked/rejected"]
+  Nc6a3f199a1["prevents OOM"]
+  N0196b63f54 --> N75024744a6
+  N75024744a6 --> N6c278ae328
+  N6c278ae328 --> N4400b5906d
+  N4400b5906d --> N936bf74d7a
+  N936bf74d7a --> Nc6a3f199a1
 ```
 
 ## **2.6 Feature Flags / Kill Switches**
@@ -238,21 +287,42 @@ Kubernetes: remove pod from endpoints via readiness probe failure; or `kubectl c
 
 Keep transactions small and local. A long transaction holds locks and spreads contention.
 
-```text
-Bad:  begin -> call external API -> update many rows -> commit (holds locks)
-Good: write local state + outbox in tx -> commit -> async publish/call
+```mermaid
+flowchart TD
+  N44f45d3ca6["Bad: begin"]
+  N700506cb8e["call external API"]
+  N951f2f7330["update many rows"]
+  Naa6928de50["commit (holds locks)"]
+  N598c2750eb["Good: write local state + outbox in tx"]
+  Nfffca4d67e["commit"]
+  Nc50cb830a9["async publish/call"]
+  N44f45d3ca6 --> N700506cb8e
+  N700506cb8e --> N951f2f7330
+  N951f2f7330 --> Naa6928de50
+  Naa6928de50 --> N598c2750eb
+  N598c2750eb --> Nfffca4d67e
+  Nfffca4d67e --> Nc50cb830a9
 ```
 
 ## **3.2 Outbox Pattern**
 
 Prevents dual-write inconsistency (DB write succeeds, message publish fails).
 
-```text
-BEGIN TX
-  insert order
-  insert outbox_event
-COMMIT
-Publisher reads outbox -> publishes -> marks sent
+```mermaid
+flowchart TD
+  N94efd54f2a["BEGIN TX"]
+  N51979e02af["insert order"]
+  N62a73a82bf["insert outbox_event"]
+  N1d0ba376e2["COMMIT"]
+  Nb5264b5d4f["Publisher reads outbox"]
+  N0830280687["publishes"]
+  Na3de4bce31["marks sent"]
+  N94efd54f2a --> N51979e02af
+  N51979e02af --> N62a73a82bf
+  N62a73a82bf --> N1d0ba376e2
+  N1d0ba376e2 --> Nb5264b5d4f
+  Nb5264b5d4f --> N0830280687
+  N0830280687 --> Na3de4bce31
 ```
 
 Containment: failure between DB and broker does not lose event.
@@ -271,21 +341,38 @@ processedEventRepository.save(eventId);
 
 A bad message can block a queue/consumer forever.
 
-```text
-Consume message -> processing fails
-  retry 1..N with backoff
-  after N failures -> move to DLQ
-  alert + inspect + fix + replay
+```mermaid
+flowchart TD
+  N5cc3da5167["Consume message"]
+  N3c309bd0f0["processing fails"]
+  N5ded84d545["retry 1..N with backoff"]
+  N5eb021845e["after N failures"]
+  N3ce391dc3b["move to DLQ"]
+  Nb21967a76b["alert + inspect + fix + replay"]
+  N5cc3da5167 --> N3c309bd0f0
+  N3c309bd0f0 --> N5ded84d545
+  N5ded84d545 --> N5eb021845e
+  N5eb021845e --> N3ce391dc3b
+  N3ce391dc3b --> Nb21967a76b
 ```
 
 DLQ contains the poison message so healthy messages continue.
 
 ## **3.5 Data Validation and Quarantine**
 
-```text
-Ingest record -> validate schema/rules
-  valid -> write to main table
-  invalid -> write to quarantine table + alert
+```mermaid
+flowchart TD
+  Nea8a8982cc["Ingest record"]
+  N056b9962d8["validate schema/rules"]
+  N9f7d0ee82b["valid"]
+  N1c50362163["write to main table"]
+  Nfedb2d84ca["invalid"]
+  N25aad0f09f["write to quarantine table + alert"]
+  Nea8a8982cc --> N056b9962d8
+  N056b9962d8 --> N9f7d0ee82b
+  N9f7d0ee82b --> N1c50362163
+  N1c50362163 --> Nfedb2d84ca
+  Nfedb2d84ca --> N25aad0f09f
 ```
 
 Never let malformed data silently corrupt core state.
@@ -294,12 +381,17 @@ Never let malformed data silently corrupt core state.
 
 For distributed workflows, contain partial success with compensation.
 
-```text
-Order created OK
-Payment charged OK
-Inventory reserve FAILED
-  -> compensate: refund payment
-  -> compensate: mark order cancelled
+```mermaid
+flowchart TD
+  Nd895a4c82c["Order created OK"]
+  Nad2f5f3c84["Payment charged OK"]
+  N4b9cc02785["Inventory reserve FAILED"]
+  Nd6eda892a4["compensate: refund payment"]
+  N9dff5e97c8["compensate: mark order cancelled"]
+  Nd895a4c82c --> Nad2f5f3c84
+  Nad2f5f3c84 --> N4b9cc02785
+  N4b9cc02785 --> Nd6eda892a4
+  Nd6eda892a4 --> N9dff5e97c8
 ```
 
 ---
@@ -308,11 +400,23 @@ Inventory reserve FAILED
 
 ## **4.1 Canary Releases**
 
-```text
-v1: 99% traffic (stable)
-v2: 1% traffic  (canary) -> monitor errors/latency
-if healthy: 5% -> 25% -> 50% -> 100%
-if unhealthy: rollback to v1
+```mermaid
+flowchart TD
+  Ne8b3625a1a["v1: 99% traffic (stable)"]
+  Ne2c8f374a5["v2: 1% traffic (canary)"]
+  N8a436b3c63["monitor errors/latency"]
+  Ndcd07edad5["if healthy: 5%"]
+  Nae0ce64fc4["25%"]
+  N2496af30b6["50%"]
+  N30bd7ce7de["100%"]
+  Nd02a4e8087["if unhealthy: rollback to v1"]
+  Ne8b3625a1a --> Ne2c8f374a5
+  Ne2c8f374a5 --> N8a436b3c63
+  N8a436b3c63 --> Ndcd07edad5
+  Ndcd07edad5 --> Nae0ce64fc4
+  Nae0ce64fc4 --> N2496af30b6
+  N2496af30b6 --> N30bd7ce7de
+  N30bd7ce7de --> Nd02a4e8087
 ```
 
 Contains bad code to small user subset.
@@ -330,10 +434,13 @@ Roll out by:
 
 Use expand/contract:
 
-```text
-1. Expand: add new column (nullable/default), deploy code that writes both
-2. Migrate: backfill old rows
-3. Contract: remove old column after all readers/writers updated
+```mermaid
+flowchart TD
+  N828ac27933["1. Expand: add new column (nullable/default), deploy code that writes..."]
+  N3419adbf3f["2. Migrate: backfill old rows"]
+  N6824d64462["3. Contract: remove old column after all readers/writers updated"]
+  N828ac27933 --> N3419adbf3f
+  N3419adbf3f --> N6824d64462
 ```
 
 Never deploy destructive schema change and dependent code in one irreversible step.

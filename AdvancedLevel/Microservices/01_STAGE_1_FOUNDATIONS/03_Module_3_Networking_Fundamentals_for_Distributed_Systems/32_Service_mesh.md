@@ -16,10 +16,21 @@ Meshes standardize reliability and security across many services. They reduce pe
 5. Proxies emit metrics/traces/logs for all traffic.
 
 ## Picture the flow
-```text
-Service A -> sidecar A -> mTLS -> sidecar B -> Service B
-Control plane pushes certs/routes/policies to sidecars
-Telemetry: latency, retries, mTLS identity, status codes
+```mermaid
+flowchart TD
+  N3cae11962a["Service A"]
+  Ne73804704a["sidecar A"]
+  N56c0813690["mTLS"]
+  N16b45d5b17["sidecar B"]
+  Na1ce4d8499["Service B"]
+  N1d6fe407cd["Control plane pushes certs/routes/policies to sidecars"]
+  Nc121c38c29["Telemetry: latency, retries, mTLS identity, status codes"]
+  N3cae11962a --> Ne73804704a
+  Ne73804704a --> N56c0813690
+  N56c0813690 --> N16b45d5b17
+  N16b45d5b17 --> Na1ce4d8499
+  Na1ce4d8499 --> N1d6fe407cd
+  N1d6fe407cd --> Nc121c38c29
 ```
 
 ## A concrete example

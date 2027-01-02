@@ -16,11 +16,23 @@ VIPs provide stable endpoints for HA and load balancing. In failover systems, a 
 5. Clients continue using same IP.
 
 ## Picture the flow
-```text
-Clients -> VIP 10.0.0.100
-Active node A owns VIP
-Node A fails -> health check fails -> VIP moves to Node B
-GARP announces new MAC for VIP -> clients reach Node B
+```mermaid
+flowchart TD
+  N0f558243fb["Clients"]
+  N33a59a8605["VIP 10.0.0.100"]
+  Nb04ba255b7["Active node A owns VIP"]
+  N3efcabf0d3["Node A fails"]
+  N547c6cbee5["health check fails"]
+  Ne73d8b5a54["VIP moves to Node B"]
+  N5cf908c174["GARP announces new MAC for VIP"]
+  N80b94560f8["clients reach Node B"]
+  N0f558243fb --> N33a59a8605
+  N33a59a8605 --> Nb04ba255b7
+  Nb04ba255b7 --> N3efcabf0d3
+  N3efcabf0d3 --> N547c6cbee5
+  N547c6cbee5 --> Ne73d8b5a54
+  Ne73d8b5a54 --> N5cf908c174
+  N5cf908c174 --> N80b94560f8
 ```
 
 ## A concrete example

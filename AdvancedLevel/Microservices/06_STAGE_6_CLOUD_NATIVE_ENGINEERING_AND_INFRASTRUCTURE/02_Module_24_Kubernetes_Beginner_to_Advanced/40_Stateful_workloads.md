@@ -17,13 +17,21 @@ Kubernetes failures are usually config/operational: wrong probes, bad resource l
 6. On stateful workloads failure, inspect events, pod status, logs, describe, metrics, and recent config changes (stateful workloads context).
 
 ## Picture the flow
-```text
-Manifest/Helm -> API Server (authn/authz/admission)
-  -> etcd desired state
-  -> controller/scheduler reconcile
-  -> kubelet + runtime on node
-  -> stateful workloads behavior in cluster
-  -> observe: kubectl/events/metrics/logs/traces
+```mermaid
+flowchart TD
+  N03eb0f2b3b["Manifest/Helm"]
+  N3c6118c7bc["API Server (authn/authz/admission)"]
+  N0b0bc5202c["etcd desired state"]
+  Nd932b65c37["controller/scheduler reconcile"]
+  N84bfa90e8a["kubelet + runtime on node"]
+  N197044d61f["stateful workloads behavior in cluster"]
+  N2f40e5fa86["observe: kubectl/events/metrics/logs/traces"]
+  N03eb0f2b3b --> N3c6118c7bc
+  N3c6118c7bc --> N0b0bc5202c
+  N0b0bc5202c --> Nd932b65c37
+  Nd932b65c37 --> N84bfa90e8a
+  N84bfa90e8a --> N197044d61f
+  N197044d61f --> N2f40e5fa86
 ```
 
 ## A concrete example

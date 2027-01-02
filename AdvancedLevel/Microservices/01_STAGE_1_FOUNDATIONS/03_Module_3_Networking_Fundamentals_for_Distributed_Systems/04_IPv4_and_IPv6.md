@@ -17,13 +17,19 @@ IPv4 exhaustion drove NAT, complex CIDR planning, and overlapping private ranges
 6. Routing and ACLs must be configured for both families.
 
 ## Picture the flow
-```text
-Client dual-stack
-  DNS returns A + AAAA
-  -> Happy Eyeballs tries IPv6 and IPv4
-  -> connect to whichever succeeds first
-IPv6 packet: [src 2001:db8::a dst 2001:db8::b | TCP 443]
-No NAT needed if routable; security via firewall policy, not obscurity
+```mermaid
+flowchart TD
+  N2d476d80c4["Client dual-stack"]
+  N7fe6793727["DNS returns A + AAAA"]
+  N3c16b26041["Happy Eyeballs tries IPv6 and IPv4"]
+  N07bb94262b["connect to whichever succeeds first"]
+  N0dbbb3c619["IPv6 packet: (src 2001:db8::a dst 2001:db8::b / TCP 443)"]
+  N0a5a1d7ed9["No NAT needed if routable; security via firewall policy, not obscurity"]
+  N2d476d80c4 --> N7fe6793727
+  N7fe6793727 --> N3c16b26041
+  N3c16b26041 --> N07bb94262b
+  N07bb94262b --> N0dbbb3c619
+  N0dbbb3c619 --> N0a5a1d7ed9
 ```
 
 ## A concrete example

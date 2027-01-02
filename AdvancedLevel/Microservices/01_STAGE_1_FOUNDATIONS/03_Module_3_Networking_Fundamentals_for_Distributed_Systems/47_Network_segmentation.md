@@ -16,10 +16,21 @@ In microservices, segmentation reduces lateral movement, contains breaches, and 
 5. Monitor denied/allowed flows and audit regularly.
 
 ## Picture the flow
-```text
-Public zone (ALB) -> App zone (services) -> Data zone (DB)
-Admin zone -> bastion -> App/Data (restricted)
-Data zone cannot initiate to internet; only app zone can reach DB port
+```mermaid
+flowchart TD
+  N2164fc37e3["Public zone (ALB)"]
+  Na55dd868c7["App zone (services)"]
+  Na1c5852aab["Data zone (DB)"]
+  Nc63156d3c1["Admin zone"]
+  Ncb8db1f493["bastion"]
+  N7a136e37b6["App/Data (restricted)"]
+  N736254cc5a["Data zone cannot initiate to internet; only app zone can reach DB port"]
+  N2164fc37e3 --> Na55dd868c7
+  Na55dd868c7 --> Na1c5852aab
+  Na1c5852aab --> Nc63156d3c1
+  Nc63156d3c1 --> Ncb8db1f493
+  Ncb8db1f493 --> N7a136e37b6
+  N7a136e37b6 --> N736254cc5a
 ```
 
 ## A concrete example

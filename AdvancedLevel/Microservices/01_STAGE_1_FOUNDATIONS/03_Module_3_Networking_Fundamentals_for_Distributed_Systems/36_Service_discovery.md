@@ -17,11 +17,23 @@ In microservices and Kubernetes, instance IPs are ephemeral. Discovery prevents 
 6. Deregistration/TTL cleans stale entries.
 
 ## Picture the flow
-```text
-service-a instances: 10.0.1.10:8080 healthy, 10.0.1.11:8080 healthy
-registry/DNS -> returns healthy endpoints
-client -> load balance -> 10.0.1.10
-10.0.1.11 fails health -> removed
+```mermaid
+flowchart TD
+  N4e8d35f083["service-a instances: 10.0.1.10:8080 healthy, 10.0.1.11:8080 healthy"]
+  N79dc37c08a["registry/DNS"]
+  N60d4308466["returns healthy endpoints"]
+  N62608e08ad["client"]
+  N693270446f["load balance"]
+  N81cf5cca11["10.0.1.10"]
+  N9a00a10e8d["10.0.1.11 fails health"]
+  Nb07286ebbb["removed"]
+  N4e8d35f083 --> N79dc37c08a
+  N79dc37c08a --> N60d4308466
+  N60d4308466 --> N62608e08ad
+  N62608e08ad --> N693270446f
+  N693270446f --> N81cf5cca11
+  N81cf5cca11 --> N9a00a10e8d
+  N9a00a10e8d --> Nb07286ebbb
 ```
 
 ## A concrete example

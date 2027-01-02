@@ -16,11 +16,25 @@ In distributed systems, repeated calls to a bad dependency waste resources and a
 5. If probes succeed, close; if fail, reopen.
 
 ## Picture the flow
-```text
-Closed -> 50% failures over 10s -> Open (fail fast 30s)
-Open -> after 30s -> Half-open (5 probe requests)
-Probes ok -> Closed
-Probes fail -> Open
+```mermaid
+flowchart TD
+  N03f4a47830["Closed"]
+  Na80f5b2f3c["50% failures over 10s"]
+  Nc61f7bffa4["Open (fail fast 30s)"]
+  Nc3bf447eab["Open"]
+  N05de28e150["after 30s"]
+  N1445a80778["Half-open (5 probe requests)"]
+  N4020f0d736["Probes ok"]
+  Nb82b15b964["Probes fail"]
+  N03f4a47830 --> Na80f5b2f3c
+  Na80f5b2f3c --> Nc61f7bffa4
+  Nc61f7bffa4 --> Nc3bf447eab
+  Nc3bf447eab --> N05de28e150
+  N05de28e150 --> N1445a80778
+  N1445a80778 --> N4020f0d736
+  N4020f0d736 --> N03f4a47830
+  N03f4a47830 --> Nb82b15b964
+  Nb82b15b964 --> Nc3bf447eab
 ```
 
 ## A concrete example

@@ -17,10 +17,19 @@ Reverse proxies are core to microservice edges and internal routing (Nginx, Envo
 6. Health checks remove bad upstreams.
 
 ## Picture the flow
-```text
-Internet client -> Nginx/Envoy (TLS, rate limit, /api -> svc-a, /img -> svc-b)
-svc-a <- proxy <- svc-b
-Client never directly reaches svc-a/svc-b
+```mermaid
+flowchart TD
+  N39708aadd8["Internet client"]
+  N8fd9b7b2a9["Nginx/Envoy (TLS, rate limit, /api"]
+  N4f6fd7fd55["svc-a, /img"]
+  N6c10a54c8f["svc-b)"]
+  N75b008838d["svc-a &lt;- proxy &lt;- svc-b"]
+  Nadab1f764c["Client never directly reaches svc-a/svc-b"]
+  N39708aadd8 --> N8fd9b7b2a9
+  N8fd9b7b2a9 --> N4f6fd7fd55
+  N4f6fd7fd55 --> N6c10a54c8f
+  N6c10a54c8f --> N75b008838d
+  N75b008838d --> Nadab1f764c
 ```
 
 ## A concrete example

@@ -17,12 +17,19 @@ Getting request transformation right reduces integration bugs, breaking changes,
 6. Plan request transformation evolution: backward-compatible changes first; deprecate with migration window.
 
 ## Picture the flow
-```text
-Client -> API Gateway/Service (request transformation rules)
-  -> validate/auth/rate-limit
-  -> business logic
-  -> consistent response/error
-  -> metrics/logs/traces + versioned evolution
+```mermaid
+flowchart TD
+  N577d706882["Client"]
+  N44e25043b6["API Gateway/Service (request transformation rules)"]
+  Nf551eea8fb["validate/auth/rate-limit"]
+  N7bd1ba432c["business logic"]
+  Nc617565dac["consistent response/error"]
+  N96416cd568["metrics/logs/traces + versioned evolution"]
+  N577d706882 --> N44e25043b6
+  N44e25043b6 --> Nf551eea8fb
+  Nf551eea8fb --> N7bd1ba432c
+  N7bd1ba432c --> Nc617565dac
+  Nc617565dac --> N96416cd568
 ```
 
 ## A concrete example

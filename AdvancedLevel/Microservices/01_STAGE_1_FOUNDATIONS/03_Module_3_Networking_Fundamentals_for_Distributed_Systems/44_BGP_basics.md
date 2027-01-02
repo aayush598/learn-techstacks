@@ -17,10 +17,13 @@ BGP controls how traffic enters/leaves networks, powers anycast, multi-homing, a
 6. Convergence and policy determine traffic flow.
 
 ## Picture the flow
-```text
-AS64500 advertises 203.0.113.0/24 to ISP A and ISP B
-Internet chooses path by BGP policy/AS path
-If ISP A link fails, withdrawal shifts traffic to ISP B
+```mermaid
+flowchart TD
+  Ndf984fd786["AS64500 advertises 203.0.113.0/24 to ISP A and ISP B"]
+  N36ec2364ac["Internet chooses path by BGP policy/AS path"]
+  N45f86c1c3e["If ISP A link fails, withdrawal shifts traffic to ISP B"]
+  Ndf984fd786 --> N36ec2364ac
+  N36ec2364ac --> N45f86c1c3e
 ```
 
 ## A concrete example

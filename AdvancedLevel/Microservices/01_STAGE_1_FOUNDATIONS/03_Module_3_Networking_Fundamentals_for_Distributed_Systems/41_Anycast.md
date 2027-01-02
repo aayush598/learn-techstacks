@@ -16,10 +16,21 @@ Anycast is used for DNS, CDNs, and global edge services to reduce latency and ab
 5. Stateful services need care because path can change.
 
 ## Picture the flow
-```text
-Same IP 1.1.1.1 announced by PoPs in Mumbai, Frankfurt, Virginia
-User in India -> BGP path -> Mumbai PoP
-Mumbai outage -> BGP withdraw -> user reroutes to Frankfurt
+```mermaid
+flowchart TD
+  Nf78f1bd436["Same IP 1.1.1.1 announced by PoPs in Mumbai, Frankfurt, Virginia"]
+  N2296c7b17f["User in India"]
+  N39d49bc9de["BGP path"]
+  Nd7f8f78ae7["Mumbai PoP"]
+  Nfd929d69bd["Mumbai outage"]
+  Na42aeb84a6["BGP withdraw"]
+  N4f79356331["user reroutes to Frankfurt"]
+  Nf78f1bd436 --> N2296c7b17f
+  N2296c7b17f --> N39d49bc9de
+  N39d49bc9de --> Nd7f8f78ae7
+  Nd7f8f78ae7 --> Nfd929d69bd
+  Nfd929d69bd --> Na42aeb84a6
+  Na42aeb84a6 --> N4f79356331
 ```
 
 ## A concrete example

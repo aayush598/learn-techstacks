@@ -16,10 +16,13 @@ In Kubernetes, pods are reachable by default unless restricted. Network policies
 5. CNI enforces policy (Calico/Cilium/etc.).
 
 ## Picture the flow
-```text
-Policy: allow ingress to pods app=payments
-from pods app=checkout on TCP 8080 only
-All other ingress denied by policy selection
+```mermaid
+flowchart TD
+  N0650ff70fd["Policy: allow ingress to pods app=payments"]
+  N52beb1f54e["from pods app=checkout on TCP 8080 only"]
+  N40ad8512aa["All other ingress denied by policy selection"]
+  N0650ff70fd --> N52beb1f54e
+  N52beb1f54e --> N40ad8512aa
 ```
 
 ## A concrete example

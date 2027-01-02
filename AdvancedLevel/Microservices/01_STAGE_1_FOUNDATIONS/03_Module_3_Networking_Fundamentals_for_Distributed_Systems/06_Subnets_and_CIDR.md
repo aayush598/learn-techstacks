@@ -17,13 +17,21 @@ Bad subnet design causes IP exhaustion, overlapping routes, broken peering, and 
 6. Plan non-overlapping ranges across VPCs/regions/on-prem for peering.
 
 ## Picture the flow
-```text
-VPC 10.0.0.0/16
-  ├─ public-subnet-a  10.0.1.0/24 (ALB/NAT)
-  ├─ private-app-a    10.0.2.0/24 (services)
-  ├─ private-data-a   10.0.3.0/24 (DB)
-  └─ pod-subnet       10.0.16.0/20 (EKS pods)
-Route table: 10.0.0.0/16 local, 0.0.0.0/0 -> IGW/NAT
+```mermaid
+flowchart TD
+  Nb07e3b6752["VPC 10.0.0.0/16"]
+  N9930ea8c0b["├─ public-subnet-a 10.0.1.0/24 (ALB/NAT)"]
+  Ndf89ffbbaf["├─ private-app-a 10.0.2.0/24 (services)"]
+  Ne3551ba1d3["├─ private-data-a 10.0.3.0/24 (DB)"]
+  N3654a749dc["└─ pod-subnet 10.0.16.0/20 (EKS pods)"]
+  N30932804c6["Route table: 10.0.0.0/16 local, 0.0.0.0/0"]
+  N34d80a09ef["IGW/NAT"]
+  Nb07e3b6752 --> N9930ea8c0b
+  N9930ea8c0b --> Ndf89ffbbaf
+  Ndf89ffbbaf --> Ne3551ba1d3
+  Ne3551ba1d3 --> N3654a749dc
+  N3654a749dc --> N30932804c6
+  N30932804c6 --> N34d80a09ef
 ```
 
 ## A concrete example

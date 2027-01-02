@@ -17,13 +17,21 @@ Kubernetes failures are usually config/operational: wrong probes, bad resource l
 6. On readiness probes failure, inspect events, pod status, logs, describe, metrics, and recent config changes (readiness probes context).
 
 ## Picture the flow
-```text
-Manifest/Helm -> API Server (authn/authz/admission)
-  -> etcd desired state
-  -> controller/scheduler reconcile
-  -> kubelet + runtime on node
-  -> readiness probes behavior in cluster
-  -> observe: kubectl/events/metrics/logs/traces
+```mermaid
+flowchart TD
+  N03eb0f2b3b["Manifest/Helm"]
+  N3c6118c7bc["API Server (authn/authz/admission)"]
+  N0b0bc5202c["etcd desired state"]
+  Nd932b65c37["controller/scheduler reconcile"]
+  N84bfa90e8a["kubelet + runtime on node"]
+  N00a1ed0ded["readiness probes behavior in cluster"]
+  N2f40e5fa86["observe: kubectl/events/metrics/logs/traces"]
+  N03eb0f2b3b --> N3c6118c7bc
+  N3c6118c7bc --> N0b0bc5202c
+  N0b0bc5202c --> Nd932b65c37
+  Nd932b65c37 --> N84bfa90e8a
+  N84bfa90e8a --> N00a1ed0ded
+  N00a1ed0ded --> N2f40e5fa86
 ```
 
 ## A concrete example

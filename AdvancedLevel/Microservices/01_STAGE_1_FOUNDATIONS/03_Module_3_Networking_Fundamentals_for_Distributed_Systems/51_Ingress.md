@@ -16,10 +16,20 @@ Ingress centralizes external HTTP routing, TLS, and host/path rules. Misconfigur
 5. TLS certs terminate at ingress (often).
 
 ## Picture the flow
-```text
-api.example.com/orders -> ingress -> orders-svc
-api.example.com/users  -> ingress -> users-svc
-TLS cert for api.example.com terminated at ingress controller
+```mermaid
+flowchart TD
+  Nb6dd5036d6["api.example.com/orders"]
+  N17f1d7a644["ingress"]
+  N3638ea3073["orders-svc"]
+  N368b11d057["api.example.com/users"]
+  N0ba26a0d40["users-svc"]
+  N969a0b2355["TLS cert for api.example.com terminated at ingress controller"]
+  Nb6dd5036d6 --> N17f1d7a644
+  N17f1d7a644 --> N3638ea3073
+  N3638ea3073 --> N368b11d057
+  N368b11d057 --> N17f1d7a644
+  N17f1d7a644 --> N0ba26a0d40
+  N0ba26a0d40 --> N969a0b2355
 ```
 
 ## A concrete example

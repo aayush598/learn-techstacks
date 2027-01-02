@@ -16,9 +16,18 @@ Enterprises use forward proxies to control which external services workloads can
 5. Proxy may cache responses or rewrite headers.
 
 ## Picture the flow
-```text
-Internal service -> Egress Proxy (allowlist: api.stripe.com) -> Stripe API
-Internal service -> Egress Proxy -> unknown host => denied/logged
+```mermaid
+flowchart TD
+  N440cf5a10a["Internal service"]
+  N9a0daa6129["Egress Proxy (allowlist: api.stripe.com)"]
+  N5506a2fe25["Stripe API"]
+  N929f53c00e["Egress Proxy"]
+  Ned81869774["unknown host =&gt; denied/logged"]
+  N440cf5a10a --> N9a0daa6129
+  N9a0daa6129 --> N5506a2fe25
+  N5506a2fe25 --> N440cf5a10a
+  N440cf5a10a --> N929f53c00e
+  N929f53c00e --> Ned81869774
 ```
 
 ## A concrete example

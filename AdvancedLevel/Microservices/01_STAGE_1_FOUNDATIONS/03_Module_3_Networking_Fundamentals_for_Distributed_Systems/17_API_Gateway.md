@@ -17,13 +17,27 @@ Gateways reduce duplicated logic across services and provide a single control po
 6. Gateway emits logs/metrics/traces with request ID.
 
 ## Picture the flow
-```text
-Mobile/Web -> API Gateway
-  auth + rate limit + route
-    /users -> users-svc
-    /orders -> orders-svc
-    /payments -> payments-svc
-Gateway returns unified errors/metrics
+```mermaid
+flowchart TD
+  Nd10ba93682["Mobile/Web"]
+  N2ef9dd8292["API Gateway"]
+  Ncb775f6c25["auth + rate limit + route"]
+  N06bdcf95aa["/users"]
+  N0ba26a0d40["users-svc"]
+  N6702f81544["/orders"]
+  N3638ea3073["orders-svc"]
+  Nadcbad104c["/payments"]
+  N2fbb7d802f["payments-svc"]
+  Ndde941184e["Gateway returns unified errors/metrics"]
+  Nd10ba93682 --> N2ef9dd8292
+  N2ef9dd8292 --> Ncb775f6c25
+  Ncb775f6c25 --> N06bdcf95aa
+  N06bdcf95aa --> N0ba26a0d40
+  N0ba26a0d40 --> N6702f81544
+  N6702f81544 --> N3638ea3073
+  N3638ea3073 --> Nadcbad104c
+  Nadcbad104c --> N2fbb7d802f
+  N2fbb7d802f --> Ndde941184e
 ```
 
 ## A concrete example

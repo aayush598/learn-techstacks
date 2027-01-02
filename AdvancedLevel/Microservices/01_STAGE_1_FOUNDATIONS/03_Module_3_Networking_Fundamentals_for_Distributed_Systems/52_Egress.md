@@ -16,10 +16,18 @@ Uncontrolled egress enables data exfiltration, surprise dependencies, and compli
 5. Logs capture destination and outcome.
 
 ## Picture the flow
-```text
-pod -> egress gateway/proxy -> api.stripe.com (allowed)
-pod -> unknown-miner.com (denied/logged)
-NAT gives stable outbound IP for partner allowlists
+```mermaid
+flowchart TD
+  Ndcc0caa975["pod"]
+  N0cbce9d717["egress gateway/proxy"]
+  Nc1b19b90ce["api.stripe.com (allowed)"]
+  N0f0f3e8df4["unknown-miner.com (denied/logged)"]
+  N96a13219e9["NAT gives stable outbound IP for partner allowlists"]
+  Ndcc0caa975 --> N0cbce9d717
+  N0cbce9d717 --> Nc1b19b90ce
+  Nc1b19b90ce --> Ndcc0caa975
+  Ndcc0caa975 --> N0f0f3e8df4
+  N0f0f3e8df4 --> N96a13219e9
 ```
 
 ## A concrete example

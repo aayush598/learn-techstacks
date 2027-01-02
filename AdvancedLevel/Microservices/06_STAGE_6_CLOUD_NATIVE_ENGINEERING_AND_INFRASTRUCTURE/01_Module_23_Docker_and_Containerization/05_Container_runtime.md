@@ -17,14 +17,21 @@ In production, container issues show up as image bloat, slow startup, secret lea
 6. For container runtime incidents, debug by layer: build -> image -> runtime -> kernel resource -> network/storage.
 
 ## Picture the flow
-```text
-Dockerfile / image spec
-  -> build layers (container runtime concern)
-  -> push to registry (scan/sign)
-  -> runtime pulls image
-  -> create container: namespaces + cgroups + mount + network
-  -> process runs with limits/healthchecks
-  -> logs/metrics/events for debugging
+```mermaid
+flowchart TD
+  Nb5cb7ccb00["Dockerfile / image spec"]
+  Nc311b176bc["build layers (container runtime concern)"]
+  N1c2f7f5e11["push to registry (scan/sign)"]
+  N681e0151e4["runtime pulls image"]
+  Nbdaf9d5a23["create container: namespaces + cgroups + mount + network"]
+  Na96315552a["process runs with limits/healthchecks"]
+  Nafc5359049["logs/metrics/events for debugging"]
+  Nb5cb7ccb00 --> Nc311b176bc
+  Nc311b176bc --> N1c2f7f5e11
+  N1c2f7f5e11 --> N681e0151e4
+  N681e0151e4 --> Nbdaf9d5a23
+  Nbdaf9d5a23 --> Na96315552a
+  Na96315552a --> Nafc5359049
 ```
 
 ## A concrete example

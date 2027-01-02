@@ -17,13 +17,25 @@ Understanding Round trip time RTT helps you design systems that stay reachable, 
 6. Test round trip time rtt under load and failure (packet loss, node restart, misroute, cert expiry) before production.
 
 ## Picture the flow
-```text
-Client/Service
-  -> Round trip time RTT decision point
-  -> network path / policy / protocol behavior
-  -> destination service
-  -> response + metrics/logs
-Failure path: detect -> isolate layer -> apply safe fallback -> verify recovery
+```mermaid
+flowchart TD
+  N4fba552b51["Client/Service"]
+  N79914c028a["Round trip time RTT decision point"]
+  N87b8439f47["network path / policy / protocol behavior"]
+  N76be84d9b7["destination service"]
+  Ne55efd6e21["response + metrics/logs"]
+  Nd329ace735["Failure path: detect"]
+  N6e10ba9f85["isolate layer"]
+  N5e9e824160["apply safe fallback"]
+  N20d270b307["verify recovery"]
+  N4fba552b51 --> N79914c028a
+  N79914c028a --> N87b8439f47
+  N87b8439f47 --> N76be84d9b7
+  N76be84d9b7 --> Ne55efd6e21
+  Ne55efd6e21 --> Nd329ace735
+  Nd329ace735 --> N6e10ba9f85
+  N6e10ba9f85 --> N5e9e824160
+  N5e9e824160 --> N20d270b307
 ```
 
 ## A concrete example

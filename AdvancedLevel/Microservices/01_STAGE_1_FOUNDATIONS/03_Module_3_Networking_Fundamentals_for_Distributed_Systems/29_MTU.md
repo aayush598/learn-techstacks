@@ -16,11 +16,17 @@ MTU mismatches cause fragmentation, drops, or mysterious hangs (especially with 
 5. Overlays (VXLAN, IPsec) add headers, reducing usable MTU.
 
 ## Picture the flow
-```text
-Physical MTU 1500
-VXLAN overhead ~50 bytes => effective 1450
-Pod sends 1500-byte packet DF=1 -> dropped at tunnel
-Symptoms: TCP handshake ok, large response hangs
+```mermaid
+flowchart TD
+  Ne392ccd00f["Physical MTU 1500"]
+  N15c6bb0f9d["VXLAN overhead ~50 bytes =&gt; effective 1450"]
+  N57c9da8e59["Pod sends 1500-byte packet DF=1"]
+  N31a64f75a4["dropped at tunnel"]
+  N1903e084e1["Symptoms: TCP handshake ok, large response hangs"]
+  Ne392ccd00f --> N15c6bb0f9d
+  N15c6bb0f9d --> N57c9da8e59
+  N57c9da8e59 --> N31a64f75a4
+  N31a64f75a4 --> N1903e084e1
 ```
 
 ## A concrete example

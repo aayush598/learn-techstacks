@@ -17,12 +17,19 @@ Microservices use gRPC for low-latency internal APIs, typed contracts, and strea
 6. Supports unary, server-streaming, client-streaming, bidirectional streaming.
 
 ## Picture the flow
-```text
-client stub -> HTTP/2 stream
-:method POST :path /payments.Payments/Charge
-metadata: authorization=...
-payload: protobuf(ChargeRequest)
-<- grpc-status 0 OK + protobuf(ChargeResponse)
+```mermaid
+flowchart TD
+  N964e53e782["client stub"]
+  N6c719db22c["HTTP/2 stream"]
+  Nd4df71d4c2[":method POST :path /payments.Payments/Charge"]
+  Nbd1e25e491["metadata: authorization=..."]
+  N1dc2a24209["payload: protobuf(ChargeRequest)"]
+  N324fcc4120["&lt;- grpc-status 0 OK + protobuf(ChargeResponse)"]
+  N964e53e782 --> N6c719db22c
+  N6c719db22c --> Nd4df71d4c2
+  Nd4df71d4c2 --> Nbd1e25e491
+  Nbd1e25e491 --> N1dc2a24209
+  N1dc2a24209 --> N324fcc4120
 ```
 
 ## A concrete example

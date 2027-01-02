@@ -17,11 +17,25 @@ In microservices, firewalls exist as security groups, NACLs, host firewalls, WAF
 6. Log denied/allowed events and review regularly.
 
 ## Picture the flow
-```text
-Client -> [FW: allow 443 from internet to ALB] -> ALB
-ALB -> [SG: allow 8080 from ALB SG to app SG] -> App
-App -> [SG: allow 5432 from app SG to db SG] -> DB
-Any other path: denied and logged
+```mermaid
+flowchart TD
+  N577d706882["Client"]
+  N9920f28671["(FW: allow 443 from internet to ALB)"]
+  Ne3252e1a8c["ALB"]
+  N66d147525f["(SG: allow 8080 from ALB SG to app SG)"]
+  Nac863f346e["App"]
+  Nce2c266488["(SG: allow 5432 from app SG to db SG)"]
+  N0a5a4d7386["DB"]
+  Nb245cb25e5["Any other path: denied and logged"]
+  N577d706882 --> N9920f28671
+  N9920f28671 --> Ne3252e1a8c
+  Ne3252e1a8c --> Ne3252e1a8c
+  Ne3252e1a8c --> N66d147525f
+  N66d147525f --> Nac863f346e
+  Nac863f346e --> Nac863f346e
+  Nac863f346e --> Nce2c266488
+  Nce2c266488 --> N0a5a4d7386
+  N0a5a4d7386 --> Nb245cb25e5
 ```
 
 ## A concrete example

@@ -17,11 +17,22 @@ Peering is simple for a few VPCs but doesn't scale to many (mesh complexity). It
 6. Non-transitive: A-B and B-C doesn't mean A-C.
 
 ## Picture the flow
-```text
-VPC A 10.0.0.0/16 <-> peering <-> VPC B 10.1.0.0/16
-Route A: 10.1.0.0/16 -> pcx-123
-Route B: 10.0.0.0/16 -> pcx-123
-App in A calls DB in B privately
+```mermaid
+flowchart TD
+  Ne82c96052a["VPC A 10.0.0.0/16 &lt;"]
+  N1d98cc078a["peering &lt;"]
+  N28b7fd2399["VPC B 10.1.0.0/16"]
+  Nddda6c6506["Route A: 10.1.0.0/16"]
+  N13132321de["pcx-123"]
+  N3a64a1d0e0["Route B: 10.0.0.0/16"]
+  Nfe8e82aa5c["App in A calls DB in B privately"]
+  Ne82c96052a --> N1d98cc078a
+  N1d98cc078a --> N28b7fd2399
+  N28b7fd2399 --> Nddda6c6506
+  Nddda6c6506 --> N13132321de
+  N13132321de --> N3a64a1d0e0
+  N3a64a1d0e0 --> N13132321de
+  N13132321de --> Nfe8e82aa5c
 ```
 
 ## A concrete example

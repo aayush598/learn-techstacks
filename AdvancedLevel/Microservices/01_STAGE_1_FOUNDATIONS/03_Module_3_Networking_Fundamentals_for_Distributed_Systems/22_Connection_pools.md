@@ -17,12 +17,23 @@ In distributed systems, connection setup (TCP/TLS/auth) is expensive and connect
 6. Health checks/idle timeouts keep pool clean.
 
 ## Picture the flow
-```text
-Requests -> Pool(max=50)
-  idle: 10 conns -> reuse immediately
-  burst: create up to 50
-  >50: queue (bounded) -> timeout if wait too long
-DB/proxy sees stable 0-50 connections, not 1000/sec new handshakes
+```mermaid
+flowchart TD
+  Nb134a801a1["Requests"]
+  N27f92fa2a3["Pool(max=50)"]
+  N08f162f1e4["idle: 10 conns"]
+  N9505fbee4d["reuse immediately"]
+  N111668def5["burst: create up to 50"]
+  N60dfd28702["&gt;50: queue (bounded)"]
+  Ne8caf4f5d1["timeout if wait too long"]
+  Na736266279["DB/proxy sees stable 0-50 connections, not 1000/sec new handshakes"]
+  Nb134a801a1 --> N27f92fa2a3
+  N27f92fa2a3 --> N08f162f1e4
+  N08f162f1e4 --> N9505fbee4d
+  N9505fbee4d --> N111668def5
+  N111668def5 --> N60dfd28702
+  N60dfd28702 --> Ne8caf4f5d1
+  Ne8caf4f5d1 --> Na736266279
 ```
 
 ## A concrete example

@@ -16,10 +16,17 @@ Bandwidth limits affect large payloads, media, replication, backups, and east-we
 5. Compression and payload reduction improve effective throughput.
 
 ## Picture the flow
-```text
-1 Gbps link, RTT 50ms
-BDP = 1,000,000,000 bits/s * 0.05s = 50,000,000 bits = 6.25 MB in flight
-Small TCP window -> can't fill pipe -> low throughput despite high bandwidth
+```mermaid
+flowchart TD
+  N98af5c522d["1 Gbps link, RTT 50ms"]
+  Nf778a42d6f["BDP = 1,000,000,000 bits/s * 0.05s = 50,000,000 bits = 6.25 MB in flight"]
+  Nc709c7850b["Small TCP window"]
+  N7a851dc4b5["can't fill pipe"]
+  Nd1d1863353["low throughput despite high bandwidth"]
+  N98af5c522d --> Nf778a42d6f
+  Nf778a42d6f --> Nc709c7850b
+  Nc709c7850b --> N7a851dc4b5
+  N7a851dc4b5 --> Nd1d1863353
 ```
 
 ## A concrete example

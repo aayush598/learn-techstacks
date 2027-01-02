@@ -16,13 +16,21 @@ For modern microservices, flat internal networks are risky. Zero trust reduces l
 5. Continuously monitor and evaluate trust signals.
 
 ## Picture the flow
-```text
-Request from service A to B:
-  identity = spiffe://prod/orders
-  mTLS verified
-  policy allows POST /v1/charge
-  request allowed + logged
-Unknown identity or disallowed action -> denied
+```mermaid
+flowchart TD
+  N378da8f1b7["Request from service A to B:"]
+  Nd02b8785a4["identity = spiffe://prod/orders"]
+  N48a3364226["mTLS verified"]
+  N0fb4bf7433["policy allows POST /v1/charge"]
+  N36acda8e6d["request allowed + logged"]
+  N218b1763b5["Unknown identity or disallowed action"]
+  N865726b288["denied"]
+  N378da8f1b7 --> Nd02b8785a4
+  Nd02b8785a4 --> N48a3364226
+  N48a3364226 --> N0fb4bf7433
+  N0fb4bf7433 --> N36acda8e6d
+  N36acda8e6d --> N218b1763b5
+  N218b1763b5 --> N865726b288
 ```
 
 ## A concrete example

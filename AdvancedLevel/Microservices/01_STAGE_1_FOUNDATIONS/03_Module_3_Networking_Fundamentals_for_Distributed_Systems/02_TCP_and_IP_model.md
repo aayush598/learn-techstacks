@@ -16,13 +16,19 @@ Most production incidents map to this stack: DNS/app bugs (Application), port ex
 5. Receiver unwraps headers upward; TCP reassembles ordered bytes before app sees them.
 
 ## Picture the flow
-```text
-App data
- -> TCP segment (ports, seq=1001, ack)
- -> IP packet (src=10.0.1.5 dst=10.0.2.8 TTL=64)
- -> Ethernet frame (MAC src/dst)
- -> wire
-Reverse on receiver; TCP ACKs confirm delivery
+```mermaid
+flowchart TD
+  N97e958df86["App data"]
+  Nf02d5fd943["TCP segment (ports, seq=1001, ack)"]
+  Nba0298e594["IP packet (src=10.0.1.5 dst=10.0.2.8 TTL=64)"]
+  Nfc5b9bd86d["Ethernet frame (MAC src/dst)"]
+  Nb891b62ab9["wire"]
+  N2de0c5bccb["Reverse on receiver; TCP ACKs confirm delivery"]
+  N97e958df86 --> Nf02d5fd943
+  Nf02d5fd943 --> Nba0298e594
+  Nba0298e594 --> Nfc5b9bd86d
+  Nfc5b9bd86d --> Nb891b62ab9
+  Nb891b62ab9 --> N2de0c5bccb
 ```
 
 ## A concrete example

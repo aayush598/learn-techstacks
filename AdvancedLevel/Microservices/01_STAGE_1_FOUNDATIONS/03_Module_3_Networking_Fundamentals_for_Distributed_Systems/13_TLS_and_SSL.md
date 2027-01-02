@@ -17,11 +17,21 @@ Without TLS, credentials and data can be read or altered. In microservices, TLS 
 6. TLS 1.3 reduces round trips and removes weak options.
 
 ## Picture the flow
-```text
-Client -> ClientHello (SNI=api.internal, ALPN=h2)
-Server -> cert for api.internal + key exchange
-Client validates CA + hostname + expiry
-Keys derived -> encrypted HTTP/2 request/response
+```mermaid
+flowchart TD
+  N577d706882["Client"]
+  N6c5314b7ac["ClientHello (SNI=api.internal, ALPN=h2)"]
+  N9aa1b03934["Server"]
+  N1120eb5047["cert for api.internal + key exchange"]
+  N5f45508ef7["Client validates CA + hostname + expiry"]
+  Ncf9da3fbdf["Keys derived"]
+  N70f2c71a19["encrypted HTTP/2 request/response"]
+  N577d706882 --> N6c5314b7ac
+  N6c5314b7ac --> N9aa1b03934
+  N9aa1b03934 --> N1120eb5047
+  N1120eb5047 --> N5f45508ef7
+  N5f45508ef7 --> Ncf9da3fbdf
+  Ncf9da3fbdf --> N70f2c71a19
 ```
 
 ## A concrete example

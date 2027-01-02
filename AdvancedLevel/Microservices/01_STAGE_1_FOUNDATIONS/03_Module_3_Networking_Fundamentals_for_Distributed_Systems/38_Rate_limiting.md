@@ -17,11 +17,21 @@ Without rate limits, one noisy client or retry storm can exhaust shared resource
 6. Log and alert on limit hits.
 
 ## Picture the flow
-```text
-Token bucket: capacity 100, refill 10/sec
-Burst of 80 -> allowed (20 left)
-Burst of 30 more -> 20 allowed, 10 rejected 429
-After 1s refill -> 10 tokens available
+```mermaid
+flowchart TD
+  N99a7083062["Token bucket: capacity 100, refill 10/sec"]
+  N8b8ab17208["Burst of 80"]
+  N21eccaf994["allowed (20 left)"]
+  N7613f0afec["Burst of 30 more"]
+  N8d7fd18f5a["20 allowed, 10 rejected 429"]
+  N7c0142d4fd["After 1s refill"]
+  N55c51bcdbb["10 tokens available"]
+  N99a7083062 --> N8b8ab17208
+  N8b8ab17208 --> N21eccaf994
+  N21eccaf994 --> N7613f0afec
+  N7613f0afec --> N8d7fd18f5a
+  N8d7fd18f5a --> N7c0142d4fd
+  N7c0142d4fd --> N55c51bcdbb
 ```
 
 ## A concrete example

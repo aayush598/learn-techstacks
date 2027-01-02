@@ -16,10 +16,25 @@ Health checks drive load balancing, rolling deploys, and self-healing. Bad check
 5. Health should reflect ability to serve traffic safely.
 
 ## Picture the flow
-```text
-LB -> GET /health/ready -> 200 OK (in pool)
-App loses DB connection -> /health/ready 503 -> LB removes instance
-App deadlocked -> liveness fails -> orchestrator restarts container
+```mermaid
+flowchart TD
+  Nc951270e42["LB"]
+  N5d2382e060["GET /health/ready"]
+  Nc704160c3a["200 OK (in pool)"]
+  N8cac5eff0c["App loses DB connection"]
+  N875f4fa409["/health/ready 503"]
+  N06e3307215["LB removes instance"]
+  Nd1a6a3116e["App deadlocked"]
+  Nc670fe1e43["liveness fails"]
+  Na98ca2435b["orchestrator restarts container"]
+  Nc951270e42 --> N5d2382e060
+  N5d2382e060 --> Nc704160c3a
+  Nc704160c3a --> N8cac5eff0c
+  N8cac5eff0c --> N875f4fa409
+  N875f4fa409 --> N06e3307215
+  N06e3307215 --> Nd1a6a3116e
+  Nd1a6a3116e --> Nc670fe1e43
+  Nc670fe1e43 --> Na98ca2435b
 ```
 
 ## A concrete example

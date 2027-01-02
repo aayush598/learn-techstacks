@@ -16,10 +16,13 @@ Jitter matters for voice/video/gaming, but also for distributed systems: it crea
 5. Sustained jitter often indicates congestion or unstable routing.
 
 ## Picture the flow
-```text
-Packet delays: 20ms, 22ms, 80ms, 25ms, 120ms
-Average maybe 53ms but experience unstable
-Realtime app buffers packets to smooth playback; API callers see random timeouts
+```mermaid
+flowchart TD
+  N501971806b["Packet delays: 20ms, 22ms, 80ms, 25ms, 120ms"]
+  Nbf50438406["Average maybe 53ms but experience unstable"]
+  Nc02f9723d1["Realtime app buffers packets to smooth playback; API callers see rand..."]
+  N501971806b --> Nbf50438406
+  Nbf50438406 --> Nc02f9723d1
 ```
 
 ## A concrete example

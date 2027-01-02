@@ -17,10 +17,25 @@ NAT is everywhere: home routers, cloud NAT gateways, Kubernetes egress, SNAT in 
 6. Hairpin NAT, static NAT, NAT64 are special cases.
 
 ## Picture the flow
-```text
-Pod 10.1.2.3:45678 -> NATGW public 54.1.2.3:62000 -> Internet API 203.0.113.10:443
-Reply 203.0.113.10:443 -> 54.1.2.3:62000 -> NATGW table -> 10.1.2.3:45678
-If 55,000 flows share one public IP, ports exhaust -> new connections fail
+```mermaid
+flowchart TD
+  N8f3ee8212b["Pod 10.1.2.3:45678"]
+  N96963de2b3["NATGW public 54.1.2.3:62000"]
+  N5506f385bb["Internet API 203.0.113.10:443"]
+  N82223d19fc["Reply 203.0.113.10:443"]
+  N2d4a95ad8b["54.1.2.3:62000"]
+  N64e2ebc0ac["NATGW table"]
+  N9a970df94b["10.1.2.3:45678"]
+  N3582947204["If 55,000 flows share one public IP, ports exhaust"]
+  N2d1cae5139["new connections fail"]
+  N8f3ee8212b --> N96963de2b3
+  N96963de2b3 --> N5506f385bb
+  N5506f385bb --> N82223d19fc
+  N82223d19fc --> N2d4a95ad8b
+  N2d4a95ad8b --> N64e2ebc0ac
+  N64e2ebc0ac --> N9a970df94b
+  N9a970df94b --> N3582947204
+  N3582947204 --> N2d1cae5139
 ```
 
 ## A concrete example

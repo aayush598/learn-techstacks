@@ -16,10 +16,21 @@ Choosing a mechanism affects rollout safety, cache staleness, and client behavio
 5. Client-side vs server-side discovery determines who balances.
 
 ## Picture the flow
-```text
-Client-side: app queries registry -> gets instances -> balances
-Server-side: app calls LB/DNS VIP -> LB discovers backends
-Mesh: app calls localhost sidecar -> sidecar has discovery config
+```mermaid
+flowchart TD
+  N77287230ea["Client-side: app queries registry"]
+  N2dae72b122["gets instances"]
+  N505a3bde36["balances"]
+  Ne687e924be["Server-side: app calls LB/DNS VIP"]
+  N4d86a0c0ac["LB discovers backends"]
+  N0a046a2a69["Mesh: app calls localhost sidecar"]
+  N92537e2c3f["sidecar has discovery config"]
+  N77287230ea --> N2dae72b122
+  N2dae72b122 --> N505a3bde36
+  N505a3bde36 --> Ne687e924be
+  Ne687e924be --> N4d86a0c0ac
+  N4d86a0c0ac --> N0a046a2a69
+  N0a046a2a69 --> N92537e2c3f
 ```
 
 ## A concrete example

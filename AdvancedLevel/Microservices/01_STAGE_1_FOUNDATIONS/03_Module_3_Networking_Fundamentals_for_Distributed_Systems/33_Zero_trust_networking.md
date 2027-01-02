@@ -17,12 +17,19 @@ Perimeter-only security fails in cloud/microservices where attackers can move la
 6. Segment micro-perimeters around services/resources.
 
 ## Picture the flow
-```text
-Old model: inside network = trusted
-Zero trust:
-service A (id=orders) --mTLS+authz--> service B (id=payments)
-policy: orders can POST /charge, others denied
-even same subnet, no implicit trust
+```mermaid
+flowchart TD
+  Nee3843a5da["Old model: inside network = trusted"]
+  Nd036163e05["Zero trust:"]
+  Nf05d57f986["service A (id=orders) --mTLS+authz-"]
+  N593a8757c4["service B (id=payments)"]
+  Ned1e39075c["policy: orders can POST /charge, others denied"]
+  Nb0fa7d387a["even same subnet, no implicit trust"]
+  Nee3843a5da --> Nd036163e05
+  Nd036163e05 --> Nf05d57f986
+  Nf05d57f986 --> N593a8757c4
+  N593a8757c4 --> Ned1e39075c
+  Ned1e39075c --> Nb0fa7d387a
 ```
 
 ## A concrete example

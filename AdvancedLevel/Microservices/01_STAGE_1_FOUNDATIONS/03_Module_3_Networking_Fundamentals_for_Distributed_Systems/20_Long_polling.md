@@ -16,11 +16,20 @@ It simulates server push over plain HTTP and is simpler than WebSockets for some
 5. Server tracks pending long-poll requests per client/resource.
 
 ## Picture the flow
-```text
-Client -> GET /updates?since=100 (hangs)
-... event arrives ...
-Server -> 200 {events:[...], next=105}
-Client -> GET /updates?since=105 (hangs again)
+```mermaid
+flowchart TD
+  N577d706882["Client"]
+  Ndd1b41124b["GET /updates?since=100 (hangs)"]
+  N91fbc54516["... event arrives ..."]
+  N9aa1b03934["Server"]
+  N421f2402b3["200 (events:(...), next=105)"]
+  N9c77879c3e["GET /updates?since=105 (hangs again)"]
+  N577d706882 --> Ndd1b41124b
+  Ndd1b41124b --> N91fbc54516
+  N91fbc54516 --> N9aa1b03934
+  N9aa1b03934 --> N421f2402b3
+  N421f2402b3 --> N577d706882
+  N577d706882 --> N9c77879c3e
 ```
 
 ## A concrete example

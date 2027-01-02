@@ -17,13 +17,23 @@ Distributed systems fail partially: timeouts, overload, bad deploys, and network
 6. Test single points of failure with fault injection and verify metrics, alerts, and rollback behavior.
 
 ## Picture the flow
-```text
-Request -> dependency call
-  normal: success
-  failure signal (single points of failure trigger) -> apply pattern
-  -> fail fast / degrade / isolate / retry safely
-  -> protect upstream resources
-  -> recover when signal improves
+```mermaid
+flowchart TD
+  N15c2d85f1f["Request"]
+  N36737896c2["dependency call"]
+  N7a968ca735["normal: success"]
+  Ne3a488c74e["failure signal (single points of failure trigger)"]
+  Nef8a837607["apply pattern"]
+  Nf5c07438b0["fail fast / degrade / isolate / retry safely"]
+  Nbf2ab13c07["protect upstream resources"]
+  N80022ba8d0["recover when signal improves"]
+  N15c2d85f1f --> N36737896c2
+  N36737896c2 --> N7a968ca735
+  N7a968ca735 --> Ne3a488c74e
+  Ne3a488c74e --> Nef8a837607
+  Nef8a837607 --> Nf5c07438b0
+  Nf5c07438b0 --> Nbf2ab13c07
+  Nbf2ab13c07 --> N80022ba8d0
 ```
 
 ## A concrete example

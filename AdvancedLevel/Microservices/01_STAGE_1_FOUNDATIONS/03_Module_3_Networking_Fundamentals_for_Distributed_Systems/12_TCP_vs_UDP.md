@@ -16,10 +16,19 @@ Choosing TCP vs UDP affects latency, reliability, load behavior, and debugging. 
 5. Use TCP when correctness/order matters; UDP when low latency/loss tolerance matters.
 
 ## Picture the flow
-```text
-TCP: client SYN -> server SYN-ACK -> client ACK => connected
-TCP data: seq 1..1000, ack confirms receipt; lost segment retransmitted
-UDP: client sends datagram -> maybe arrives, maybe not, no retransmit unless app does it
+```mermaid
+flowchart TD
+  Nee7effb92a["TCP: client SYN"]
+  Nd58c8c45b8["server SYN-ACK"]
+  N73ced7b7cb["client ACK =&gt; connected"]
+  N2a28c7bb22["TCP data: seq 1..1000, ack confirms receipt; lost segment retransmitted"]
+  N487cba2275["UDP: client sends datagram"]
+  N1a6bd9e6f1["maybe arrives, maybe not, no retransmit unless app does it"]
+  Nee7effb92a --> Nd58c8c45b8
+  Nd58c8c45b8 --> N73ced7b7cb
+  N73ced7b7cb --> N2a28c7bb22
+  N2a28c7bb22 --> N487cba2275
+  N487cba2275 --> N1a6bd9e6f1
 ```
 
 ## A concrete example

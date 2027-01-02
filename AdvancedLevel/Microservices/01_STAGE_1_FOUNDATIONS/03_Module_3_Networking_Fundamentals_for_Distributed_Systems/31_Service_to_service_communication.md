@@ -17,10 +17,17 @@ This is the backbone of microservices. Most failures are partial: slow downstrea
 6. Both sides emit metrics/logs/traces.
 
 ## Picture the flow
-```text
-orders-svc -> (timeout 200ms, retry 1 idempotent) -> payments-svc
-             <- 200 OK / 503 / timeout
-if timeout: stop after deadline budget; emit trace with cause
+```mermaid
+flowchart TD
+  N3638ea3073["orders-svc"]
+  N62cc7557ca["(timeout 200ms, retry 1 idempotent)"]
+  N2fbb7d802f["payments-svc"]
+  N32b95988e3["&lt;- 200 OK / 503 / timeout"]
+  Nf4d4206ac3["if timeout: stop after deadline budget; emit trace with cause"]
+  N3638ea3073 --> N62cc7557ca
+  N62cc7557ca --> N2fbb7d802f
+  N2fbb7d802f --> N32b95988e3
+  N32b95988e3 --> Nf4d4206ac3
 ```
 
 ## A concrete example

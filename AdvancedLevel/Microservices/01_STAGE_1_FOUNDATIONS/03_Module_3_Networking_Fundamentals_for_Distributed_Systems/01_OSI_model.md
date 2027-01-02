@@ -18,15 +18,31 @@ Senior engineers use OSI to localize failures fast: is this a physical/link issu
 7. Layer 1 Physical: bits as electrical/optical/radio signals; cables, NICs, fiber, radio.
 
 ## Picture the flow
-```text
-App payload
-  -> L7 HTTP request
-  -> L6/L5 encode/encrypt/session context
-  -> L4 TCP segment (src/dst port, seq/ack)
-  -> L3 IP packet (src/dst IP, TTL)
-  -> L2 Ethernet frame (src/dst MAC)
-  -> L1 bits on wire/air
-Receiver reverses: L1 -> L2 -> L3 -> L4 -> L7
+```mermaid
+flowchart TD
+  N52362301fb["App payload"]
+  Ne0146f9d85["L7 HTTP request"]
+  N617b88c999["L6/L5 encode/encrypt/session context"]
+  Nc1c5c101f4["L4 TCP segment (src/dst port, seq/ack)"]
+  Ne590e56e31["L3 IP packet (src/dst IP, TTL)"]
+  Neaf1f45bc8["L2 Ethernet frame (src/dst MAC)"]
+  Nc9b35fadb9["L1 bits on wire/air"]
+  N409aaa87ae["Receiver reverses: L1"]
+  N7e6aa2d53f["L2"]
+  N842ce6eb51["L3"]
+  N4aa0f8a9fd["L4"]
+  N2babbdbf66["L7"]
+  N52362301fb --> Ne0146f9d85
+  Ne0146f9d85 --> N617b88c999
+  N617b88c999 --> Nc1c5c101f4
+  Nc1c5c101f4 --> Ne590e56e31
+  Ne590e56e31 --> Neaf1f45bc8
+  Neaf1f45bc8 --> Nc9b35fadb9
+  Nc9b35fadb9 --> N409aaa87ae
+  N409aaa87ae --> N7e6aa2d53f
+  N7e6aa2d53f --> N842ce6eb51
+  N842ce6eb51 --> N4aa0f8a9fd
+  N4aa0f8a9fd --> N2babbdbf66
 ```
 
 ## A concrete example

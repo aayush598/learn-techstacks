@@ -17,11 +17,17 @@ At scale, APIs become contracts across teams and external customers. Bad design 
 6. Plan evolution: deprecation, compatibility, migration.
 
 ## Picture the flow
-```text
-Consumer -> API contract (clear, versioned)
-  request: validated, authenticated, rate-limited
-  response: consistent schema + errors
-  change: additive by default, breaking via new version/deprecation plan
+```mermaid
+flowchart TD
+  Nf8afcf8657["Consumer"]
+  Naf87e6efa0["API contract (clear, versioned)"]
+  Ne46d39eefc["request: validated, authenticated, rate-limited"]
+  N094f9d70cf["response: consistent schema + errors"]
+  Ndaa8459a45["change: additive by default, breaking via new version/deprecation plan"]
+  Nf8afcf8657 --> Naf87e6efa0
+  Naf87e6efa0 --> Ne46d39eefc
+  Ne46d39eefc --> N094f9d70cf
+  N094f9d70cf --> Ndaa8459a45
 ```
 
 ## A concrete example

@@ -17,12 +17,21 @@ Most 'networking' bugs are either switching/L2 (same segment) or routing/L3 (acr
 6. In cloud: route tables, IGW/NATGW/TGW/VPC peering act as routing constructs.
 
 ## Picture the flow
-```text
-Host A (10.0.1.10/24) -> wants 10.0.2.20
-1. Not in /24, send to default gateway 10.0.1.1 (L2 to GW MAC)
-2. Router sees dst 10.0.2.20, matches 10.0.2.0/24 -> next hop
-3. Delivers on 10.0.2.0/24 via L2 to Host B MAC
-Return path follows routes back (must be symmetric where required)
+```mermaid
+flowchart TD
+  N62894ee2f6["Host A (10.0.1.10/24)"]
+  Ne8cd604b08["wants 10.0.2.20"]
+  N38947fee9f["1. Not in /24, send to default gateway 10.0.1.1 (L2 to GW MAC)"]
+  Na210687256["2. Router sees dst 10.0.2.20, matches 10.0.2.0/24"]
+  N8708290818["next hop"]
+  N946a48bdb3["3. Delivers on 10.0.2.0/24 via L2 to Host B MAC"]
+  N74b9723955["Return path follows routes back (must be symmetric where required)"]
+  N62894ee2f6 --> Ne8cd604b08
+  Ne8cd604b08 --> N38947fee9f
+  N38947fee9f --> Na210687256
+  Na210687256 --> N8708290818
+  N8708290818 --> N946a48bdb3
+  N946a48bdb3 --> N74b9723955
 ```
 
 ## A concrete example

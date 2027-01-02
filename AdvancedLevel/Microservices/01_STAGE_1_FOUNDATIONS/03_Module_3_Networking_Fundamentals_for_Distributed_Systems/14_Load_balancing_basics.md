@@ -17,12 +17,25 @@ A single instance is a single point of failure and a capacity limit. Load balanc
 6. Metrics/logs capture latency, errors, backend health.
 
 ## Picture the flow
-```text
-Clients -> LB (vip.api.internal)
-  /health ok: [app-1, app-2, app-3]
-Request 1 -> app-1
-Request 2 -> app-2
-app-3 fails health -> removed from pool
+```mermaid
+flowchart TD
+  N0f558243fb["Clients"]
+  N101f339c70["LB (vip.api.internal)"]
+  N00ddfa983f["/health ok: (app-1, app-2, app-3)"]
+  Ncd29d6027d["Request 1"]
+  N5d24f63865["app-1"]
+  Nb644a66f64["Request 2"]
+  N8d1ca3632e["app-2"]
+  N53abe3302c["app-3 fails health"]
+  N27d4e1b7c1["removed from pool"]
+  N0f558243fb --> N101f339c70
+  N101f339c70 --> N00ddfa983f
+  N00ddfa983f --> Ncd29d6027d
+  Ncd29d6027d --> N5d24f63865
+  N5d24f63865 --> Nb644a66f64
+  Nb644a66f64 --> N8d1ca3632e
+  N8d1ca3632e --> N53abe3302c
+  N53abe3302c --> N27d4e1b7c1
 ```
 
 ## A concrete example

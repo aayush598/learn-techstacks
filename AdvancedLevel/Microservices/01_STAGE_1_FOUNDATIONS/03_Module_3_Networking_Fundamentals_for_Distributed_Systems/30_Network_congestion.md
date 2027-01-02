@@ -17,11 +17,25 @@ Congestion is the hidden cause behind tail latency spikes, retransmits, and casc
 6. Load shedding, rate limiting, and backpressure stabilize system.
 
 ## Picture the flow
-```text
-Normal: arrival 800Mbps < 1Gbps link -> low queue
-Burst: arrival 1.5Gbps > 1Gbps -> queue grows -> latency rises -> drops
-TCP backs off; naive retries add more load -> collapse
-Fix: rate limit + backoff + queue limits
+```mermaid
+flowchart TD
+  Nfa848b1484["Normal: arrival 800Mbps &lt; 1Gbps link"]
+  N05042b5f91["low queue"]
+  Naf3faeafeb["Burst: arrival 1.5Gbps &gt; 1Gbps"]
+  Nb3bed9f997["queue grows"]
+  N91a4b39de6["latency rises"]
+  N8459e2a231["drops"]
+  N1bd1fc3c9c["TCP backs off; naive retries add more load"]
+  N1a721faf2d["collapse"]
+  Na74b946c18["Fix: rate limit + backoff + queue limits"]
+  Nfa848b1484 --> N05042b5f91
+  N05042b5f91 --> Naf3faeafeb
+  Naf3faeafeb --> Nb3bed9f997
+  Nb3bed9f997 --> N91a4b39de6
+  N91a4b39de6 --> N8459e2a231
+  N8459e2a231 --> N1bd1fc3c9c
+  N1bd1fc3c9c --> N1a721faf2d
+  N1a721faf2d --> Na74b946c18
 ```
 
 ## A concrete example

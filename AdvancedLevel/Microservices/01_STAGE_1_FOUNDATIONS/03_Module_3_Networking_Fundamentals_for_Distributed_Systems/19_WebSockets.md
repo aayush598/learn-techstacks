@@ -17,11 +17,21 @@ They're useful for chat, live dashboards, multiplayer, collaborative editing, an
 6. Scale with connection limits, pub/sub backplane, and reconnect logic.
 
 ## Picture the flow
-```text
-Client -> HTTP GET /ws Upgrade: websocket
-Server -> 101 Switching Protocols
-Client <-> Server: message frames (bidirectional)
-Ping/Pong keeps alive; reconnect on drop
+```mermaid
+flowchart TD
+  N577d706882["Client"]
+  N91975c8a6d["HTTP GET /ws Upgrade: websocket"]
+  N9aa1b03934["Server"]
+  Naf816bbd39["101 Switching Protocols"]
+  N74a496519d["Client &lt;"]
+  N684e8624f8["Server: message frames (bidirectional)"]
+  Nc0b5082b92["Ping/Pong keeps alive; reconnect on drop"]
+  N577d706882 --> N91975c8a6d
+  N91975c8a6d --> N9aa1b03934
+  N9aa1b03934 --> Naf816bbd39
+  Naf816bbd39 --> N74a496519d
+  N74a496519d --> N684e8624f8
+  N684e8624f8 --> Nc0b5082b92
 ```
 
 ## A concrete example

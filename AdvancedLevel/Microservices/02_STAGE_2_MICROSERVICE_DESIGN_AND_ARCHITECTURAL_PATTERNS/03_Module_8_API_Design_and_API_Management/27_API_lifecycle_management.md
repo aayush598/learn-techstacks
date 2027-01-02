@@ -17,12 +17,19 @@ Getting api lifecycle management right reduces integration bugs, breaking change
 6. Plan api lifecycle management evolution: backward-compatible changes first; deprecate with migration window.
 
 ## Picture the flow
-```text
-Client -> API Gateway/Service (api lifecycle management rules)
-  -> validate/auth/rate-limit
-  -> business logic
-  -> consistent response/error
-  -> metrics/logs/traces + versioned evolution
+```mermaid
+flowchart TD
+  N577d706882["Client"]
+  N915e914299["API Gateway/Service (api lifecycle management rules)"]
+  Nf551eea8fb["validate/auth/rate-limit"]
+  N7bd1ba432c["business logic"]
+  Nc617565dac["consistent response/error"]
+  N96416cd568["metrics/logs/traces + versioned evolution"]
+  N577d706882 --> N915e914299
+  N915e914299 --> Nf551eea8fb
+  Nf551eea8fb --> N7bd1ba432c
+  N7bd1ba432c --> Nc617565dac
+  Nc617565dac --> N96416cd568
 ```
 
 ## A concrete example

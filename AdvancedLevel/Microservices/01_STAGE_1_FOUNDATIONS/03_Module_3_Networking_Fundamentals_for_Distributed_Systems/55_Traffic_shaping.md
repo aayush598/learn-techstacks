@@ -16,12 +16,17 @@ In shared networks, unshaped bulk jobs can starve latency-sensitive APIs. Shapin
 5. Monitor queue latency and fairness.
 
 ## Picture the flow
-```text
-10Gbps link shared:
-- API traffic: priority high, min 4Gbps
-- Replication: medium
-- Backup: low, capped at 2Gbps, delayed during peak
-Result: API p99 stable during backup window
+```mermaid
+flowchart TD
+  Nd072ff4922["10Gbps link shared:"]
+  N86d7406fb7["- API traffic: priority high, min 4Gbps"]
+  N262cb062e1["- Replication: medium"]
+  N6c5632619a["- Backup: low, capped at 2Gbps, delayed during peak"]
+  Ne0d1895cd6["Result: API p99 stable during backup window"]
+  Nd072ff4922 --> N86d7406fb7
+  N86d7406fb7 --> N262cb062e1
+  N262cb062e1 --> N6c5632619a
+  N6c5632619a --> Ne0d1895cd6
 ```
 
 ## A concrete example

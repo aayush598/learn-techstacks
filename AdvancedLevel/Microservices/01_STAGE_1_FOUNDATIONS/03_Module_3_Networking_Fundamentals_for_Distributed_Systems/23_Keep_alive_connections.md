@@ -16,12 +16,25 @@ Without keep-alive, systems pay repeated handshake costs and create connection c
 5. Pools and proxies must align timeouts to avoid 'connection reset by peer'.
 
 ## Picture the flow
-```text
-HTTP/1.1 keep-alive:
-Req1 -> Resp1 (connection open)
-Req2 -> Resp2 (same connection)
-... idle 60s > LB timeout 55s ...
-LB closes silently -> next req gets reset -> client retries
+```mermaid
+flowchart TD
+  N76b6fe293f["HTTP/1.1 keep-alive:"]
+  N4214afd1bd["Req1"]
+  N00e66d6bb3["Resp1 (connection open)"]
+  Nad8ad61805["Req2"]
+  Neb410d760b["Resp2 (same connection)"]
+  N37b86c77ab["... idle 60s &gt; LB timeout 55s ..."]
+  Nd44afe3f76["LB closes silently"]
+  N2383e7917b["next req gets reset"]
+  N89ca6bc19e["client retries"]
+  N76b6fe293f --> N4214afd1bd
+  N4214afd1bd --> N00e66d6bb3
+  N00e66d6bb3 --> Nad8ad61805
+  Nad8ad61805 --> Neb410d760b
+  Neb410d760b --> N37b86c77ab
+  N37b86c77ab --> Nd44afe3f76
+  Nd44afe3f76 --> N2383e7917b
+  N2383e7917b --> N89ca6bc19e
 ```
 
 ## A concrete example

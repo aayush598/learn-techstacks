@@ -17,12 +17,19 @@ Getting api keys right reduces integration bugs, breaking changes, and incident 
 6. Plan api keys evolution: backward-compatible changes first; deprecate with migration window.
 
 ## Picture the flow
-```text
-Client -> API Gateway/Service (api keys rules)
-  -> validate/auth/rate-limit
-  -> business logic
-  -> consistent response/error
-  -> metrics/logs/traces + versioned evolution
+```mermaid
+flowchart TD
+  N577d706882["Client"]
+  Ne016f05b4a["API Gateway/Service (api keys rules)"]
+  Nf551eea8fb["validate/auth/rate-limit"]
+  N7bd1ba432c["business logic"]
+  Nc617565dac["consistent response/error"]
+  N96416cd568["metrics/logs/traces + versioned evolution"]
+  N577d706882 --> Ne016f05b4a
+  Ne016f05b4a --> Nf551eea8fb
+  Nf551eea8fb --> N7bd1ba432c
+  N7bd1ba432c --> Nc617565dac
+  Nc617565dac --> N96416cd568
 ```
 
 ## A concrete example

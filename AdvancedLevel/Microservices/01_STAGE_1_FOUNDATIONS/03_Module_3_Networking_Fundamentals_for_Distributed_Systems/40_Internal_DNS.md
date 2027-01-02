@@ -16,11 +16,19 @@ Microservices depend on internal names for decoupling. Wrong internal DNS causes
 5. TTL/caching controls freshness; health-aware answers improve failover.
 
 ## Picture the flow
-```text
-pod -> CoreDNS: payments.default.svc.cluster.local
-CoreDNS -> returns ClusterIP 10.96.0.15
-pod connects to 10.96.0.15:443
-Public DNS for payments.example.com is separate (external LB)
+```mermaid
+flowchart TD
+  Ndcc0caa975["pod"]
+  Nc12a5d6aa2["CoreDNS: payments.default.svc.cluster.local"]
+  Nba44b45f0b["CoreDNS"]
+  N661ff73042["returns ClusterIP 10.96.0.15"]
+  Nbf3110fb30["pod connects to 10.96.0.15:443"]
+  N6a8d26125e["Public DNS for payments.example.com is separate (external LB)"]
+  Ndcc0caa975 --> Nc12a5d6aa2
+  Nc12a5d6aa2 --> Nba44b45f0b
+  Nba44b45f0b --> N661ff73042
+  N661ff73042 --> Nbf3110fb30
+  Nbf3110fb30 --> N6a8d26125e
 ```
 
 ## A concrete example

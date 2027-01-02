@@ -17,11 +17,23 @@ User experience and system throughput are bounded by latency. Tail latency (p99)
 6. Tail latency amplifies in fan-out systems (99th percentile per dependency).
 
 ## Picture the flow
-```text
-User -> CDN 20ms -> LB 2ms -> app 5ms -> DB 10ms = 37ms base
-+ queueing under load +30ms
-+ cross-region extra +80ms
-Fan-out to 10 services: probability of hitting one slow tail rises sharply
+```mermaid
+flowchart TD
+  N8f9bfe9d13["User"]
+  N43a7dbff38["CDN 20ms"]
+  N952ea5b6b7["LB 2ms"]
+  Na36b8126b2["app 5ms"]
+  N9781a0ed51["DB 10ms = 37ms base"]
+  N4cef188858["+ queueing under load +30ms"]
+  Nbd64ea5b98["+ cross-region extra +80ms"]
+  N82b46f9232["Fan-out to 10 services: probability of hitting one slow tail rises sh..."]
+  N8f9bfe9d13 --> N43a7dbff38
+  N43a7dbff38 --> N952ea5b6b7
+  N952ea5b6b7 --> Na36b8126b2
+  Na36b8126b2 --> N9781a0ed51
+  N9781a0ed51 --> N4cef188858
+  N4cef188858 --> Nbd64ea5b98
+  Nbd64ea5b98 --> N82b46f9232
 ```
 
 ## A concrete example

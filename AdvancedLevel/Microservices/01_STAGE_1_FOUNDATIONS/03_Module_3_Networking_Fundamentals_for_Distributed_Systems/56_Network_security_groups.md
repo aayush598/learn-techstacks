@@ -16,11 +16,17 @@ SGs are primary microsegmentation controls in cloud. They are simple but can bec
 5. Audit and remove unused rules.
 
 ## Picture the flow
-```text
-alb-sg: inbound 443 from internet
-app-sg: inbound 8080 from alb-sg
- db-sg: inbound 5432 from app-sg
-No direct internet -> db-sg
+```mermaid
+flowchart TD
+  N893eafe39e["alb-sg: inbound 443 from internet"]
+  N82d1d8b3b8["app-sg: inbound 8080 from alb-sg"]
+  Ne0ab00b43f["db-sg: inbound 5432 from app-sg"]
+  N6156ab46a0["No direct internet"]
+  N5524a64ce6["db-sg"]
+  N893eafe39e --> N82d1d8b3b8
+  N82d1d8b3b8 --> Ne0ab00b43f
+  Ne0ab00b43f --> N6156ab46a0
+  N6156ab46a0 --> N5524a64ce6
 ```
 
 ## A concrete example

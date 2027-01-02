@@ -16,11 +16,19 @@ Systems can have low latency but poor throughput, or high throughput with bad ta
 5. Queueing increases latency when arrival rate nears service capacity.
 
 ## Picture the flow
-```text
-Service handles 1ms CPU per request on 4 cores
-max theoretical ~4000 req/s (ideal)
-At 3500 req/s queues grow -> latency rises
-At 4500 req/s overload -> timeouts/errors
+```mermaid
+flowchart TD
+  N333ae57230["Service handles 1ms CPU per request on 4 cores"]
+  N6da5594fc0["max theoretical ~4000 req/s (ideal)"]
+  N8fa4853915["At 3500 req/s queues grow"]
+  N91a4b39de6["latency rises"]
+  Ndca6fd8530["At 4500 req/s overload"]
+  Ndff984b3f5["timeouts/errors"]
+  N333ae57230 --> N6da5594fc0
+  N6da5594fc0 --> N8fa4853915
+  N8fa4853915 --> N91a4b39de6
+  N91a4b39de6 --> Ndca6fd8530
+  Ndca6fd8530 --> Ndff984b3f5
 ```
 
 ## A concrete example

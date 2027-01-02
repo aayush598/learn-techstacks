@@ -16,11 +16,24 @@ Microservices create heavy east-west traffic. It affects latency, bandwidth cost
 5. Volume often exceeds north-south in microservices.
 
 ## Picture the flow
-```text
-User -> API GW (north-south)
-GW -> orders -> payments -> ledger (east-west)
-orders -> inventory (east-west)
-All internal hops need authz, timeout, telemetry
+```mermaid
+flowchart TD
+  N8f9bfe9d13["User"]
+  N2c985d1d88["API GW (north-south)"]
+  Nc17d19f752["GW"]
+  N12c500ed0b["orders"]
+  N84d5eaf713["payments"]
+  Nd8881e462b["ledger (east-west)"]
+  N7a8f85268d["inventory (east-west)"]
+  N757639ea66["All internal hops need authz, timeout, telemetry"]
+  N8f9bfe9d13 --> N2c985d1d88
+  N2c985d1d88 --> Nc17d19f752
+  Nc17d19f752 --> N12c500ed0b
+  N12c500ed0b --> N84d5eaf713
+  N84d5eaf713 --> Nd8881e462b
+  Nd8881e462b --> N12c500ed0b
+  N12c500ed0b --> N7a8f85268d
+  N7a8f85268d --> N757639ea66
 ```
 
 ## A concrete example

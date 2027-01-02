@@ -16,10 +16,21 @@ This is where public exposure, auth, DDoS, TLS termination, API management, and 
 5. Boundary controls log and enforce policy.
 
 ## Picture the flow
-```text
-Internet user -> CDN/WAF -> API Gateway (north-south ingress)
-Internal service -> NAT/Egress proxy -> third-party API (north-south egress)
-Everything inside cluster is east-west
+```mermaid
+flowchart TD
+  N2149c44b28["Internet user"]
+  Ndf06195043["CDN/WAF"]
+  Nc68b78bf4e["API Gateway (north-south ingress)"]
+  N440cf5a10a["Internal service"]
+  N2291a1ce75["NAT/Egress proxy"]
+  N7bcffe7713["third-party API (north-south egress)"]
+  Ndbd8ab4c31["Everything inside cluster is east-west"]
+  N2149c44b28 --> Ndf06195043
+  Ndf06195043 --> Nc68b78bf4e
+  Nc68b78bf4e --> N440cf5a10a
+  N440cf5a10a --> N2291a1ce75
+  N2291a1ce75 --> N7bcffe7713
+  N7bcffe7713 --> Ndbd8ab4c31
 ```
 
 ## A concrete example

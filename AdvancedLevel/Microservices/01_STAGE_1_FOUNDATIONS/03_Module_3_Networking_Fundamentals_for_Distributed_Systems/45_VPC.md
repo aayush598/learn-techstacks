@@ -17,12 +17,23 @@ VPC design is foundational for microservices security, connectivity, and scaling
 6. Connect to other networks via peering/TGW/VPN/Direct Connect.
 
 ## Picture the flow
-```text
-VPC 10.0.0.0/16
-public subnet -> IGW (ALB)
-private subnet -> NATGW (app egress)
-isolated subnet -> no internet (DB)
-route tables control paths; SGs control ports
+```mermaid
+flowchart TD
+  Nb07e3b6752["VPC 10.0.0.0/16"]
+  N773da8fe9a["public subnet"]
+  N22726eba94["IGW (ALB)"]
+  Nad890b52b1["private subnet"]
+  Nbaf92d3d87["NATGW (app egress)"]
+  N3d50d8980c["isolated subnet"]
+  N6306df1e2a["no internet (DB)"]
+  N725b704835["route tables control paths; SGs control ports"]
+  Nb07e3b6752 --> N773da8fe9a
+  N773da8fe9a --> N22726eba94
+  N22726eba94 --> Nad890b52b1
+  Nad890b52b1 --> Nbaf92d3d87
+  Nbaf92d3d87 --> N3d50d8980c
+  N3d50d8980c --> N6306df1e2a
+  N6306df1e2a --> N725b704835
 ```
 
 ## A concrete example

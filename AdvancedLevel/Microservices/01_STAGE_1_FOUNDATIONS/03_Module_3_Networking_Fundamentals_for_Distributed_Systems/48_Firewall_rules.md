@@ -17,11 +17,15 @@ Rules are easy to create but hard to maintain. Stale or broad rules create outag
 6. Log matches and review unused rules.
 
 ## Picture the flow
-```text
-Rule 1 allow TCP 443 from 0.0.0.0/0 to ALB
-Rule 2 allow TCP 8080 from sg-alb to sg-app
-Rule 3 allow TCP 5432 from sg-app to sg-db
-Default deny all else
+```mermaid
+flowchart TD
+  N836058debf["Rule 1 allow TCP 443 from 0.0.0.0/0 to ALB"]
+  N9e12adbb67["Rule 2 allow TCP 8080 from sg-alb to sg-app"]
+  N0c5c9ccab7["Rule 3 allow TCP 5432 from sg-app to sg-db"]
+  N61e0603e75["Default deny all else"]
+  N836058debf --> N9e12adbb67
+  N9e12adbb67 --> N0c5c9ccab7
+  N0c5c9ccab7 --> N61e0603e75
 ```
 
 ## A concrete example

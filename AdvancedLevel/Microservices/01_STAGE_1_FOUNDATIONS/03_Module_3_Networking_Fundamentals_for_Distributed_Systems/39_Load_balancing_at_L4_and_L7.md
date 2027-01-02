@@ -17,13 +17,25 @@ Understanding Load balancing at L4 and L7 helps you design systems that stay rea
 6. Test load balancing at l4 and l7 under load and failure (packet loss, node restart, misroute, cert expiry) before production.
 
 ## Picture the flow
-```text
-Client/Service
-  -> Load balancing at L4 and L7 decision point
-  -> network path / policy / protocol behavior
-  -> destination service
-  -> response + metrics/logs
-Failure path: detect -> isolate layer -> apply safe fallback -> verify recovery
+```mermaid
+flowchart TD
+  N4fba552b51["Client/Service"]
+  N1a72ff5da3["Load balancing at L4 and L7 decision point"]
+  N87b8439f47["network path / policy / protocol behavior"]
+  N76be84d9b7["destination service"]
+  Ne55efd6e21["response + metrics/logs"]
+  Nd329ace735["Failure path: detect"]
+  N6e10ba9f85["isolate layer"]
+  N5e9e824160["apply safe fallback"]
+  N20d270b307["verify recovery"]
+  N4fba552b51 --> N1a72ff5da3
+  N1a72ff5da3 --> N87b8439f47
+  N87b8439f47 --> N76be84d9b7
+  N76be84d9b7 --> Ne55efd6e21
+  Ne55efd6e21 --> Nd329ace735
+  Nd329ace735 --> N6e10ba9f85
+  N6e10ba9f85 --> N5e9e824160
+  N5e9e824160 --> N20d270b307
 ```
 
 ## A concrete example
